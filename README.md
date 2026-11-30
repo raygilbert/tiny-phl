@@ -44,11 +44,11 @@ The idea comes from [Tiny SFO](https://tinysfo.com/) by Eliot Hertenstein. Tiny 
   - For dependable live planes, deploy the small Cloudflare Worker in `worker/flights.js` and set `PROXY` near the top of the live ADS-B section in `src/tiny-phl.src.html` to its address. The Worker only fetches the one PHL query from adsb.fi and only answers this site, so it is not an open proxy. Cloudflare's free plan allows 100,000 requests a day, enough for about six people watching all day at one request every 5 seconds.
 - **Trains:** SEPTA Airport Line positions estimated from SEPTA's published GTFS timetable. They are not live train positions.
 - **Weather:** the latest KPHL METAR from the National Weather Service API ([weather.gov](https://www.weather.gov/)), refreshed every 10 minutes, with aviationweather.gov and then a saved report as fallbacks.
-- **Map:** terminals and aprons from OpenStreetMap; runway ends from OurAirports.
+- **Map:** terminals, taxiways, stands, jet bridges, buildings, roads, rail, water and woods from OpenStreetMap; runway ends from OurAirports. Building heights come from OpenStreetMap where mapped and are estimated from the building type otherwise. Cars on the roads are simulated.
 
 ## Data sources and licenses
 
-- Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the Open Database License (ODbL). The terminal and apron shapes in `src/data.json` are derived from it and remain under the ODbL.
+- Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the Open Database License (ODbL). The terminal and apron shapes in `src/data.json` and the map detail in `src/detail.json` (and the raw extract in `tools/cache/osm-phl.json.gz`) are derived from it and remain under the ODbL.
 - Runway ends from [OurAirports](https://ourairports.com/data/) (public domain, FAA-derived).
 - Train timetable from [SEPTA's GTFS feed](https://github.com/septadev/GTFS).
 - Weather from the National Weather Service API and aviationweather.gov (NOAA, US government work).
@@ -56,7 +56,7 @@ The idea comes from [Tiny SFO](https://tinysfo.com/) by Eliot Hertenstein. Tiny 
 
 ## Building
 
-Each page is a single static file. `src/3d.src.html` holds the 3D model, `src/tiny-phl.src.html` the flat map and the shared code, and `src/data.json` the baked map, timetable and fallback weather. To rebuild `index.html` (3D), `2d/index.html` and the `3d/` forwarding page:
+Each page is a single static file. `src/3d.src.html` holds the 3D model, `src/tiny-phl.src.html` the flat map and the shared code, `src/data.json` the baked map, timetable and fallback weather, and `src/detail.json` the 3D map detail. To refresh the detail, run the "Fetch OSM data" action (it saves `tools/cache/osm-phl.json.gz`), then `python3 tools/build-detail.py`. To rebuild `index.html` (3D), `2d/index.html` and the `3d/` forwarding page:
 
 ```
 python3 src/build.py
