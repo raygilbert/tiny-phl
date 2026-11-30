@@ -1,8 +1,6 @@
 <!doctype html><html><head><meta charset="utf-8"><title>feed test</title></head><body><pre id="o">running</pre><script>
 const U=[
 ['opensky','https://opensky-network.org/api/states/all?lamin=39.75&lomin=-75.45&lamax=40.0&lomax=-75.05'],
-['nws','https://api.weather.gov/stations/KPHL/observations/latest'],
-['allorigins','https://api.allorigins.win/raw?url='+encodeURIComponent('https://opendata.adsb.fi/api/v2/lat/39.8721/lon/-75.2411/dist/12')],
-['corsproxy','https://corsproxy.io/?url='+encodeURIComponent('https://opendata.adsb.fi/api/v2/lat/39.8721/lon/-75.2411/dist/12')]];
-(async()=>{const out=[];for(const[n,u]of U){try{const ac=new AbortController();setTimeout(()=>ac.abort(),8000);const r=await fetch(u,{signal:ac.signal});const t=await r.text();let c='';try{const j=JSON.parse(t);c=' aircraft='+(j.aircraft||j.ac||j.states||[]).length+' '+t.slice(0,80)}catch(e){c=' text='+t.slice(0,60)}out.push(n+' OK '+r.status+c)}catch(e){out.push(n+' FAIL '+e.name+' '+e.message)}document.getElementById('o').textContent=out.join('\n')}for(const[n,u]of U){try{const r=await fetch(u,{mode:'no-cors'});out.push(n+' nocors reachable type='+r.type)}catch(e){out.push(n+' nocors FAIL '+e.message)}}out.push('DONE');document.getElementById('o').textContent=out.join('\n')})();
+['opensky2','https://opensky-network.org/api/states/all?lamin=39.75&lomin=-75.45&lamax=40.0&lomax=-75.05&extended=1']];
+(async()=>{const out=[];for(const[n,u]of U){try{const ac=new AbortController();setTimeout(()=>ac.abort(),30000);const r=await fetch(u,{signal:ac.signal});const t=await r.text();let c='';try{const j=JSON.parse(t);c=' aircraft='+(j.aircraft||j.ac||j.states||[]).length+' '+t.slice(0,80)}catch(e){c=' text='+t.slice(0,60)}out.push(n+' OK '+r.status+' '+r.headers.get('x-rate-limit-remaining')+c)}catch(e){out.push(n+' FAIL '+e.name+' '+e.message)}document.getElementById('o').textContent=out.join('\n')}for(const[n,u]of []){try{const r=await fetch(u,{mode:'no-cors'});out.push(n+' nocors reachable type='+r.type)}catch(e){out.push(n+' nocors FAIL '+e.message)}}out.push('DONE');document.getElementById('o').textContent=out.join('\n')})();
 </script></body></html>
