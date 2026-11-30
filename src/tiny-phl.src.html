@@ -24,6 +24,8 @@ a{color:var(--sign)}
 .chip b{color:var(--sign);font-weight:700}
 .chip.sim{background:var(--sign);color:#000;border-color:var(--sign)}
 .chip.live{background:#0d6b3a;border-color:#11a35a}
+.chip.rec{background:#1d4f8a;border-color:#3b7bd1}
+a.chip.sw{color:var(--muted);text-decoration:none;background:transparent}a.chip.sw:hover{color:var(--ink);border-color:var(--ink)}
 .stage{display:grid;grid-template-columns:minmax(0,1fr) 320px;min-height:0}
 .field{position:relative;min-height:360px;background:#7aa35a;overflow:hidden;touch-action:none;cursor:grab}
 .field.drag{cursor:grabbing}
@@ -90,6 +92,7 @@ a{color:var(--sign)}
   <span class="chip" id="wind">Wind</span>
   <span class="chip" id="flow">Flow</span>
   <span class="chip sim" id="mode">Simulated planes</span>
+  <a class="chip sw" id="srcsw" href="?replay">Play recording</a>
  </div>
 </header>
 
@@ -355,7 +358,7 @@ function trains(){
 const ease=x=>{x=clamp(x,0,1);return x*x*(3-2*x)};
 
 /* ---------- weather ---------- */
-let wdir='—',wspd=0,wg=0,wxLive=false;
+let wdir='—',wspd=0,wg=0,wxLive=false,wxRec=false;
 function setWx(M){
  const mw=M.match(/ (\d{3}|VRB)(\d{2,3})(G(\d{2,3}))?KT/),mt=M.match(/ (M?\d{2})\/(M?\d{2}) /),mz=M.match(/KPHL (\d{2})(\d{2})(\d{2})Z/),mv=M.match(/ (\d{1,2}|\d\/\d|\d \d\/\d|M1\/4)SM/);
  wdir=mw?mw[1]:'—';wspd=mw?+mw[2]:0;wg=mw&&mw[4]?+mw[4]:0;
@@ -368,7 +371,7 @@ function setWx(M){
  const d=+wdir,east=wdir!=='VRB'&&wspd>=5&&d>=10&&d<=170;
  const flowTxt=east?'An east wind means PHL is probably landing toward the east right now; this model always shows the west flow (land 27R, depart 27L).':wspd<5?'Light winds: PHL usually keeps the west flow, landing on 27R and departing on 27L.':'A westerly wind means a west flow: arrivals land on 27R from over the Delaware, departures roll west on 27L.';
  document.getElementById('wind').innerHTML='Wind <b>'+esc(wdir)+(wdir==='VRB'?'':'°')+'</b> '+wspd+(wg?'–'+wg:'')+' kt';
- const wx=document.getElementById('wx');wx.innerHTML='<p class="h">KPHL weather</p><p style="margin:0">Wind from '+esc(wdir)+(wdir==='VRB'?' (variable)':'°')+' at '+wspd+' knots'+(wg?', gusting '+wg:'')+'. '+(tC!=null?Math.round(tC*9/5+32)+'°F ('+tC+'°C). ':'')+esc([vis,sky].filter(Boolean).join(', '))+(vis||sky?'.':'')+'</p><p style="margin:8px 0 0;color:var(--muted)">Observed '+esc(obsTxt)+(wxLive?' (live, refreshed every 10 minutes)':' (saved with this page)')+'. '+esc(flowTxt)+'</p><p style="margin:8px 0 0"><code>'+esc(M)+'</code></p>';
+ const wx=document.getElementById('wx');wx.innerHTML='<p class="h">KPHL weather</p><p style="margin:0">Wind from '+esc(wdir)+(wdir==='VRB'?' (variable)':'°')+' at '+wspd+' knots'+(wg?', gusting '+wg:'')+'. '+(tC!=null?Math.round(tC*9/5+32)+'°F ('+tC+'°C). ':'')+esc([vis,sky].filter(Boolean).join(', '))+(vis||sky?'.':'')+'</p><p style="margin:8px 0 0;color:var(--muted)">Observed '+esc(obsTxt)+(wxLive?' (live, refreshed every 10 minutes)':wxRec?' (recorded with the replay)':' (saved with this page)')+'. '+esc(flowTxt)+'</p><p style="margin:8px 0 0"><code>'+esc(M)+'</code></p>';
  try{dirty=true}catch(e){}
  if(window.__onWx)window.__onWx(M);
 }
@@ -376,12 +379,28 @@ setWx(D.metar);
 document.getElementById('flow').innerHTML='Landing <b>27R</b> · Departing <b>27L</b>';
 async function getMetar(u,pick){const ac=new AbortController();const to=setTimeout(()=>ac.abort(),9000);try{const r=await fetch(u,{signal:ac.signal});if(!r.ok)throw 0;const t=(await pick(r)).trim().split('\n')[0];if(!/^(METAR |SPECI )?KPHL \d{6}Z/.test(t))throw 0;return /^(METAR|SPECI) /.test(t)?t:'METAR '+t}finally{clearTimeout(to)}}
 async function tryMetar(){let t=null;
+ if(REPLAY){try{const r=await loadRec();if(r.metar){wxRec=true;setWx(r.metar)}}catch(e){}return}
  try{t=await getMetar('https://api.weather.gov/stations/KPHL/observations?limit=6',async r=>{const f=(await r.json()).features||[];const o=f.find(x=>x.properties&&x.properties.rawMessage);return o?o.properties.rawMessage:''})}catch(e){}
  if(!t)try{t=await getMetar('https://aviationweather.gov/api/data/metar?ids=KPHL&format=raw',r=>r.text())}catch(e){}
  if(t){wxLive=true;setWx(t)}setTimeout(tryMetar,6e5)}
 
 /* ---------- live ADS-B (works only where the page may reach adsb.fi) ---------- */
 let mode='sim';
+/* Replay: open the page with ?replay to play a recorded stretch of real PHL traffic and weather
+   (replay/phl-traffic.json, recorded by tools/record-traffic.mjs) instead of the live feed. It loops,
+   and the "Update every" setting still applies, so it behaves like live traffic without calling any feed. */
+const REPLAY=new URLSearchParams(location.search).has('replay');
+const ROOT=/\/3d(\/|\/index\.html)?$/.test(location.pathname)?'../':'';
+let rec=null,recP=null,recT0=0,recLoop=-1;
+const loadRec=()=>recP||(recP=fetch(ROOT+'replay/phl-traffic.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(j=>{if(!j.frames||!j.frames.length)throw 0;rec=j;recT0=performance.now();return j}).catch(e=>{recP=null;throw e}));
+const recWhen=()=>new Date(rec.recorded).toLocaleString('en-US',{timeZone:'America/New_York',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+function recFrame(){const F=rec.frames,dur=F[F.length-1].t+(rec.interval||10),e=(performance.now()-recT0)/1000,loop=Math.floor(e/dur),t=e%dur;
+ let f=F[0];for(const x of F){if(x.t<=t)f=x;else break}
+ if(loop!==recLoop){if(recLoop>=0)planes=[];recLoop=loop}
+ return f.ac.map(a=>{const o={};rec.fields.forEach((k,i)=>{if(a[i]!=null)o[k]=a[i]});const inf=(rec.info||{})[o.hex]||[];(rec.infoFields||[]).forEach((k,i)=>{if(inf[i]!=null)o[k]=inf[i]});return o})}
+{const a=document.getElementById('srcsw');if(a){const q=new URLSearchParams(location.search);q.delete('replay');const rest=q.toString();
+ a.href=location.pathname+(REPLAY?(rest?'?'+rest:''):'?replay'+(rest?'&'+rest:''));a.textContent=REPLAY?'Go live':'Play recording';
+ a.title=REPLAY?'Back to live planes':'Play a recorded stretch of real PHL traffic, for testing'}}
 /* Plane feeds, tried in order. Most free ADS-B APIs do not allow calls from a web page (no CORS),
    so the page reads them through the small Cloudflare Worker in worker/flights.js.
    Set PROXY to that Worker's address once it is deployed. */
@@ -397,16 +416,19 @@ let refreshS=30;try{const k=+localStorage.getItem('tinyphl.refresh');if(REFRESH.
  sel_.addEventListener('change',()=>{refreshS=+sel_.value;try{localStorage.setItem('tinyphl.refresh',String(refreshS))}catch(e){}clearTimeout(liveT);tryLive()})}}
 const again=ms=>{clearTimeout(liveT);liveT=setTimeout(tryLive,ms)};
 async function fetchSrc(x){const ac=new AbortController();const to=setTimeout(()=>ac.abort(),9000);try{const r=await fetch(x.u,{signal:ac.signal,cache:'no-store'});if(!r.ok)throw 0;const j=await r.json();const a=x.p(j);if(!Array.isArray(a))throw 0;if(x.proxy&&j.src)x.n=String(j.src).slice(0,24);return a}finally{clearTimeout(to)}}
-function stamp(){const m=document.getElementById('mode');if(mode==='live'&&lastFix)m.title='Last update '+new Date(lastFix).toLocaleTimeString('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit',second:'2-digit'})+'. Planes glide between updates.'}
+function stamp(){const m=document.getElementById('mode');if(REPLAY&&rec&&lastFix){m.title='Recorded traffic from '+recWhen()+' ET, playing on a loop. Planes glide between updates.';return}if(mode==='live'&&lastFix)m.title='Last update '+new Date(lastFix).toLocaleTimeString('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit',second:'2-digit'})+'. Planes glide between updates.'}
 async function tryLive(){
  let list=null;
+ if(REPLAY){try{await loadRec();list=recFrame()}catch(e){}}
+ else{
  if(src){try{list=await fetchSrc(src);fails=0}catch(e){if(++fails>=2){src=null;fails=0}}}
- if(!list&&!src){for(const x of SRC){try{list=await fetchSrc(x);if(x!==src)srcAt=Date.now();src=x;fails=0;break}catch(e){}}}
+ if(!list&&!src){for(const x of SRC){try{list=await fetchSrc(x);if(x!==src)srcAt=Date.now();src=x;fails=0;break}catch(e){}}}}
  if(!list){
-  if(mode!=='live'){const m=document.getElementById('mode');m.title='No live flight feed answered just now, so the planes are simulated. Trying again shortly.'}
+  if(mode!=='live'){const m=document.getElementById('mode');m.title=REPLAY?'The recording could not be loaded just now, so the planes are simulated. Trying again shortly.':'No live flight feed answered just now, so the planes are simulated. Trying again shortly.'}
   again(Math.max(15000,Math.min(refreshS*1000,60000)));return}
- if(mode==='live'){const m=document.getElementById('mode');if(m.textContent!=='Live · '+src.n)m.textContent='Live · '+src.n}
- if(mode!=='live'){mode='live';document.body.classList.add('is-live');planes=[];for(const g of GATES)g.occ=null;const m=document.getElementById('mode');m.textContent='Live · '+src.n;m.className='chip live';document.getElementById('flow').textContent='Live traffic'}
+ const lbl=REPLAY?'Replay · '+recWhen():'Live · '+src.n;
+ if(mode==='live'){const m=document.getElementById('mode');if(m.textContent!==lbl)m.textContent=lbl}
+ if(mode!=='live'){mode='live';document.body.classList.add('is-live');planes=[];for(const g of GATES)g.occ=null;const m=document.getElementById('mode');m.textContent=lbl;m.className='chip '+(REPLAY?'rec':'live');document.getElementById('flow').textContent=REPLAY?'Recorded traffic':'Live traffic'}
  const seen=new Set();
  for(const a of list){
   if(a.lat==null||a.lon==null||a.alt_baro==null)continue;seen.add(a.hex);

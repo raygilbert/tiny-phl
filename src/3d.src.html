@@ -30,6 +30,8 @@ a{color:var(--sign)}
 .chip b{color:var(--sign);font-weight:700}
 .chip.sim{background:var(--sign);color:#000;border-color:var(--sign);cursor:help}
 .chip.live{background:#0d6b3a;border-color:#11a35a}
+.chip.rec{background:#1d4f8a;border-color:#3b7bd1}
+a.chip.sw{color:var(--muted);text-decoration:none;background:rgba(0,0,0,.45)}a.chip.sw:hover{color:var(--ink);border-color:var(--ink)}
 .panel{position:fixed;right:max(14px,env(safe-area-inset-right));top:96px;bottom:84px;width:320px;background:var(--glass);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:10px;display:flex;flex-direction:column;overflow:hidden}
 .panel .scroll{overflow:auto;flex:1;overscroll-behavior:contain}
 .card{padding:14px 16px;border-bottom:1px solid var(--line)}
@@ -97,6 +99,7 @@ code{font-size:11.5px;color:#cfd3d6;word-break:break-all}
   <span class="chip" id="wind">Wind</span>
   <span class="chip" id="flow">Landing 27R · Departing 27L</span>
   <span class="chip sim" id="mode">Simulated planes</span>
+  <a class="chip sw" id="srcsw" href="?replay">Play recording</a>
  </div>
 </header>
 <aside class="panel" id="panel">

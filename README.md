@@ -8,6 +8,15 @@ A little working model of Philadelphia International Airport (PHL), with planes,
 
 `3d/` is a three.js version built from `src/3d.src.html` with the same map, traffic, train, weather and live-feed code as the flat map. It runs in the browser with no server: real-time sun and sky, KPHL weather (cloud, rain, snow, fog), procedural aircraft per type with airline colors, SEPTA trains on the viaduct, I-95 traffic, and Overview, Follow, Tower and Spotter cameras. Add `?t=21:30` to its address to see another time of day.
 
+## Replay mode for testing
+
+Add `?replay` to either page (or press **Play recording** next to the planes chip) to play a recorded stretch of real PHL traffic and the weather observed at the time, instead of calling the live feed. It loops, and the "Update every" setting still applies, so planes glide between updates just as they do live. **Go live** switches back.
+
+- https://raygilbert.github.io/tiny-phl/?replay
+- https://raygilbert.github.io/tiny-phl/3d/?replay
+
+The recording is `replay/phl-traffic.json`. The **Record PHL traffic** workflow (Actions tab, then **Run workflow**) records a fresh one, 25 minutes by default, with `tools/record-traffic.mjs`, and commits it.
+
 ## Credit
 
 The idea comes from [Tiny SFO](https://tinysfo.com/) by Eliot Hertenstein. Tiny PHL is an independent version for Philadelphia, with its own code and drawings. None of Tiny SFO's code, art or branding is used here.
