@@ -1,10 +1,12 @@
 # Downloads the OpenStreetMap data around PHL that the map's detail is built from (tools/fetch-osm.py)
-# and keeps it as a workflow artifact. Run it from the Actions tab with "Run workflow".
+# and saves it, gzipped, as tools/cache/osm-phl.json.gz on the branch it runs on. Run it from the Actions tab with "Run workflow".
 name: Fetch OSM data
 on:
   workflow_dispatch:
   push:
     paths: [".github/workflows/fetch-osm.yml", "tools/fetch-osm.py"]
+permissions:
+  contents: write
 jobs:
   fetch:
     runs-on: ubuntu-latest
@@ -12,8 +14,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 tools/fetch-osm.py
-      - uses: actions/upload-artifact@v4
-        with:
-          name: osm-phl
-          path: osm-phl.json
-          retention-days: 30
+      - name: Save it on this branch
+        run: |
+          mkdir -p tools/cache && gzip -9 -c osm-phl.json > tools/cache/osm-phl.json.gz
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add tools/cache/osm-phl.json.gz
+          git commit -m "OpenStreetMap data around PHL (ODbL) for building map detail"
+          for i in 1 2 3; do git pull --rebase origin "$GITHUB_REF_NAME" && git push origin "HEAD:$GITHUB_REF_NAME" && break; sleep 5; done
