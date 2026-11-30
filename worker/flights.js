@@ -9,7 +9,7 @@
 //
 // It only ever fetches the fixed PHL queries below, so it cannot be used as a
 // general-purpose proxy, and it only answers pages on the origins listed in
-// ALLOWED_ORIGINS. Open the Worker's address with ?check on the end to see how
+// ALLOWED_ORIGINS and pages run locally. Open the Worker's address with ?check on the end to see how
 // each feed answers.
 
 const LAT = 39.8721, LON = -75.2411, NM = 12;
@@ -32,13 +32,14 @@ const UPSTREAMS = [
 
 const ALLOWED_ORIGINS = [
   "https://raygilbert.github.io",
-  "http://localhost:8000",
 ];
+// Also answer pages run locally on this computer (localhost or 127.0.0.1, any port).
+const LOCAL_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 
 function corsHeaders(request) {
   const origin = request.headers.get("Origin") || "";
   const headers = { "Vary": "Origin" };
-  if (ALLOWED_ORIGINS.includes(origin)) {
+  if (ALLOWED_ORIGINS.includes(origin) || LOCAL_ORIGIN.test(origin)) {
     headers["Access-Control-Allow-Origin"] = origin;
     headers["Access-Control-Allow-Methods"] = "GET, OPTIONS";
     headers["Access-Control-Max-Age"] = "86400";
