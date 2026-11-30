@@ -1,7 +1,7 @@
 // Records a stretch of real PHL traffic for Tiny PHL's replay mode (open the page with ?replay).
 // Runs in GitHub Actions (see .github/workflows/record-traffic.yml), where the free ADS-B feeds
 // can be reached directly. Usage: node tools/record-traffic.mjs [minutes] [intervalSeconds]
-import { writeFileSync } from "node:fs";
+import { writeFileSync, mkdirSync } from "node:fs";
 
 const LAT = 39.8721, LON = -75.2411, NM = 12;
 const FEEDS = [
@@ -61,5 +61,6 @@ const out = {
   fields: ["hex", "flight", "lat", "lon", "alt_baro", "gs", "track", "baro_rate"],
   infoFields: ["t", "r", "desc", "ownOp", "year"], info, frames,
 };
+mkdirSync("replay", { recursive: true });
 writeFileSync("replay/phl-traffic.json", JSON.stringify(out));
 console.log("Saved", frames.length, "frames,", Object.keys(info).length, "aircraft");
