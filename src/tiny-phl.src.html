@@ -377,12 +377,12 @@ async function tryMetar(){let t=null;
 /* ---------- live ADS-B (works only where the page may reach adsb.fi) ---------- */
 let mode='sim';
 /* Plane feeds, tried in order. Most free ADS-B APIs do not allow calls from a web page (no CORS),
-   so a page can only use them through a small proxy. Set PROXY to that proxy's base URL to use it,
-   e.g. 'https://tiny-phl.example.workers.dev/?url='. */
+   so the page reads adsb.fi through the small Cloudflare Worker in worker/flights.js.
+   Set PROXY to that Worker's address once it is deployed. */
 const PROXY='';
 const ADSBFI='https://opendata.adsb.fi/api/v2/lat/39.8721/lon/-75.2411/dist/12';
 const SRC=[
- ...(PROXY?[{n:'adsb.fi',u:PROXY+encodeURIComponent(ADSBFI),ms:5000,p:j=>j.aircraft}]:[]),
+ ...(PROXY?[{n:'adsb.fi',u:PROXY,ms:5000,p:j=>j.aircraft}]:[]),
  {n:'adsb.fi',u:ADSBFI,ms:5000,p:j=>j.aircraft},
  {n:'OpenSky',u:'https://opensky-network.org/api/states/all?lamin=39.75&lomin=-75.45&lamax=40.0&lomax=-75.05',ms:30000,
   p:j=>(j.states||[]).map(s=>({hex:s[0],flight:s[1],lon:s[5],lat:s[6],alt_baro:s[8]?'ground':(s[7]!=null?s[7]/.3048:null),gs:s[9]!=null?s[9]*1.944:0,track:s[10],baro_rate:s[11]!=null?s[11]*196.85:0}))}

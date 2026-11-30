@@ -12,7 +12,7 @@ The idea comes from [Tiny SFO](https://tinysfo.com/) by Eliot Hertenstein. Tiny 
 
 - **Planes:** live ADS-B positions when the browser can reach a feed, otherwise simulated traffic that follows PHL's usual airlines and west-flow runway use (land 27R, depart 27L). The header chip says which: "Live · adsb.fi", "Live · OpenSky" or "Simulated planes".
   - Most free ADS-B APIs, adsb.fi included, do not allow calls from a web page (they send no CORS headers), so a page on GitHub Pages cannot read them directly. The page tries adsb.fi, then [The OpenSky Network](https://opensky-network.org/) (anonymous, refreshed every 30 seconds, about 400 requests per day per visitor).
-  - For dependable live planes, run a small proxy (for example a free Cloudflare Worker) in front of adsb.fi and set `PROXY` near the top of the live ADS-B section in `src/tiny-phl.src.html`.
+  - For dependable live planes, deploy the small Cloudflare Worker in `worker/flights.js` and set `PROXY` near the top of the live ADS-B section in `src/tiny-phl.src.html` to its address. The Worker only fetches the one PHL query from adsb.fi and only answers this site, so it is not an open proxy. Cloudflare's free plan allows 100,000 requests a day, enough for about six people watching all day at one request every 5 seconds.
 - **Trains:** SEPTA Airport Line positions estimated from SEPTA's published GTFS timetable. They are not live train positions.
 - **Weather:** the latest KPHL METAR from the National Weather Service API ([weather.gov](https://www.weather.gov/)), refreshed every 10 minutes, with aviationweather.gov and then a saved report as fallbacks.
 - **Map:** terminals and aprons from OpenStreetMap; runway ends from OurAirports.
