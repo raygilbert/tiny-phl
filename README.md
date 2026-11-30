@@ -10,9 +10,11 @@ The idea comes from [Tiny SFO](https://tinysfo.com/) by Eliot Hertenstein. Tiny 
 
 ## What is live and what is estimated
 
-- **Planes:** live ADS-B positions from the [adsb.fi](https://adsb.fi/) open data API, refreshed every 5 seconds. If the feed cannot be reached, the page falls back to simulated traffic that follows PHL's usual airlines and west-flow runway use (land 27R, depart 27L), and the header says "Simulated planes".
+- **Planes:** live ADS-B positions when the browser can reach a feed, otherwise simulated traffic that follows PHL's usual airlines and west-flow runway use (land 27R, depart 27L). The header chip says which: "Live · adsb.fi", "Live · OpenSky" or "Simulated planes".
+  - Most free ADS-B APIs, adsb.fi included, do not allow calls from a web page (they send no CORS headers), so a page on GitHub Pages cannot read them directly. The page tries adsb.fi, then [The OpenSky Network](https://opensky-network.org/) (anonymous, refreshed every 30 seconds, about 400 requests per day per visitor).
+  - For dependable live planes, run a small proxy (for example a free Cloudflare Worker) in front of adsb.fi and set `PROXY` near the top of the live ADS-B section in `src/tiny-phl.src.html`.
 - **Trains:** SEPTA Airport Line positions estimated from SEPTA's published GTFS timetable. They are not live train positions.
-- **Weather:** the latest KPHL METAR from [aviationweather.gov](https://aviationweather.gov/) (NOAA), refreshed every 10 minutes, with a saved report as a fallback.
+- **Weather:** the latest KPHL METAR from the National Weather Service API ([weather.gov](https://www.weather.gov/)), refreshed every 10 minutes, with aviationweather.gov and then a saved report as fallbacks.
 - **Map:** terminals and aprons from OpenStreetMap; runway ends from OurAirports.
 
 ## Data sources and licenses
@@ -20,8 +22,8 @@ The idea comes from [Tiny SFO](https://tinysfo.com/) by Eliot Hertenstein. Tiny 
 - Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the Open Database License (ODbL). The terminal and apron shapes in `src/data.json` are derived from it and remain under the ODbL.
 - Runway ends from [OurAirports](https://ourairports.com/data/) (public domain, FAA-derived).
 - Train timetable from [SEPTA's GTFS feed](https://github.com/septadev/GTFS).
-- Weather from aviationweather.gov (NOAA, US government work).
-- Aircraft positions from the adsb.fi open data API, subject to its terms.
+- Weather from the National Weather Service API and aviationweather.gov (NOAA, US government work).
+- Aircraft positions from the adsb.fi open data API and The OpenSky Network, subject to their terms.
 
 ## Building
 

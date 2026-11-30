@@ -106,8 +106,8 @@ a{color:var(--sign)}
  <strong>Idea:</strong> inspired by <a href="https://tinysfo.com/">Tiny SFO</a> by Eliot Hertenstein; this is an independent PHL version with its own code and drawings.
  <strong>Map:</strong> terminals and aprons © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL); runway ends from <a href="https://ourairports.com/data/">OurAirports</a> (FAA-derived, public domain).
  <strong>Trains:</strong> SEPTA Airport Line positions estimated from SEPTA's published GTFS timetable.
- <strong>Weather:</strong> KPHL METAR from <a href="https://aviationweather.gov/">aviationweather.gov</a> (NOAA).
- <strong>Planes:</strong> live ADS-B from the <a href="https://adsb.fi/">adsb.fi</a> open data API when it can be reached, otherwise simulated from typical PHL airlines and runway use.
+ <strong>Weather:</strong> KPHL METAR from <a href="https://www.weather.gov/">weather.gov</a> and <a href="https://aviationweather.gov/">aviationweather.gov</a> (NOAA).
+ <strong>Planes:</strong> live ADS-B from the <a href="https://adsb.fi/">adsb.fi</a> open data API or <a href="https://opensky-network.org/">The OpenSky Network</a> when your browser can reach one of them, otherwise simulated from typical PHL airlines and runway use.
 </footer>
 
 <script id="data" type="application/json">__DATA__</script>
@@ -368,32 +368,52 @@ function setWx(M){
 }
 setWx(D.metar);
 document.getElementById('flow').innerHTML='Landing <b>27R</b> · Departing <b>27L</b>';
-async function tryMetar(){try{const ac=new AbortController();setTimeout(()=>ac.abort(),8000);const r=await fetch('https://aviationweather.gov/api/data/metar?ids=KPHL&format=raw',{signal:ac.signal});if(!r.ok)throw 0;const t=(await r.text()).trim().split('\n')[0];if(!/^(METAR |SPECI )?KPHL \d{6}Z/.test(t))throw 0;wxLive=true;setWx(/^(METAR|SPECI) /.test(t)?t:'METAR '+t)}catch(e){}setTimeout(tryMetar,6e5)}
+async function getMetar(u,pick){const ac=new AbortController();const to=setTimeout(()=>ac.abort(),9000);try{const r=await fetch(u,{signal:ac.signal});if(!r.ok)throw 0;const t=(await pick(r)).trim().split('\n')[0];if(!/^(METAR |SPECI )?KPHL \d{6}Z/.test(t))throw 0;return /^(METAR|SPECI) /.test(t)?t:'METAR '+t}finally{clearTimeout(to)}}
+async function tryMetar(){let t=null;
+ try{t=await getMetar('https://api.weather.gov/stations/KPHL/observations/latest',async r=>(await r.json()).properties.rawMessage||'')}catch(e){}
+ if(!t)try{t=await getMetar('https://aviationweather.gov/api/data/metar?ids=KPHL&format=raw',r=>r.text())}catch(e){}
+ if(t){wxLive=true;setWx(t)}setTimeout(tryMetar,6e5)}
 
 /* ---------- live ADS-B (works only where the page may reach adsb.fi) ---------- */
 let mode='sim';
+/* Plane feeds, tried in order. Most free ADS-B APIs do not allow calls from a web page (no CORS),
+   so a page can only use them through a small proxy. Set PROXY to that proxy's base URL to use it,
+   e.g. 'https://tiny-phl.example.workers.dev/?url='. */
+const PROXY='';
+const ADSBFI='https://opendata.adsb.fi/api/v2/lat/39.8721/lon/-75.2411/dist/12';
+const SRC=[
+ ...(PROXY?[{n:'adsb.fi',u:PROXY+encodeURIComponent(ADSBFI),ms:5000,p:j=>j.aircraft}]:[]),
+ {n:'adsb.fi',u:ADSBFI,ms:5000,p:j=>j.aircraft},
+ {n:'OpenSky',u:'https://opensky-network.org/api/states/all?lamin=39.75&lomin=-75.45&lamax=40.0&lomax=-75.05',ms:30000,
+  p:j=>(j.states||[]).map(s=>({hex:s[0],flight:s[1],lon:s[5],lat:s[6],alt_baro:s[8]?'ground':(s[7]!=null?s[7]/.3048:null),gs:s[9]!=null?s[9]*1.944:0,track:s[10],baro_rate:s[11]!=null?s[11]*196.85:0}))}
+];
+let src=null,liveAge=20;
+async function fetchSrc(x){const ac=new AbortController();const to=setTimeout(()=>ac.abort(),9000);try{const r=await fetch(x.u,{signal:ac.signal});if(!r.ok)throw 0;const j=await r.json();const a=x.p(j);if(!Array.isArray(a))throw 0;return a}finally{clearTimeout(to)}}
 async function tryLive(){
- try{
-  const ac=new AbortController();const to=setTimeout(()=>ac.abort(),6000);
-  const r=await fetch('https://opendata.adsb.fi/api/v2/lat/39.8721/lon/-75.2411/dist/12',{signal:ac.signal});clearTimeout(to);
-  if(!r.ok)throw 0;const j=await r.json();if(!j||!Array.isArray(j.aircraft))throw 0;
-  if(mode!=='live'){mode='live';planes=[];for(const g of GATES)g.occ=null;const m=document.getElementById('mode');m.textContent='Live · adsb.fi';m.className='chip live';document.getElementById('flow').textContent='Live traffic'}
-  const seen=new Set();
-  for(const a of j.aircraft){
-   if(a.lat==null)continue;seen.add(a.hex);
-   let p=planes.find(q=>q.hex===a.hex);
-   const[u,v]=uv(a.lon,a.lat),gnd=a.alt_baro==='ground',alt=gnd?0:Math.max(0,(+a.alt_baro||0)*.3048-12);
-   const cs=(a.flight||'').trim(),al=AL.find(x=>cs.startsWith(x.c))||{name:a.ownOp||'',iata:'',tail:'#8a949c',stripe:'#555',body:'#e6e8ea',use:'low'};
-   const type=TYPES[a.t]?a.t:'A320';
-   if(!p){p={live:true,hex:a.hex,id:nextId++,u,v,h:0};planes.push(p)}
-   Object.assign(p,{al,type,tu:u,tv:v,alt,h:((90-(a.track??a.true_heading??0))*R),spd:(a.gs||0)*.5144,num:cs||a.r||a.hex,reg:a.r||'',desc:a.desc||TYPES[type][0],year:a.year,op:a.ownOp||'',kind:gnd?'gnd':'air',upd:performance.now(),
-    status:gnd?((a.gs||0)>4?'Taxiing':'On the ground'):(a.baro_rate<-300?'Descending':a.baro_rate>300?'Climbing':'Flying')+' at '+Math.round((+a.alt_baro||0)/100)*100+' ft'});
-  }
-  planes=planes.filter(p=>seen.has(p.hex));
-  setTimeout(tryLive,5000);
- }catch(e){if(mode==='live')setTimeout(tryLive,8000)}
+ let list=null;
+ if(src){try{list=await fetchSrc(src)}catch(e){}}
+ else{for(const x of SRC){try{list=await fetchSrc(x);src=x;break}catch(e){}}}
+ if(!list){
+  if(src)setTimeout(tryLive,Math.max(8000,src.ms));
+  else{const m=document.getElementById('mode');m.title='No live flight feed could be reached from this browser, so the planes are simulated.'}
+  return}
+ liveAge=src.ms/1000*1.6;
+ if(mode!=='live'){mode='live';planes=[];for(const g of GATES)g.occ=null;const m=document.getElementById('mode');m.textContent='Live · '+src.n;m.title='';m.className='chip live';document.getElementById('flow').textContent='Live traffic'}
+ const seen=new Set();
+ for(const a of list){
+  if(a.lat==null||a.lon==null||a.alt_baro==null)continue;seen.add(a.hex);
+  let p=planes.find(q=>q.hex===a.hex);
+  const[u,v]=uv(a.lon,a.lat),gnd=a.alt_baro==='ground',alt=gnd?0:Math.max(0,(+a.alt_baro||0)*.3048-12);
+  const cs=(a.flight||'').trim(),al=AL.find(x=>cs.startsWith(x.c))||{name:a.ownOp||'',iata:'',tail:'#8a949c',stripe:'#555',body:'#e6e8ea',use:'low'};
+  const type=TYPES[a.t]?a.t:'A320';
+  if(!p){p={live:true,hex:a.hex,id:nextId++,u,v,h:0};planes.push(p)}
+  Object.assign(p,{al,type,tu:u,tv:v,alt,h:((90-(a.track??a.true_heading??0))*R),spd:(a.gs||0)*.5144,num:cs||a.r||a.hex,reg:a.r||'',desc:a.desc||(a.t?TYPES[type][0]:'Type not broadcast'),year:a.year,op:a.ownOp||'',kind:gnd?'gnd':'air',upd:performance.now(),
+   status:gnd?((a.gs||0)>4?'Taxiing':'On the ground'):(a.baro_rate<-300?'Descending':a.baro_rate>300?'Climbing':'Flying')+' at '+Math.round((+a.alt_baro||0)/100)*100+' ft'});
+ }
+ planes=planes.filter(p=>seen.has(p.hex));
+ setTimeout(tryLive,src.ms);
 }
-function liveMove(dt){for(const p of planes){const age=(performance.now()-p.upd)/1000;if(age<20){p.tu+=Math.cos(p.h)*p.spd*dt;p.tv+=Math.sin(p.h)*p.spd*dt}p.u=lerp(p.u,p.tu,.15);p.v=lerp(p.v,p.tv,.15)}}
+function liveMove(dt){for(const p of planes){const age=(performance.now()-p.upd)/1000;if(age<liveAge){p.tu+=Math.cos(p.h)*p.spd*dt;p.tv+=Math.sin(p.h)*p.spd*dt}p.u=lerp(p.u,p.tu,.15);p.v=lerp(p.v,p.tv,.15)}}
 
 /* ---------- camera and render ---------- */
 const cv=document.getElementById('cv'),ctx=cv.getContext('2d'),field=document.getElementById('field');
