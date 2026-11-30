@@ -35,6 +35,11 @@ a{color:var(--sign)}
 .speed span{font:600 13px/1 var(--cond);color:var(--muted);padding:0 8px}
 .speed button{border:0;height:32px;min-width:38px;color:var(--ink);background:transparent}
 .speed button[aria-pressed=true]{background:var(--sign);color:#000}
+.rf{display:none;align-items:center}
+.is-live .speed button,.is-live .speed .sp{display:none}
+.is-live .rf{display:flex}
+.rf select{font:700 15px/1 var(--cond);background:#000;color:var(--sign);border:1px solid #444;border-radius:4px;height:32px;padding:0 6px;cursor:pointer}
+.rf select:focus-visible{outline:2px solid var(--sign);outline-offset:1px}
 .panel{border-left:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;min-height:0;overflow:auto}
 .card{padding:16px}
 .card+.card{border-top:1px solid var(--line)}
@@ -91,7 +96,7 @@ a{color:var(--sign)}
 <main class="stage">
  <div class="field" id="field">
   <canvas id="cv" aria-label="Illustrated model of Philadelphia International Airport with moving aircraft and SEPTA trains"></canvas>
-  <div class="speed" role="group" aria-label="Plane speed"><span>Planes</span><button data-s="1" aria-pressed="true">1×</button><button data-s="4" aria-pressed="false">4×</button><button data-s="12" aria-pressed="false">12×</button></div>
+  <div class="speed" role="group" aria-label="Plane speed"><span class="sp">Planes</span><button data-s="1" aria-pressed="true">1×</button><button data-s="4" aria-pressed="false">4×</button><button data-s="12" aria-pressed="false">12×</button><label class="rf"><span>Update every</span><select id="refresh" aria-label="How often live planes update"></select></label></div>
   <div class="ctl"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button><button id="zfit" aria-label="Fit airport">⤢</button></div>
  </div>
  <aside class="panel">
@@ -107,7 +112,7 @@ a{color:var(--sign)}
  <strong>Map:</strong> terminals and aprons © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL); runway ends from <a href="https://ourairports.com/data/">OurAirports</a> (FAA-derived, public domain).
  <strong>Trains:</strong> SEPTA Airport Line positions estimated from SEPTA's published GTFS timetable.
  <strong>Weather:</strong> KPHL METAR from <a href="https://www.weather.gov/">weather.gov</a> and <a href="https://aviationweather.gov/">aviationweather.gov</a> (NOAA).
- <strong>Planes:</strong> live ADS-B from <a href="https://adsb.lol/">adsb.lol</a>, <a href="https://airplanes.live/">airplanes.live</a>, <a href="https://adsb.fi/">adsb.fi</a> or <a href="https://opensky-network.org/">The OpenSky Network</a>, whichever answers, otherwise simulated from typical PHL airlines and runway use.
+ <strong>Planes:</strong> live ADS-B from <a href="https://adsb.lol/">adsb.lol</a>, <a href="https://airplanes.live/">airplanes.live</a>, <a href="https://adsb.fi/">adsb.fi</a> or <a href="https://opensky-network.org/">The OpenSky Network</a>, whichever answers our small relay, otherwise simulated from typical PHL airlines and runway use.
 </footer>
 
 <script id="data" type="application/json">__DATA__</script>
@@ -381,28 +386,27 @@ let mode='sim';
    so the page reads them through the small Cloudflare Worker in worker/flights.js.
    Set PROXY to that Worker's address once it is deployed. */
 const PROXY='https://tiny-phl-flights.ray-538.workers.dev/';
-const OPENSKY='https://opensky-network.org/api/states/all?lamin=39.75&lomin=-75.45&lamax=40.0&lomax=-75.05';
-/* The Worker goes first because it can poll often. OpenSky answers straight to the browser, but
-   gives each address about 400 anonymous requests a day, so it is polled every 15 s and only while
-   the Worker cannot answer; the page tries the Worker again every two minutes. */
-const SRC=[
- ...(PROXY?[{n:'adsb',u:PROXY,ms:8000,proxy:true,p:j=>j.aircraft||j.ac}]:[]),
- {n:'OpenSky',u:OPENSKY,ms:15000,
-  p:j=>(j.states||[]).map(s=>({hex:s[0],flight:s[1],lon:s[5],lat:s[6],alt_baro:s[8]?'ground':(s[7]!=null?s[7]/.3048:null),gs:s[9]!=null?s[9]*1.944:0,track:s[10],baro_rate:s[11]!=null?s[11]*196.85:0}))}
-];
-let src=null,srcAt=0,fails=0,liveAge=20;
+/* The free feeds do not let a web page on another site read them (OpenSky only allows its own site),
+   so the page reads them through the Worker alone and keeps asking while it is unreachable. */
+const SRC=PROXY?[{n:'adsb',u:PROXY,ms:8000,proxy:true,p:j=>j.aircraft||j.ac}]:[];
+let src=null,srcAt=0,fails=0,liveT=0,lastFix=0;
+/* How often live planes refresh: chosen on the page, remembered in this browser. */
+const REFRESH=[[15,'15 s'],[30,'30 s'],[60,'1 min'],[120,'2 min'],[300,'5 min'],[600,'10 min'],[1800,'30 min']];
+let refreshS=30;try{const k=+localStorage.getItem('tinyphl.refresh');if(REFRESH.some(r=>r[0]===k))refreshS=k}catch(e){}
+{const sel_=document.getElementById('refresh');if(sel_){sel_.innerHTML=REFRESH.map(r=>'<option value="'+r[0]+'"'+(r[0]===refreshS?' selected':'')+'>'+r[1]+'</option>').join('');
+ sel_.addEventListener('change',()=>{refreshS=+sel_.value;try{localStorage.setItem('tinyphl.refresh',String(refreshS))}catch(e){}clearTimeout(liveT);tryLive()})}}
+const again=ms=>{clearTimeout(liveT);liveT=setTimeout(tryLive,ms)};
 async function fetchSrc(x){const ac=new AbortController();const to=setTimeout(()=>ac.abort(),9000);try{const r=await fetch(x.u,{signal:ac.signal,cache:'no-store'});if(!r.ok)throw 0;const j=await r.json();const a=x.p(j);if(!Array.isArray(a))throw 0;if(x.proxy&&j.src)x.n=String(j.src).slice(0,24);return a}finally{clearTimeout(to)}}
+function stamp(){const m=document.getElementById('mode');if(mode==='live'&&lastFix)m.title='Last update '+new Date(lastFix).toLocaleTimeString('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit',second:'2-digit'})+'. Planes glide between updates.'}
 async function tryLive(){
  let list=null;
- if(src&&src!==SRC[0]&&Date.now()-srcAt>120000)src=null;
  if(src){try{list=await fetchSrc(src);fails=0}catch(e){if(++fails>=2){src=null;fails=0}}}
  if(!list&&!src){for(const x of SRC){try{list=await fetchSrc(x);if(x!==src)srcAt=Date.now();src=x;fails=0;break}catch(e){}}}
  if(!list){
   if(mode!=='live'){const m=document.getElementById('mode');m.title='No live flight feed answered just now, so the planes are simulated. Trying again shortly.'}
-  setTimeout(tryLive,20000);return}
- liveAge=src.ms/1000*1.6;
+  again(Math.max(15000,Math.min(refreshS*1000,60000)));return}
  if(mode==='live'){const m=document.getElementById('mode');if(m.textContent!=='Live · '+src.n)m.textContent='Live · '+src.n}
- if(mode!=='live'){mode='live';planes=[];for(const g of GATES)g.occ=null;const m=document.getElementById('mode');m.textContent='Live · '+src.n;m.title='';m.className='chip live';document.getElementById('flow').textContent='Live traffic'}
+ if(mode!=='live'){mode='live';document.body.classList.add('is-live');planes=[];for(const g of GATES)g.occ=null;const m=document.getElementById('mode');m.textContent='Live · '+src.n;m.className='chip live';document.getElementById('flow').textContent='Live traffic'}
  const seen=new Set();
  for(const a of list){
   if(a.lat==null||a.lon==null||a.alt_baro==null)continue;seen.add(a.hex);
@@ -410,14 +414,22 @@ async function tryLive(){
   const[u,v]=uv(a.lon,a.lat),gnd=a.alt_baro==='ground',alt=gnd?0:Math.max(0,(+a.alt_baro||0)*.3048-12);
   const cs=(a.flight||'').trim(),al=AL.find(x=>cs.startsWith(x.c))||{name:a.ownOp||'',iata:'',tail:'#8a949c',stripe:'#555',body:'#e6e8ea',use:'low'};
   const type=TYPES[a.t]?a.t:'A320';
-  if(!p){p={live:true,hex:a.hex,id:nextId++,u,v,h:0};planes.push(p)}
-  Object.assign(p,{al,type,tknown:!!TYPES[a.t],tu:u,tv:v,alt,h:((90-(a.track??a.true_heading??0))*R),spd:(a.gs||0)*.5144,num:cs||a.r||a.hex,reg:a.r||'',desc:a.desc||(a.t?TYPES[type][0]:'Type not broadcast'),year:a.year,op:a.ownOp||'',kind:gnd?'gnd':'air',upd:performance.now(),
+  if(!p){p={live:true,hex:a.hex,id:nextId++,u,v,alt,h:0};planes.push(p)}
+  Object.assign(p,{al,type,tknown:!!TYPES[a.t],tu:u,tv:v,ta:alt,vs:gnd?0:(+a.baro_rate||0)*.00508,h:((90-(a.track??a.true_heading??0))*R),spd:(a.gs||0)*.5144,num:cs||a.r||a.hex,reg:a.r||'',desc:a.desc||(a.t?TYPES[type][0]:'Type not broadcast'),year:a.year,op:a.ownOp||'',kind:gnd?'gnd':'air',upd:performance.now(),
    status:gnd?((a.gs||0)>4?'Taxiing':'On the ground'):(a.baro_rate<-300?'Descending':a.baro_rate>300?'Climbing':'Flying')+' at '+Math.round((+a.alt_baro||0)/100)*100+' ft'});
  }
  planes=planes.filter(p=>seen.has(p.hex));
- setTimeout(tryLive,src.ms);
+ lastFix=Date.now();stamp();
+ again(refreshS*1000);
 }
-function liveMove(dt){for(const p of planes){const age=(performance.now()-p.upd)/1000;if(age<liveAge){p.tu+=Math.cos(p.h)*p.spd*dt;p.tv+=Math.sin(p.h)*p.spd*dt}p.u=lerp(p.u,p.tu,.15);p.v=lerp(p.v,p.tv,.15)}}
+/* Between updates each plane carries on along its last track, speed and climb rate (on the ground
+   for up to 15 s), then eases onto the next reported position over about a second. */
+function liveMove(dt){const k=1-Math.exp(-dt/.45);
+ for(const p of planes){const age=(performance.now()-p.upd)/1000;
+  if(p.kind==='air'||age<15){p.tu+=Math.cos(p.h)*p.spd*dt;p.tv+=Math.sin(p.h)*p.spd*dt}
+  if(p.kind==='air'){p.ta=Math.max(0,p.ta+p.vs*dt)}
+  p.u=lerp(p.u,p.tu,k);p.v=lerp(p.v,p.tv,k);p.alt=lerp(p.alt??p.ta,p.ta,k)}
+ planes=planes.filter(p=>p.kind!=='air'||Math.hypot(p.u,p.v)<40000)}
 
 /* ---------- camera and render ---------- */
 const cv=document.getElementById('cv'),ctx=cv.getContext('2d'),field=document.getElementById('field');

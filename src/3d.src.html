@@ -65,6 +65,9 @@ code{font-size:11.5px;color:#cfd3d6;word-break:break-all}
 .seg button[aria-pressed=true]{background:var(--sign);color:#000}
 .seg button:disabled{opacity:.35;cursor:default}
 .seg button:focus-visible{outline:2px solid var(--sign)}
+.rfseg{display:none}.is-live .rfseg{display:flex}
+.seg select{font:600 14px/1 var(--cond);background:#000;color:var(--sign);border:1px solid #474c51;border-radius:5px;height:32px;padding:0 6px;cursor:pointer}
+.seg select:focus-visible{outline:2px solid var(--sign)}
 #hint{position:fixed;left:50%;bottom:76px;transform:translateX(-50%);font-size:13px;color:#e4e6e8;background:rgba(0,0,0,.6);border-radius:6px;padding:6px 10px;pointer-events:none;transition:opacity .6s}
 #loading{position:fixed;inset:0;display:grid;place-items:center;background:#0d1013;font:600 18px/1.4 var(--cond);color:var(--muted);transition:opacity .6s;z-index:5}
 #loading b{color:var(--sign)}
@@ -121,6 +124,7 @@ code{font-size:11.5px;color:#cfd3d6;word-break:break-all}
   <button data-cam="tower" aria-pressed="false">Tower</button>
   <button data-cam="spotter" aria-pressed="false">Spotter</button>
  </div>
+ <label class="seg rfseg"><span>Update every</span><select id="refresh" aria-label="How often live planes update"></select></label>
  <div class="seg" role="group" aria-label="Simulation speed" id="speedSeg">
   <span>Speed</span>
   <button data-s="1" aria-pressed="true">1×</button>
@@ -374,7 +378,9 @@ function sunAt(d){const J=d.getTime()/864e5+2440587.5-2451545,g=(357.529+.985600
  const alt=Math.asin(Math.sin(lat)*Math.sin(dec)+Math.cos(lat)*Math.cos(dec)*Math.cos(ha));const az=Math.atan2(-Math.sin(ha),Math.tan(dec)*Math.cos(lat)-Math.sin(lat)*Math.cos(ha));return{alt,az}}
 const dirFromAltAz=(alt,az)=>{const e=Math.sin(az),n=Math.cos(az),u=e*SB+n*CB,v=-e*CB+n*SB;return new THREE.Vector3(u*Math.cos(alt),Math.sin(alt),-v*Math.cos(alt)).normalize()};
 let NIGHT=0;
-function updateSky(){const s=sunAt(new Date()),altD=s.alt/R;const dir=dirFromAltAz(s.alt,s.az);
+/* ?t=7:30 shows the sky at that PHL time today instead of now */
+const T_SHIFT=(()=>{const m=(new URLSearchParams(location.search).get('t')||'').match(/^(\d{1,2}):(\d{2})$/);if(!m)return 0;const pt=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'numeric',hourCycle:'h23'}).formatToParts(new Date());const cur=+pt.find(x=>x.type==='hour').value*60+ +pt.find(x=>x.type==='minute').value;return((+m[1])*60+ +m[2]-cur)*60000})();
+function updateSky(){const s=sunAt(new Date(Date.now()+T_SHIFT)),altD=s.alt/R;const dir=dirFromAltAz(s.alt,s.az);
  const day=clamp((altD+4)/14,0,1),golden=clamp(1-Math.abs(altD-3)/9,0,1)*(altD>-6?1:0);NIGHT=1-day;
  const ovc=WX.cover>.6?WX.cover:0;
  const top=C('#0b1530').lerp(C('#3d79c2'),day).lerp(C('#8e99a3'),ovc*.8*day),hor=C('#1a2540').lerp(C('#bcd3e6'),day).lerp(C('#f1b17a'),golden*.75*(1-ovc)).lerp(C('#a9b2ba'),ovc*.7*day);
@@ -543,7 +549,7 @@ function frame(now){
 }
 updateSky();showSel();updateList();
 requestAnimationFrame(t=>{last=t;document.getElementById('loading').style.opacity=0;setTimeout(()=>document.getElementById('loading').remove(),700);frame(t)});
-window.__tiny3d={planes:()=>planes,scene,camera,controls,setCam,trains:()=>TRV,sel:()=>sel,pickAt};
+window.__tiny3d={planes:()=>planes,scene,camera,controls,setCam,trains:()=>TRV,sel:()=>sel,pickAt,look:(a,b)=>{camMode='free';tween=null;camera.position.copy(P3(...a));controls.target.copy(P3(...b));controls.update()}};
 </script>
 </body>
 </html>
