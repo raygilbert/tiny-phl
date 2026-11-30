@@ -378,7 +378,7 @@ setWx(D.metar);
 document.getElementById('flow').innerHTML='Landing <b>27R</b> · Departing <b>27L</b>';
 async function getMetar(u,pick){const ac=new AbortController();const to=setTimeout(()=>ac.abort(),9000);try{const r=await fetch(u,{signal:ac.signal});if(!r.ok)throw 0;const t=(await pick(r)).trim().split('\n')[0];if(!/^(METAR |SPECI )?KPHL \d{6}Z/.test(t))throw 0;return /^(METAR|SPECI) /.test(t)?t:'METAR '+t}finally{clearTimeout(to)}}
 async function tryMetar(){let t=null;
- try{t=await getMetar('https://api.weather.gov/stations/KPHL/observations/latest',async r=>(await r.json()).properties.rawMessage||'')}catch(e){}
+ try{t=await getMetar('https://api.weather.gov/stations/KPHL/observations?limit=6',async r=>{const f=(await r.json()).features||[];const o=f.find(x=>x.properties&&x.properties.rawMessage);return o?o.properties.rawMessage:''})}catch(e){}
  if(!t)try{t=await getMetar('https://aviationweather.gov/api/data/metar?ids=KPHL&format=raw',r=>r.text())}catch(e){}
  if(t){wxLive=true;setWx(t)}setTimeout(tryMetar,6e5)}
 
