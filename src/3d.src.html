@@ -165,8 +165,8 @@ const C=x=>new THREE.Color(x);
 function canvasTex(w,h,draw,{repeat=null,srgb=true}={}){const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');draw(g,w,h);const t=new THREE.CanvasTexture(c);if(srgb)t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=MAXANI;if(repeat){t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(repeat[0],repeat[1])}return t}
 let tseed=11;const trnd=()=>(tseed=tseed*16807%2147483647)/2147483647;
 function speckle(g,w,h,base,spots,n,amin=.04,amax=.14,size=3){g.fillStyle=base;g.fillRect(0,0,w,h);for(let i=0;i<n;i++){g.fillStyle=spots[Math.floor(trnd()*spots.length)];g.globalAlpha=amin+trnd()*(amax-amin);const s=1+trnd()*size;g.fillRect(trnd()*w,trnd()*h,s,s)}g.globalAlpha=1}
-const grassTex=canvasTex(256,256,(g,w,h)=>{speckle(g,w,h,'#7da55a',['#6b934b','#8fb866','#5f8a43','#9cc072'],5000,.15,.4,4);g.globalAlpha=.035;for(let y=0;y<h;y+=32){g.fillStyle=(y/32)%2?'#ffffff':'#000000';g.fillRect(0,y,w,16)}g.globalAlpha=1},{repeat:[1/120,1/120]});
-const landTex=canvasTex(256,256,(g,w,h)=>speckle(g,w,h,'#a9a392',['#9a9483','#b6b09f','#8e8a7c','#7f8c69'],6000,.1,.35,5),{repeat:[1/150,1/150]});
+const grassTex=canvasTex(256,256,(g,w,h)=>{speckle(g,w,h,'#7f9d5e',['#6e8c52','#8eaa6a','#647f4b','#9bb478'],5000,.15,.4,4);g.globalAlpha=.035;for(let y=0;y<h;y+=32){g.fillStyle=(y/32)%2?'#ffffff':'#000000';g.fillRect(0,y,w,16)}g.globalAlpha=1},{repeat:[1/120,1/120]});
+const landTex=canvasTex(256,256,(g,w,h)=>speckle(g,w,h,'#9da38c',['#8f977d','#aeb39c','#848c74','#76875f'],6000,.1,.35,5),{repeat:[1/150,1/150]});
 const marshTex=canvasTex(256,256,(g,w,h)=>speckle(g,w,h,'#7f9a5c',['#6c8a4c','#93ad6b','#5d7a45','#a5b67b'],6000,.15,.45,6),{repeat:[1/140,1/140]});
 const concreteTex=canvasTex(256,256,(g,w,h)=>{speckle(g,w,h,'#c4c0b5',['#b5b1a6','#d2cec4','#aca89e'],4000,.1,.3,3);g.strokeStyle='rgba(80,80,80,.18)';g.lineWidth=1;for(let i=0;i<=w;i+=32){g.beginPath();g.moveTo(i,0);g.lineTo(i,h);g.stroke();g.beginPath();g.moveTo(0,i);g.lineTo(w,i);g.stroke()}},{repeat:[1/48,1/48]});
 const asphaltTex=canvasTex(256,256,(g,w,h)=>speckle(g,w,h,'#4a4e52',['#3e4245','#575b5f','#35383b'],7000,.15,.45,2),{repeat:[1/30,1/30]});
@@ -331,13 +331,13 @@ function planeGeos(type){
  if(rear){for(const sd of[1,-1])engs.push(new THREE.CylinderGeometry(er*.9,er*.75,el,14).rotateZ(Math.PI/2).translate(-.3*L,r*.45,sd*(r+er*.9)))}
  else{const pos=eng===4?[.2,.34]:[.17];for(const f of pos)for(const sd of[1,-1]){const z=sd*S*f,x=wx-S*f*Math.tan(27*R)+el*.55;engs.push(new THREE.CylinderGeometry(er,er*.85,el,14).rotateZ(Math.PI/2).translate(x,-r*.95,z),new THREE.BoxGeometry(el*.6,er*.7,.3).translate(x-el*.3,-r*.55,z))}}
  const stripe=new THREE.BoxGeometry(L*.74,r*.16,2*r*1.012).translate(-.02*L,-r*.05,0);
- const win=new THREE.BoxGeometry(L*.66,r*.13,2*r*1.016).translate(0,r*.32,0);
+ const win=new THREE.BoxGeometry(L*.66,r*.09,2*r*1.016).translate(0,r*.34,0);
  const cock=new THREE.BoxGeometry(L*.025,r*.22,r*1.3).translate(.465*L,r*.32,0);
  const gear=[new THREE.CylinderGeometry(.45,.45,.5,10).rotateX(Math.PI/2).translate(.38*L,-r-.9,0),new THREE.CylinderGeometry(.2,.2,1.4,6).translate(.38*L,-r-.2,0)];for(const sd of[1,-1])gear.push(new THREE.CylinderGeometry(.6,.6,1.4,12).rotateX(Math.PI/2).translate(wx-L*.13,-r-.8,sd*r*1.25),new THREE.CylinderGeometry(.25,.25,1.6,6).translate(wx-L*.13,-r-.1,sd*r*1.25));
  const out={L,S,r,body:fus,wings:mergeGeometries([wing,stab]),fin,eng:mergeGeometries(engs),stripe,win:mergeGeometries([win,cock]),gear:mergeGeometries(gear),lift:r+1.5};
  geoCache[type]=out;return out;
 }
-const matCache={};const winMat=new THREE.MeshStandardMaterial({color:'#18222b',roughness:.15,metalness:.6});const gearMat=mat('#2b2d30',{roughness:.6});const wingMat=new THREE.MeshStandardMaterial({color:'#c4c9cd',roughness:.45,metalness:.3});
+const matCache={};const winMat=new THREE.MeshStandardMaterial({color:'#2c3a46',roughness:.2,metalness:.5});const gearMat=mat('#2b2d30',{roughness:.6});const wingMat=new THREE.MeshStandardMaterial({color:'#c4c9cd',roughness:.45,metalness:.3});
 function liv(al){const k=al.name+al.use;if(matCache[k])return matCache[k];const o={body:new THREE.MeshStandardMaterial({color:al.body,roughness:.35,metalness:.15}),tail:new THREE.MeshStandardMaterial({color:al.tail,roughness:.4,metalness:.1}),stripe:new THREE.MeshStandardMaterial({color:al.stripe,roughness:.4})};matCache[k]=o;return o}
 const unknownAL={name:'',use:'low',tail:'#8a949c',stripe:'#555',body:'#e6e8ea'};
 function buildPlane(p){
@@ -403,7 +403,7 @@ function updateSky(){const s=sunAt(new Date(Date.now()+T_SHIFT)),altD=s.alt/R;co
 let camMode='overview',follow=null,tween=null,speed=1;
 const HOME={pos:P3(900,-1500,950),tgt:P3(-350,150,0)};
 function flyTo(pos,tgt,dur=1.4){tween={p0:camera.position.clone(),t0:controls.target.clone(),p1:pos,t1:tgt,k:0,dur}}
-function setCam(m){camMode=m;document.querySelectorAll('[data-cam]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.cam===m));controls.enabled=m!=='tower';
+function setCam(m){camMode=m;TOWER.group.visible=m!=='tower';document.querySelectorAll('[data-cam]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.cam===m));controls.enabled=m!=='tower';
  if(m==='overview'){follow=null;flyTo(HOME.pos.clone(),HOME.tgt.clone())}
  if(m==='spotter'){follow=null;const t=TH27R;flyTo(P3(t[0]+520,t[1]-330,22),P3(t[0]-150,t[1]+60,45),1.6)}
  if(m==='tower'){follow=null;tower.yaw=Math.atan2((V1+V2)/2-TOWER.v,-600-TOWER.u);tower.pitch=-.18;flyTo(P3(TOWER.u,TOWER.v,TOWER.top-6),null,1.4)}
