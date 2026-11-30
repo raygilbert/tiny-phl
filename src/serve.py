@@ -1,8 +1,8 @@
 """Run Tiny PHL locally while you change the look.
 
-    python3 src/serve.py            (then open http://localhost:8000/3d/?replay)
+    python3 src/serve.py            (then open http://localhost:8000/?replay)
 
-It serves the repository on port 8000 and rebuilds index.html and 3d/index.html whenever a file in
+It serves the repository on port 8000 and rebuilds index.html and 2d/index.html whenever a file in
 src/ has changed since the last build, so after saving a change you only need to reload the page.
 Uses only the Python standard library. Pass another port as the first argument if 8000 is taken.
 """
@@ -37,5 +37,5 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 rebuild_if_changed()
 socketserver.TCPServer.allow_reuse_address = True
 with socketserver.ThreadingTCPServer(("localhost", port), Handler) as s:
-    print(f"Tiny PHL at http://localhost:{port}/  (3D: http://localhost:{port}/3d/?replay). Ctrl+C to stop.")
+    print(f"Tiny PHL at http://localhost:{port}/  (flat map: http://localhost:{port}/2d/). Ctrl+C to stop.")
     s.serve_forever()

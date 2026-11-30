@@ -92,7 +92,7 @@ code{font-size:11.5px;color:#cfd3d6;word-break:break-all}
 <canvas id="gl" tabindex="0" aria-label="3D model of Philadelphia International Airport with moving aircraft, SEPTA trains, and live weather"></canvas>
 <div id="labels"></div>
 <header class="top">
- <a class="brand" href="../" title="Tiny PHL, flat map"><span class="l">Tiny</span><span class="r">PHL</span><span class="d">3D</span></a>
+ <a class="brand" href="./" title="Tiny PHL"><span class="l">Tiny</span><span class="r">PHL</span><span class="d">3D</span></a>
  <p class="sub" style="margin:2px 0 0">A live 3D model of Philadelphia International. Inspired by <a href="https://tinysfo.com/">Tiny SFO</a> by Eliot Hertenstein.</p>
  <div class="chips">
   <span class="chip" id="clock">PHL time</span>
@@ -115,7 +115,7 @@ code{font-size:11.5px;color:#cfd3d6;word-break:break-all}
    <strong>Trains:</strong> estimated from SEPTA's published timetable.
    <strong>Weather:</strong> KPHL METAR from <a href="https://www.weather.gov/">weather.gov</a> (NOAA).
    <strong>Planes:</strong> live from <a href="https://adsb.lol/">adsb.lol</a>, <a href="https://airplanes.live/">airplanes.live</a>, <a href="https://adsb.fi/">adsb.fi</a> or <a href="https://opensky-network.org/">OpenSky</a>, whichever answers, otherwise simulated.
-   <strong>3D:</strong> <a href="https://threejs.org/">three.js</a>. Prefer the flat map? <a href="../">Open the 2D version</a>.
+   <strong>3D:</strong> <a href="https://threejs.org/">three.js</a>. Prefer the flat map? <a href="2d/">Open the 2D version</a>.
   </div>
  </div>
 </aside>
@@ -141,7 +141,7 @@ code{font-size:11.5px;color:#cfd3d6;word-break:break-all}
 <script id="data" type="application/json">__DATA__</script>
 <script>
 /* If 3D can't start here (no WebGL, or the three.js files didn't load), say so instead of spinning. */
-function noGL(){const m=document.getElementById('loadmsg');if(m)m.innerHTML='This browser can\u2019t show the 3D model right now. <a href="../">Open the flat map</a> instead.'}
+function noGL(){const m=document.getElementById('loadmsg');if(m)m.innerHTML='This browser can\u2019t show the 3D model right now. <a href="2d/">Open the flat map</a> instead.'}
 setTimeout(()=>{if(document.getElementById('loading')&&!window.__tiny3d)noGL()},20000);
 addEventListener('error',e=>{if(!window.__tiny3d)noGL()});
 </script>

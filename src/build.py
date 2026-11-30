@@ -1,4 +1,7 @@
-"""Assemble index.html from the page source and the baked map, train and weather data.
+"""Assemble the pages from their sources and the baked map, train and weather data.
+
+index.html is the 3D model (src/3d.src.html), 2d/index.html the flat map (src/tiny-phl.src.html), and
+3d/index.html sends the old 3D address on to the main page.
 
 Run from the repository root: python3 src/build.py
 """
@@ -17,8 +20,9 @@ head = (
     "<meta name=\"description\" content=\"A little working model of Philadelphia International. Inspired by Tiny SFO by Eliot Hertenstein.\">\n"
     "<style>body{margin:0}</style>\n</head>\n<body>\n"
 )
-(root / "index.html").write_text(head + body + "\n</body>\n</html>\n")
-print("wrote index.html")
+(root / "2d").mkdir(exist_ok=True)
+(root / "2d" / "index.html").write_text(head + body + "\n</body>\n</html>\n")
+print("wrote 2d/index.html")
 
 # 3D page: the same map, traffic, train, weather and live-feed code, drawn with three.js.
 lines = src.split("\n")
@@ -29,6 +33,13 @@ s1 = next(i for i, l in enumerate(lines) if l.startswith("const SHORE="))
 core = "\n".join(lines[start:end] + ["/* scenery shared with the 2D map */"] + lines[s0:s1 + 1])
 three = (root / "src" / "3d.src.html").read_text()
 three = three.replace("__CORE__", core, 1).replace("__DATA__", data, 1)
+(root / "index.html").write_text(three)
+print("wrote index.html")
+# The 3D model used to live at /3d/; keep that address working, with its ?replay or ?t= settings.
 (root / "3d").mkdir(exist_ok=True)
-(root / "3d" / "index.html").write_text(three)
-print("wrote 3d/index.html")
+(root / "3d" / "index.html").write_text(
+    "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Tiny PHL</title>\n"
+    "<link rel=\"canonical\" href=\"../\">\n<meta http-equiv=\"refresh\" content=\"0; url=../\">\n"
+    "<script>location.replace('../'+location.search+location.hash)</script>\n</head>\n<body>\n"
+    "<p>Tiny PHL in 3D is now the main page: <a href=\"../\">open it here</a>.</p>\n</body>\n</html>\n")
+print("wrote 3d/index.html (forwards to the main page)")

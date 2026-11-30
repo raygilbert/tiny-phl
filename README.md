@@ -2,11 +2,13 @@
 
 A little working model of Philadelphia International Airport (PHL), with planes, SEPTA Airport Line trains and the current KPHL weather.
 
-**Live page:** https://raygilbert.github.io/tiny-phl/
+**Live page (3D):** https://raygilbert.github.io/tiny-phl/
 
-## 3D version
+**Flat map (2D):** https://raygilbert.github.io/tiny-phl/2d/
 
-`3d/` is a three.js version built from `src/3d.src.html` with the same map, traffic, train, weather and live-feed code as the flat map. It runs in the browser with no server: real-time sun and sky, KPHL weather (cloud, rain, snow, fog), procedural aircraft per type with airline colors, SEPTA trains on the viaduct, I-95 traffic, and Overview, Follow, Tower and Spotter cameras. Add `?t=21:30` to its address to see another time of day.
+## The 3D model and the flat map
+
+The main page is a three.js model built from `src/3d.src.html` with the same map, traffic, train, weather and live-feed code as the flat map. It runs in the browser with no server: real-time sun and sky, KPHL weather (cloud, rain, snow, fog), procedural aircraft per type with airline colors, SEPTA trains on the viaduct, I-95 traffic, and Overview, Follow, Tower and Spotter cameras. Add `?t=21:30` to its address to see another time of day. The original flat map, built from `src/tiny-phl.src.html`, is at `2d/`. The old `3d/` address forwards to the main page.
 
 ## Run locally
 
@@ -18,7 +20,7 @@ cd tiny-phl
 python3 src/serve.py
 ```
 
-Then open http://localhost:8000/3d/?replay (or http://localhost:8000/?replay for the flat map). The pages are built from the files in `src/`: edit `src/3d.src.html` for the 3D page and `src/tiny-phl.src.html` for the flat map and the shared map, traffic and weather code, save, and reload the page. `serve.py` rebuilds `index.html` and `3d/index.html` whenever something in `src/` has changed, so you never run the build by hand. Run `git pull` to pick up a new recording from the Record PHL traffic workflow.
+Then open http://localhost:8000/?replay (or http://localhost:8000/2d/?replay for the flat map). The pages are built from the files in `src/`: edit `src/3d.src.html` for the 3D page and `src/tiny-phl.src.html` for the flat map and the shared map, traffic and weather code, save, and reload the page. `serve.py` rebuilds the pages whenever something in `src/` has changed, so you never run the build by hand. Run `git pull` to pick up a new recording from the Record PHL traffic workflow.
 
 Without `?replay` the local page asks the Worker for live planes. The Worker answers pages on localhost and 127.0.0.1 as well as the published site.
 
@@ -27,7 +29,7 @@ Without `?replay` the local page asks the Worker for live planes. The Worker ans
 Add `?replay` to either page (or press **Play recording** next to the planes chip) to play a recorded stretch of real PHL traffic and the weather observed at the time, instead of calling the live feed. It loops, and the "Update every" setting still applies, so planes glide between updates just as they do live. **Go live** switches back.
 
 - https://raygilbert.github.io/tiny-phl/?replay
-- https://raygilbert.github.io/tiny-phl/3d/?replay
+- https://raygilbert.github.io/tiny-phl/2d/?replay
 
 The recording is `replay/phl-traffic.json`. The **Record PHL traffic** workflow (Actions tab, then **Run workflow**) records a fresh one, 25 minutes by default, with `tools/record-traffic.mjs`, and commits it.
 
@@ -50,11 +52,11 @@ The idea comes from [Tiny SFO](https://tinysfo.com/) by Eliot Hertenstein. Tiny 
 - Runway ends from [OurAirports](https://ourairports.com/data/) (public domain, FAA-derived).
 - Train timetable from [SEPTA's GTFS feed](https://github.com/septadev/GTFS).
 - Weather from the National Weather Service API and aviationweather.gov (NOAA, US government work).
-- Aircraft positions from the adsb.fi open data API and The OpenSky Network, subject to their terms.
+- Aircraft positions from adsb.lol, airplanes.live, adsb.fi and The OpenSky Network, whichever answers the relay in `worker/`, subject to their terms.
 
 ## Building
 
-The page is a single static file. `src/tiny-phl.src.html` holds the page, and `src/data.json` holds the baked map, timetable and fallback weather. To rebuild `index.html`:
+Each page is a single static file. `src/3d.src.html` holds the 3D model, `src/tiny-phl.src.html` the flat map and the shared code, and `src/data.json` the baked map, timetable and fallback weather. To rebuild `index.html` (3D), `2d/index.html` and the `3d/` forwarding page:
 
 ```
 python3 src/build.py
