@@ -107,7 +107,7 @@ a{color:var(--sign)}
  <strong>Map:</strong> terminals and aprons © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL); runway ends from <a href="https://ourairports.com/data/">OurAirports</a> (FAA-derived, public domain).
  <strong>Trains:</strong> SEPTA Airport Line positions estimated from SEPTA's published GTFS timetable.
  <strong>Weather:</strong> KPHL METAR from <a href="https://www.weather.gov/">weather.gov</a> and <a href="https://aviationweather.gov/">aviationweather.gov</a> (NOAA).
- <strong>Planes:</strong> live ADS-B from the <a href="https://adsb.fi/">adsb.fi</a> open data API or <a href="https://opensky-network.org/">The OpenSky Network</a> when your browser can reach one of them, otherwise simulated from typical PHL airlines and runway use.
+ <strong>Planes:</strong> live ADS-B from <a href="https://adsb.lol/">adsb.lol</a>, <a href="https://airplanes.live/">airplanes.live</a>, <a href="https://adsb.fi/">adsb.fi</a> or <a href="https://opensky-network.org/">The OpenSky Network</a>, whichever answers, otherwise simulated from typical PHL airlines and runway use.
 </footer>
 
 <script id="data" type="application/json">__DATA__</script>
@@ -378,18 +378,18 @@ async function tryMetar(){let t=null;
 /* ---------- live ADS-B (works only where the page may reach adsb.fi) ---------- */
 let mode='sim';
 /* Plane feeds, tried in order. Most free ADS-B APIs do not allow calls from a web page (no CORS),
-   so the page reads adsb.fi through the small Cloudflare Worker in worker/flights.js.
+   so the page reads them through the small Cloudflare Worker in worker/flights.js.
    Set PROXY to that Worker's address once it is deployed. */
 const PROXY='https://tiny-phl-flights.ray-538.workers.dev/';
 const ADSBFI='https://opendata.adsb.fi/api/v2/lat/39.8721/lon/-75.2411/dist/12';
 const SRC=[
- ...(PROXY?[{n:'adsb.fi',u:PROXY,ms:5000,p:j=>j.aircraft}]:[]),
+ ...(PROXY?[{n:'adsb',u:PROXY,ms:5000,proxy:true,p:j=>j.aircraft||j.ac}]:[]),
  {n:'adsb.fi',u:ADSBFI,ms:5000,p:j=>j.aircraft},
  {n:'OpenSky',u:'https://opensky-network.org/api/states/all?lamin=39.75&lomin=-75.45&lamax=40.0&lomax=-75.05',ms:30000,
   p:j=>(j.states||[]).map(s=>({hex:s[0],flight:s[1],lon:s[5],lat:s[6],alt_baro:s[8]?'ground':(s[7]!=null?s[7]/.3048:null),gs:s[9]!=null?s[9]*1.944:0,track:s[10],baro_rate:s[11]!=null?s[11]*196.85:0}))}
 ];
 let src=null,liveAge=20;
-async function fetchSrc(x){const ac=new AbortController();const to=setTimeout(()=>ac.abort(),9000);try{const r=await fetch(x.u,{signal:ac.signal});if(!r.ok)throw 0;const j=await r.json();const a=x.p(j);if(!Array.isArray(a))throw 0;return a}finally{clearTimeout(to)}}
+async function fetchSrc(x){const ac=new AbortController();const to=setTimeout(()=>ac.abort(),9000);try{const r=await fetch(x.u,{signal:ac.signal});if(!r.ok)throw 0;const j=await r.json();const a=x.p(j);if(x.proxy&&j.src)x.n=String(j.src).slice(0,24);if(!Array.isArray(a))throw 0;return a}finally{clearTimeout(to)}}
 async function tryLive(){
  let list=null;
  if(src){try{list=await fetchSrc(src)}catch(e){}}
@@ -399,6 +399,7 @@ async function tryLive(){
   else{const m=document.getElementById('mode');m.title='No live flight feed could be reached from this browser, so the planes are simulated.'}
   return}
  liveAge=src.ms/1000*1.6;
+ if(mode==='live'){const m=document.getElementById('mode');if(m.textContent!=='Live · '+src.n)m.textContent='Live · '+src.n}
  if(mode!=='live'){mode='live';planes=[];for(const g of GATES)g.occ=null;const m=document.getElementById('mode');m.textContent='Live · '+src.n;m.title='';m.className='chip live';document.getElementById('flow').textContent='Live traffic'}
  const seen=new Set();
  for(const a of list){
