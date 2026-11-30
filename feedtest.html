@@ -5,6 +5,8 @@ const U=[
 ['adsblol','https://api.adsb.lol/v2/point/39.8721/-75.2411/12'],
 ['airplaneslive','https://api.airplanes.live/v2/point/39.8721/-75.2411/12'],
 ['adsbone','https://api.adsb.one/v2/point/39.8721/-75.2411/12'],
+['github','https://api.github.com/repos/raygilbert/tiny-phl'],
+['jsdelivr','https://cdn.jsdelivr.net/npm/d3@7.9.0/package.json'],
 ['metar','https://aviationweather.gov/api/data/metar?ids=KPHL&format=raw']];
-(async()=>{const out=[];for(const[n,u]of U){try{const ac=new AbortController();setTimeout(()=>ac.abort(),8000);const r=await fetch(u,{signal:ac.signal});const t=await r.text();let c='';try{const j=JSON.parse(t);c=' aircraft='+(j.aircraft||j.ac||[]).length}catch(e){c=' text='+t.slice(0,60)}out.push(n+' OK '+r.status+c)}catch(e){out.push(n+' FAIL '+e.name+' '+e.message)}document.getElementById('o').textContent=out.join('\n')}out.push('DONE');document.getElementById('o').textContent=out.join('\n')})();
+(async()=>{const out=[];for(const[n,u]of U){try{const ac=new AbortController();setTimeout(()=>ac.abort(),8000);const r=await fetch(u,{signal:ac.signal});const t=await r.text();let c='';try{const j=JSON.parse(t);c=' aircraft='+(j.aircraft||j.ac||[]).length}catch(e){c=' text='+t.slice(0,60)}out.push(n+' OK '+r.status+c)}catch(e){out.push(n+' FAIL '+e.name+' '+e.message)}document.getElementById('o').textContent=out.join('\n')}for(const[n,u]of U){try{const r=await fetch(u,{mode:'no-cors'});out.push(n+' nocors reachable type='+r.type)}catch(e){out.push(n+' nocors FAIL '+e.message)}}out.push('DONE');document.getElementById('o').textContent=out.join('\n')})();
 </script></body></html>
