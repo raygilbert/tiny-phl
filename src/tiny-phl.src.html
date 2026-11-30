@@ -381,23 +381,25 @@ let mode='sim';
    so the page reads them through the small Cloudflare Worker in worker/flights.js.
    Set PROXY to that Worker's address once it is deployed. */
 const PROXY='https://tiny-phl-flights.ray-538.workers.dev/';
-const ADSBFI='https://opendata.adsb.fi/api/v2/lat/39.8721/lon/-75.2411/dist/12';
+const OPENSKY='https://opensky-network.org/api/states/all?lamin=39.75&lomin=-75.45&lamax=40.0&lomax=-75.05';
+/* The Worker goes first because it can poll often. OpenSky answers straight to the browser, but
+   gives each address about 400 anonymous requests a day, so it is polled every 15 s and only while
+   the Worker cannot answer; the page tries the Worker again every two minutes. */
 const SRC=[
- ...(PROXY?[{n:'adsb',u:PROXY,ms:5000,proxy:true,p:j=>j.aircraft||j.ac}]:[]),
- {n:'adsb.fi',u:ADSBFI,ms:5000,p:j=>j.aircraft},
- {n:'OpenSky',u:'https://opensky-network.org/api/states/all?lamin=39.75&lomin=-75.45&lamax=40.0&lomax=-75.05',ms:30000,
+ ...(PROXY?[{n:'adsb',u:PROXY,ms:8000,proxy:true,p:j=>j.aircraft||j.ac}]:[]),
+ {n:'OpenSky',u:OPENSKY,ms:15000,
   p:j=>(j.states||[]).map(s=>({hex:s[0],flight:s[1],lon:s[5],lat:s[6],alt_baro:s[8]?'ground':(s[7]!=null?s[7]/.3048:null),gs:s[9]!=null?s[9]*1.944:0,track:s[10],baro_rate:s[11]!=null?s[11]*196.85:0}))}
 ];
-let src=null,liveAge=20;
-async function fetchSrc(x){const ac=new AbortController();const to=setTimeout(()=>ac.abort(),9000);try{const r=await fetch(x.u,{signal:ac.signal});if(!r.ok)throw 0;const j=await r.json();const a=x.p(j);if(x.proxy&&j.src)x.n=String(j.src).slice(0,24);if(!Array.isArray(a))throw 0;return a}finally{clearTimeout(to)}}
+let src=null,srcAt=0,fails=0,liveAge=20;
+async function fetchSrc(x){const ac=new AbortController();const to=setTimeout(()=>ac.abort(),9000);try{const r=await fetch(x.u,{signal:ac.signal,cache:'no-store'});if(!r.ok)throw 0;const j=await r.json();const a=x.p(j);if(!Array.isArray(a))throw 0;if(x.proxy&&j.src)x.n=String(j.src).slice(0,24);return a}finally{clearTimeout(to)}}
 async function tryLive(){
  let list=null;
- if(src){try{list=await fetchSrc(src)}catch(e){}}
- else{for(const x of SRC){try{list=await fetchSrc(x);src=x;break}catch(e){}}}
+ if(src&&src!==SRC[0]&&Date.now()-srcAt>120000)src=null;
+ if(src){try{list=await fetchSrc(src);fails=0}catch(e){if(++fails>=2){src=null;fails=0}}}
+ if(!list&&!src){for(const x of SRC){try{list=await fetchSrc(x);if(x!==src)srcAt=Date.now();src=x;fails=0;break}catch(e){}}}
  if(!list){
-  if(src)setTimeout(tryLive,Math.max(8000,src.ms));
-  else{const m=document.getElementById('mode');m.title='No live flight feed could be reached from this browser, so the planes are simulated.'}
-  return}
+  if(mode!=='live'){const m=document.getElementById('mode');m.title='No live flight feed answered just now, so the planes are simulated. Trying again shortly.'}
+  setTimeout(tryLive,20000);return}
  liveAge=src.ms/1000*1.6;
  if(mode==='live'){const m=document.getElementById('mode');if(m.textContent!=='Live · '+src.n)m.textContent='Live · '+src.n}
  if(mode!=='live'){mode='live';planes=[];for(const g of GATES)g.occ=null;const m=document.getElementById('mode');m.textContent='Live · '+src.n;m.title='';m.className='chip live';document.getElementById('flow').textContent='Live traffic'}

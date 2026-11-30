@@ -19,3 +19,16 @@ head = (
 )
 (root / "index.html").write_text(head + body + "\n</body>\n</html>\n")
 print("wrote index.html")
+
+# 3D page: the same map, traffic, train, weather and live-feed code, drawn with three.js.
+lines = src.split("\n")
+start = next(i for i, l in enumerate(lines) if l.startswith("const D=JSON.parse("))
+end = next(i for i, l in enumerate(lines) if "camera and render" in l)
+s0 = next(i for i, l in enumerate(lines) if l.strip() == "seed=11;")
+s1 = next(i for i, l in enumerate(lines) if l.startswith("const SHORE="))
+core = "\n".join(lines[start:end] + ["/* scenery shared with the 2D map */"] + lines[s0:s1 + 1])
+three = (root / "src" / "3d.src.html").read_text()
+three = three.replace("__CORE__", core, 1).replace("__DATA__", data, 1)
+(root / "3d").mkdir(exist_ok=True)
+(root / "3d" / "index.html").write_text(three)
+print("wrote 3d/index.html")

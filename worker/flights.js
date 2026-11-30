@@ -2,10 +2,10 @@
 //
 // The free ADS-B feeds do not allow calls from a web page (they send no CORS
 // headers), so the page on GitHub Pages cannot read them directly. This Worker
-// fetches aircraft near PHL from the first free feed that answers and hands
+// asks the free feeds for aircraft near PHL, keeps the first that answers and hands
 // them to the Tiny PHL page as {src, aircraft:[...]} with the CORS header it
-// needs. Some feeds turn away requests from Cloudflare's network, so it tries
-// several in turn.
+// needs. Some feeds turn away or rate-limit Cloudflare's network, so it asks
+// several at once and briefly reuses its last good answer.
 //
 // It only ever fetches the fixed PHL queries below, so it cannot be used as a
 // general-purpose proxy, and it only answers pages on the origins listed in
@@ -48,7 +48,7 @@ function corsHeaders(request) {
 
 async function tryFeed(up) {
   const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), 6000);
+  const timer = setTimeout(() => ctl.abort(), up.name === "OpenSky" ? 8000 : 6000);
   try {
     const r = await fetch(up.url, {
       headers: { "User-Agent": "tiny-phl/1.0 (+https://github.com/raygilbert/tiny-phl)", "Accept": "application/json" },
@@ -81,20 +81,34 @@ export default {
       return json(report, 200, cors);
     }
 
-    const tried = [];
-    for (const up of UPSTREAMS) {
-      const res = await tryFeed(up);
-      if (res.ok) {
-        return new Response(JSON.stringify({ src: up.name, aircraft: res.list }), {
-          status: 200,
-          headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "public, max-age=4" },
-        });
-      }
-      tried.push(up.name + ": " + res.status);
+    // Several people (or tabs) polling at once share one recent answer, which keeps the
+    // feeds from rate-limiting this Worker.
+    const now = Date.now();
+    if (last && now - last.at < FRESH_MS) return reply(last.body, cors);
+
+    // Ask every feed at once and use the first that answered, in the order listed.
+    const results = await Promise.all(UPSTREAMS.map(tryFeed));
+    const i = results.findIndex(r => r.ok);
+    if (i >= 0) {
+      last = { at: now, body: JSON.stringify({ src: UPSTREAMS[i].name, aircraft: results[i].list }) };
+      return reply(last.body, cors);
     }
+    // If every feed refuses for a moment, hand back the last good answer for a little while.
+    if (last && now - last.at < STALE_MS) return reply(last.body, cors);
+    const tried = results.map((r, k) => UPSTREAMS[k].name + ": " + r.status);
     return json({ error: "No flight feed answered.", tried }, 502, cors);
   },
 };
+
+const FRESH_MS = 6000, STALE_MS = 90000;
+let last = null;
+
+function reply(body, cors) {
+  return new Response(body, {
+    status: 200,
+    headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "public, max-age=5" },
+  });
+}
 
 function json(body, status, cors) {
   return new Response(JSON.stringify(body), {
