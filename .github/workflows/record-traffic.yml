@@ -1,0 +1,32 @@
+# Records about 25 minutes of real PHL traffic into replay/phl-traffic.json for the page's replay
+# mode (?replay). Run it again any time from the Actions tab with "Run workflow".
+name: Record PHL traffic
+on:
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: Minutes to record
+        default: "25"
+  push:
+    branches: [main]
+    paths: [".github/workflows/record-traffic.yml", "tools/record-traffic.mjs"]
+permissions:
+  contents: write
+concurrency: record-traffic
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node tools/record-traffic.mjs "${{ github.event.inputs.minutes || '25' }}" 10
+      - name: Commit the recording
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add replay/phl-traffic.json
+          git commit -m "Record PHL traffic for replay mode"
+          for i in 1 2 3; do git pull --rebase origin main && git push origin HEAD:main && break; sleep 5; done
