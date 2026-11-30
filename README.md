@@ -56,7 +56,7 @@ The idea comes from [Tiny SFO](https://tinysfo.com/) by Eliot Hertenstein. Tiny 
 
 ## Building
 
-Each page is a single static file. `src/3d.src.html` holds the 3D model, `src/tiny-phl.src.html` the flat map and the shared code, `src/data.json` the baked map, timetable and fallback weather, and `src/detail.json` the 3D map detail. To refresh the detail, run the "Fetch OpenStreetMap detail" action (it saves `tools/cache/osm-phl.json.gz`), then `python3 tools/build-detail.py`. To rebuild `index.html` (3D), `2d/index.html` and the `3d/` forwarding page:
+Each page is a single static file. `src/3d.src.html` holds the 3D model, `src/tiny-phl.src.html` the flat map and the shared code, `src/data.json` the baked map, timetable and fallback weather, and `src/detail.json` the 3D map detail. To refresh the detail, run the "Fetch OSM data" action (it saves `tools/cache/osm-phl.json.gz`), then `python3 tools/build-detail.py`. To rebuild `index.html` (3D), `2d/index.html` and the `3d/` forwarding page:
 
 ```
 python3 src/build.py
