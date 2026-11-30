@@ -1,0 +1,13 @@
+<!doctype html><meta charset="utf-8"><title>Tiny PHL feed check</title>
+<style>body{font:15px/1.5 system-ui;margin:20px;background:#111;color:#eee}td{padding:4px 12px}</style>
+<h1>Which flight feeds can this browser read directly?</h1>
+<p>Each row asks a free ADS-B feed for aircraft near PHL straight from this page. "Readable" means the feed allows web pages on other sites to read it.</p>
+<table id="t"></table>
+<script>
+const L=39.8721,O=-75.2411;
+const F=[["adsb.lol","https://api.adsb.lol/v2/lat/"+L+"/lon/"+O+"/dist/12"],["airplanes.live","https://api.airplanes.live/v2/point/"+L+"/"+O+"/12"],["adsb.fi","https://opendata.adsb.fi/api/v2/lat/"+L+"/lon/"+O+"/dist/12"],["adsb.one","https://api.adsb.one/v2/point/"+L+"/"+O+"/12"],["OpenSky","https://opensky-network.org/api/states/all?lamin=39.75&lomin=-75.45&lamax=40.0&lomax=-75.05"]];
+const t=document.getElementById('t');
+for(const[n,u]of F){const tr=t.insertRow();tr.insertCell().textContent=n;const c=tr.insertCell();c.textContent='asking...';
+ const ac=new AbortController();setTimeout(()=>ac.abort(),10000);
+ fetch(u,{signal:ac.signal,cache:'no-store'}).then(async r=>{if(!r.ok){c.textContent='Readable, but HTTP '+r.status;return}const j=await r.json();const a=j.ac||j.aircraft||j.states||[];c.textContent='Readable: '+a.length+' aircraft'}).catch(e=>{c.textContent=ac.signal.aborted?'Timed out':'Not readable from a web page (blocked or no CORS)'})}
+</script>
