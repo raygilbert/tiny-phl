@@ -365,6 +365,7 @@ function setWx(M){
  document.getElementById('wind').innerHTML='Wind <b>'+esc(wdir)+(wdir==='VRB'?'':'°')+'</b> '+wspd+(wg?'–'+wg:'')+' kt';
  const wx=document.getElementById('wx');wx.innerHTML='<p class="h">KPHL weather</p><p style="margin:0">Wind from '+esc(wdir)+(wdir==='VRB'?' (variable)':'°')+' at '+wspd+' knots'+(wg?', gusting '+wg:'')+'. '+(tC!=null?Math.round(tC*9/5+32)+'°F ('+tC+'°C). ':'')+esc([vis,sky].filter(Boolean).join(', '))+(vis||sky?'.':'')+'</p><p style="margin:8px 0 0;color:var(--muted)">Observed '+esc(obsTxt)+(wxLive?' (live, refreshed every 10 minutes)':' (saved with this page)')+'. '+esc(flowTxt)+'</p><p style="margin:8px 0 0"><code>'+esc(M)+'</code></p>';
  try{dirty=true}catch(e){}
+ if(window.__onWx)window.__onWx(M);
 }
 setWx(D.metar);
 document.getElementById('flow').innerHTML='Landing <b>27R</b> · Departing <b>27L</b>';
@@ -379,7 +380,7 @@ let mode='sim';
 /* Plane feeds, tried in order. Most free ADS-B APIs do not allow calls from a web page (no CORS),
    so the page reads adsb.fi through the small Cloudflare Worker in worker/flights.js.
    Set PROXY to that Worker's address once it is deployed. */
-const PROXY='';
+const PROXY='https://tiny-phl-flights.ray-538.workers.dev/';
 const ADSBFI='https://opendata.adsb.fi/api/v2/lat/39.8721/lon/-75.2411/dist/12';
 const SRC=[
  ...(PROXY?[{n:'adsb.fi',u:PROXY,ms:5000,p:j=>j.aircraft}]:[]),
