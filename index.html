@@ -415,7 +415,7 @@ async function tryLive(){
   const cs=(a.flight||'').trim(),al=AL.find(x=>cs.startsWith(x.c))||{name:a.ownOp||'',iata:'',tail:'#8a949c',stripe:'#555',body:'#e6e8ea',use:'low'};
   const type=TYPES[a.t]?a.t:'A320';
   if(!p){p={live:true,hex:a.hex,id:nextId++,u,v,h:0};planes.push(p)}
-  Object.assign(p,{al,type,tu:u,tv:v,alt,h:((90-(a.track??a.true_heading??0))*R),spd:(a.gs||0)*.5144,num:cs||a.r||a.hex,reg:a.r||'',desc:a.desc||(a.t?TYPES[type][0]:'Type not broadcast'),year:a.year,op:a.ownOp||'',kind:gnd?'gnd':'air',upd:performance.now(),
+  Object.assign(p,{al,type,tknown:!!TYPES[a.t],tu:u,tv:v,alt,h:((90-(a.track??a.true_heading??0))*R),spd:(a.gs||0)*.5144,num:cs||a.r||a.hex,reg:a.r||'',desc:a.desc||(a.t?TYPES[type][0]:'Type not broadcast'),year:a.year,op:a.ownOp||'',kind:gnd?'gnd':'air',upd:performance.now(),
    status:gnd?((a.gs||0)>4?'Taxiing':'On the ground'):(a.baro_rate<-300?'Descending':a.baro_rate>300?'Climbing':'Flying')+' at '+Math.round((+a.alt_baro||0)/100)*100+' ft'});
  }
  planes=planes.filter(p=>seen.has(p.hex));
@@ -593,7 +593,7 @@ function updateList(){
  countsEl.innerHTML=[[air,'In the air'],[move,'Rolling'],[gate,'Parked'],[TR.length,'Trains']].map(c=>'<div><b>'+c[0]+'</b><span>'+c[1]+'</span></div>').join('');
  const rank=p=>p.alt>2?0:p.spd>1||p.waiting?1:2;
  const mv=planes.filter(p=>rank(p)<2).sort((a,b)=>rank(a)-rank(b)||a.id-b.id).slice(0,14);
- listEl.innerHTML=mv.map(p=>'<li data-id="'+p.id+'"'+(sel===p?' class="on"':'')+'><span class="c">'+esc(p.num)+'</span><span class="t">'+esc(p.type)+'</span><span class="s">'+esc(status(p))+'</span></li>').join('')+TR.map(t=>'<li data-tr="'+esc(t.n)+'"'+(sel&&sel.train&&sel.n===t.n?' class="on"':'')+'><span class="c">Train '+esc(t.n)+'</span><span class="t">SEPTA</span><span class="s">'+esc(t.label)+'</span></li>').join('')||'<li><span class="s">Quiet moment on the field.</span></li>';
+ listEl.innerHTML=mv.map(p=>'<li data-id="'+p.id+'"'+(sel===p?' class="on"':'')+'><span class="c">'+esc(p.num)+'</span><span class="t">'+esc(p.live&&!p.tknown?'—':p.type)+'</span><span class="s">'+esc(status(p))+'</span></li>').join('')+TR.map(t=>'<li data-tr="'+esc(t.n)+'"'+(sel&&sel.train&&sel.n===t.n?' class="on"':'')+'><span class="c">Train '+esc(t.n)+'</span><span class="t">SEPTA</span><span class="s">'+esc(t.label)+'</span></li>').join('')||'<li><span class="s">Quiet moment on the field.</span></li>';
 }
 listEl.addEventListener('click',e=>{const li=e.target.closest('li');if(!li)return;if(li.dataset.tr){sel={train:true,n:li.dataset.tr}}else{const p=planes.find(q=>q.id==li.dataset.id);if(p)sel=p}showSel();updateList()});
 document.querySelectorAll('.speed button').forEach(b=>b.addEventListener('click',()=>{speed=+b.dataset.s;document.querySelectorAll('.speed button').forEach(x=>x.setAttribute('aria-pressed',x===b))}));
