@@ -1,0 +1,28 @@
+# Downloads the OpenStreetMap data around PHL that the map's detail is built from (tools/osm-phl.overpassql)
+# and keeps it as a workflow artifact. Run it from the Actions tab with "Run workflow".
+name: Fetch OSM data
+on:
+  workflow_dispatch:
+  push:
+    paths: [".github/workflows/fetch-osm.yml", "tools/osm-phl.overpassql"]
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Query Overpass
+        run: |
+          for host in overpass-api.de overpass.kumi.systems overpass.private.coffee; do
+            if curl -sf --max-time 300 -A "tiny-phl/1.0 (+https://github.com/raygilbert/tiny-phl)" \
+                 --data-urlencode "data@tools/osm-phl.overpassql" "https://$host/api/interpreter" -o osm-phl.json \
+               && python3 -c "import json;d=json.load(open('osm-phl.json'));n=len(d['elements']);print(n,'elements');assert n>1000"; then
+              echo "got data from $host"; exit 0; fi
+            echo "$host failed"; sleep 5
+          done
+          exit 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: osm-phl
+          path: osm-phl.json
+          retention-days: 30
