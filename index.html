@@ -671,7 +671,7 @@ function phanStep(dt){const P=PHAN;if(!P)return;P.t+=dt;
   if(P.s>=P.L){P.stage='party';P.spd=0;P.party=0}}
  else if(P.stage==='party'){P.party+=dt;P.h+=dt*2.2;if(P.party>9){P.stage='gone'}}
  if(P.stage==='gone')PHAN=null}
-const phanCard=(P,fol)=>'<p class="h">Selected</p><div class="flt"><span class="tag">FAN</span><span class="air">Big green furry fan<br>Easter egg</span></div><p class="status" id="selst">'+esc(phanStatus(P))+'</p><dl><dt>Runway</dt><dd>'+esc(P.name)+'</dd><dt>Speed</dt><dd id="selspd">'+Math.round(P.spd*2.237)+' mph</dd></dl><p class="note">A made-up tribute to Philly\u2019s favourite furry fan, not an official mascot. Press the green button to send him again.</p><div class="acts"><button class="btn" id="fol" aria-pressed="'+fol+'">Follow</button><button class="btn" id="unsel">Close</button></div>';
+const phanCard=(P,fol)=>'<p class="h">Selected</p><div class="flt"><span class="tag">PHAN</span><span class="air">Big green furry fan<br>Easter egg</span></div><p class="status" id="selst">'+esc(phanStatus(P))+'</p><dl><dt>Runway</dt><dd>'+esc(P.name)+'</dd><dt>Speed</dt><dd id="selspd">'+Math.round(P.spd*2.237)+' mph</dd></dl><p class="note">A made-up tribute to Philly\u2019s favourite furry fan, not an official mascot. Press the green button to send him again.</p><div class="acts"><button class="btn" id="fol" aria-pressed="'+fol+'">Follow</button><button class="btn" id="unsel">Close</button></div>';
 const phanStatus=P=>{if(P.stage==='party')return'Celebrating a clean getaway past runway '+P.name;const o=phanOff(P),hw=P.rw.w/2;
  if(o>hw+15)return'Sprinting toward runway '+P.name;if(o>-hw-15)return'Crossing runway '+P.name+'!';return'Safely across runway '+P.name};
 
@@ -741,9 +741,9 @@ const eagleStatus=E=>{const B=E.B.name,A=E.A.name;
  if(Math.abs(E.bank)>.32)return'Banking '+(E.bank>0?'left':'right')+' at '+eagFt(E).toLocaleString('en-US')+' ft';
  if(E.bout==='flap'&&E.vs>.8&&E.alt<E.cruise-8)return'Climbing through '+eagFt(E).toLocaleString('en-US')+' ft';
  return(E.bout==='flap'?'Flapping':'Gliding')+' at '+eagFt(E).toLocaleString('en-US')+' ft'};
-const eagleCard=(E,fol)=>'<p class="h">Selected</p><div class="flt"><span class="tag">EAGLE</span><span class="air">Bald eagle<br>Easter egg</span></div><p class="status" id="selst">'+esc(eagleStatus(E))+'</p><dl><dt>Altitude</dt><dd id="selalt">'+(E.alt>1?eagFt(E).toLocaleString('en-US')+' ft':'On the ground')+'</dd><dt>Speed</dt><dd id="selspd">'+Math.round(E.spd*2.237)+' mph</dd></dl><p class="note">A nod to Lincoln, the bald eagle who flies at Philly’s football games. Made up for fun, not official. Press the eagle button to fly him again.</p><div class="acts"><button class="btn" id="fol" aria-pressed="'+fol+'">Follow</button><button class="btn" id="unsel">Close</button></div>';
+const eagleCard=(E,fol)=>'<p class="h">Selected</p><div class="flt"><span class="tag">LINCOLN</span><span class="air">Bald eagle<br>Easter egg</span></div><p class="status" id="selst">'+esc(eagleStatus(E))+'</p><dl><dt>Altitude</dt><dd id="selalt">'+(E.alt>1?eagFt(E).toLocaleString('en-US')+' ft':'On the ground')+'</dd><dt>Speed</dt><dd id="selspd">'+Math.round(E.spd*2.237)+' mph</dd></dl><p class="note">A nod to Lincoln, the bald eagle who flies at Philly’s football games. Made up for fun, not official. Press the eagle button to fly him again.</p><div class="acts"><button class="btn" id="fol" aria-pressed="'+fol+'">Follow</button><button class="btn" id="unsel">Close</button></div>';
 const eagleSelUpd=E=>{const st=document.getElementById('selst');if(!st)return false;st.textContent=eagleStatus(E);const a=document.getElementById('selalt');if(a)a.textContent=E.alt>1?eagFt(E).toLocaleString('en-US')+' ft':'On the ground';const sp=document.getElementById('selspd');if(sp)sp.textContent=Math.round(E.spd*2.237)+' mph';return true};
-const eagleRow=sel=>EAGLE?'<li data-eagle="1"'+(sel===EAGLE?' class="on"':'')+'><span class="c">EAGLE</span><span class="t">Bald eagle</span><span class="s">'+esc(eagleStatus(EAGLE))+'</span></li>':'';
+const eagleRow=sel=>EAGLE?'<li data-eagle="1"'+(sel===EAGLE?' class="on"':'')+'><span class="c">LINCOLN</span><span class="t">Bald eagle</span><span class="s">'+esc(eagleStatus(EAGLE))+'</span></li>':'';
 
 /* scenery shared with the 2D map */
 seed=11;
@@ -1093,216 +1093,427 @@ const trainPool=[];
 function trainMesh(i,t){const k=trainKind(t.n),sig=k.cls+k.cars;let g=trainPool[i];if(g&&g.userData.sig===sig)return g;if(g)scene.remove(g);
  g=new THREE.Group();g.userData.sig=sig;for(let c=0;c<k.cars;c++){/* pairs: the second car of each pair carries the pantograph */g.add(trainCar(k.cls,c%2===1||(c===k.cars-1&&k.cars%2===1)))}scene.add(g);trainPool[i]=g;return g}
 function trainNight(n){for(const k in TMAT){const M=TMAT[k];M.sideR.emissiveIntensity=M.sideL.emissiveIntensity=M.front.emissiveIntensity=n*.9}}
-/* ---------- easter egg: the big green furry fan, in 3D ----------
-   An original character: a pear-shaped body of shaggy green fur (shell fur, so it really looks fuzzy),
-   a long curved snout with a flapping tongue, big googly eyes under sleepy blue lids, a red jersey,
-   and oversized sneakers. Built 2.5 times life size so he can be seen beside the airliners. */
-const PH_SCALE=2.5;
-function phanFurTex(){const n=128,cv=document.createElement('canvas');cv.width=cv.height=n;const c=cv.getContext('2d'),im=c.createImageData(n,n);
- for(let i=0;i<n*n;i++){const v=Math.random();const k=i*4;im.data[k]=im.data[k+1]=im.data[k+2]=Math.floor(v*255);im.data[k+3]=255}
- c.putImageData(im,0,0);const t=new THREE.CanvasTexture(cv);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.magFilter=THREE.NearestFilter;t.minFilter=THREE.NearestMipmapLinearFilter;return t}
-function phanColorTex(){const n=256,cv=document.createElement('canvas');cv.width=cv.height=n;const c=cv.getContext('2d');
- c.fillStyle="#4fb83f";c.fillRect(0,0,n,n);
- for(let i=0;i<5000;i++){const x=Math.random()*n,y=Math.random()*n,l=3+Math.random()*7,a=Math.PI/2+(Math.random()-.5)*.9;const g=Math.random();
-  c.strokeStyle=g<.5?'rgba(30,110,32,.55)':g<.85?'rgba(120,200,80,.45)':'rgba(190,235,120,.35)';c.lineWidth=.8+Math.random();c.beginPath();c.moveTo(x,y);c.lineTo(x+Math.cos(a)*l,y+Math.sin(a)*l);c.stroke()}
- const t=new THREE.CanvasTexture(cv);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=THREE.SRGBColorSpace;return t}
-let PH_MATS=null;
-function phanMats(){if(PH_MATS)return PH_MATS;const strand=phanFurTex(),col=phanColorTex();const N=9,shells=[];
- for(let i=1;i<=N;i++){const k=i/N;const m=new THREE.MeshStandardMaterial({color:new THREE.Color().setHSL(.3,.45,.5+k*.28),map:col,alphaMap:strand,alphaTest:.12+k*.8,roughness:1,side:THREE.DoubleSide,emissive:'#ffffff',emissiveMap:col,emissiveIntensity:0});m.userData.k=k;shells.push(m)}
- const S=(c,r=.55,mt=0)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:mt});
- PH_MATS={shells,N,strand,col,
-  skin:new THREE.MeshStandardMaterial({color:'#5fa85a',map:col,roughness:1,emissive:'#ffffff',emissiveMap:col,emissiveIntensity:0}),
-  jersey:S('#c8102e',.75),trim:S('#ffffff',.6),eye:S('#ffffff',.18),pupil:S('#111111',.2),lid:S('#4a86e8',.45),lash:S('#1d2a7a',.6),
-  mouth:S('#1a0d0d',.9),tongue:S('#d93a78',.45),shoe:S('#2350b8',.45),sole:S('#f4f4f4',.6),lace:S('#ffffff',.5),brow:S('#2a56c8',.8),
-  glow:new THREE.MeshBasicMaterial({color:'#fff1c0',map:(()=>{const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d'),g=x.createRadialGradient(32,32,0,32,32,32);g.addColorStop(0,'#fff');g.addColorStop(.5,'rgba(255,255,255,.5)');g.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=g;x.fillRect(0,0,64,64);return new THREE.CanvasTexture(c)})(),transparent:true,opacity:0,depthWrite:false,blending:THREE.AdditiveBlending})};
- for(const s of PH_MATS.shells)s.map=col;return PH_MATS}
-/* a furry mesh: the solid skin plus N shells pushed out along the normals, each keeping fewer strands */
-function phanFur(geo,len,rep=[6,6]){const M=phanMats(),g=new THREE.Group();
- const base=new THREE.Mesh(geo,M.skin);base.castShadow=true;g.add(base);
- const pos=geo.attributes.position,nor=geo.attributes.normal;
- M.shells.forEach((m,i)=>{const sg=geo.clone(),p=sg.attributes.position;const off=len*m.userData.k;
-  for(let j=0;j<p.count;j++)p.setXYZ(j,pos.getX(j)+nor.getX(j)*off,pos.getY(j)+nor.getY(j)*off-off*.35*m.userData.k,pos.getZ(j)+nor.getZ(j)*off);
-  const uv=sg.attributes.uv;for(let j=0;j<uv.count;j++)uv.setXY(j,uv.getX(j)*rep[0],uv.getY(j)*rep[1]);
-  const s=new THREE.Mesh(sg,m);s.renderOrder=1;g.add(s)});
- const uv=geo.attributes.uv;if(uv)for(let j=0;j<uv.count;j++)uv.setXY(j,uv.getX(j)*rep[0],uv.getY(j)*rep[1]);
+/* ---------- shared helpers for the detailed easter-egg characters ----------
+   Built only when an easter egg first starts, so they cost nothing until then. */
+let HQ_ENV=null;
+/* a small soft studio environment for reflections: sky above, warm ground below, two soft boxes. Only the
+   characters use it, so the airport's own look does not change. */
+function hqEnv(){if(HQ_ENV)return HQ_ENV;const s=new THREE.Scene();
+ const sky=new THREE.Mesh(new THREE.SphereGeometry(10,32,16),new THREE.MeshBasicMaterial({side:THREE.BackSide,vertexColors:true}));
+ const p=sky.geometry.attributes.position,c=[];for(let i=0;i<p.count;i++){const y=p.getY(i)/10;const a=new THREE.Color('#8a8f86'),b=new THREE.Color('#cfe2f6'),h=new THREE.Color('#fff6e8');const t=Math.max(0,y);const col=y<0?a.clone().lerp(new THREE.Color('#4a4a44'),-y):h.clone().lerp(b,Math.min(1,t*2.2));c.push(col.r,col.g,col.b)}
+ sky.geometry.setAttribute('color',new THREE.Float32BufferAttribute(c,3));s.add(sky);
+ for(const [x,y,z,w,h,k] of[[5,7,4,5,3,3],[-6,4,-3,3,4,1.4]]){const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({color:new THREE.Color(k,k*.97,k*.92),side:THREE.DoubleSide}));m.position.set(x,y,z);m.lookAt(0,0,0);s.add(m)}
+ const pm=new THREE.PMREMGenerator(renderer);HQ_ENV=pm.fromScene(s,.02).texture;pm.dispose();return HQ_ENV}
+function hqCanvas(w,h,draw){const cv=document.createElement('canvas');cv.width=w;cv.height=h;draw(cv.getContext('2d'),w,h);return cv}
+function hqTex(cv,srgb=true,rep){const t=new THREE.CanvasTexture(cv);if(srgb)t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=8;if(rep)t.repeat.set(...rep);return t}
+/* turn a grey height canvas into a normal map */
+function hqNormal(cv,str=2){const w=cv.width,h=cv.height,src=cv.getContext('2d').getImageData(0,0,w,h).data,out=hqCanvas(w,h,()=>{}),c=out.getContext('2d'),im=c.createImageData(w,h);
+ const H=(x,y)=>src[(((y+h)%h)*w+((x+w)%w))*4]/255;
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){const dx=(H(x+1,y)-H(x-1,y))*str,dy=(H(x,y+1)-H(x,y-1))*str;const l=Math.hypot(dx,dy,1),k=(y*w+x)*4;
+  im.data[k]=(-dx/l*.5+.5)*255;im.data[k+1]=(dy/l*.5+.5)*255;im.data[k+2]=(1/l*.5+.5)*255;im.data[k+3]=255}
+ c.putImageData(im,0,0);return hqTex(out,false)}
+/* a smooth lathe from a few profile points (r,y), resampled along a spline */
+function hqLathe(pts,n=80,seg=96){const cu=new THREE.SplineCurve(pts.map(p=>new THREE.Vector2(p[0],p[1])));const sp=cu.getSpacedPoints(n);sp[0].x=Math.max(0,pts[0][0]);sp[sp.length-1].x=Math.max(0,pts[pts.length-1][0]);return new THREE.LatheGeometry(sp,seg)}
+/* a tube along a curve whose radius tapers from r0 at the start to r1 at the end */
+function hqStrand(curve,r0,r1,ts=24,rs=10,flat=1){const g=new THREE.TubeGeometry(curve,ts,1,rs,false);const p=g.attributes.position,c=new THREE.Vector3(),fr=curve.computeFrenetFrames(ts,false);
+ for(let i=0;i<=ts;i++){curve.getPointAt(i/ts,c);const r=r0+(r1-r0)*Math.pow(i/ts,1.2);for(let j=0;j<=rs;j++){const k=i*(rs+1)+j;const v=new THREE.Vector3(p.getX(k),p.getY(k),p.getZ(k)).sub(c);
+  const b=fr.binormals[i],bn=v.dot(b);v.addScaledVector(b,bn*(flat-1));p.setXYZ(k,c.x+v.x*r,c.y+v.y*r,c.z+v.z*r)}}
+ g.computeVertexNormals();return g}
+/* shell fur: the skin plus N shells in one mesh. Each vertex carries its shell (0 = skin, 1 = tip) and how long
+   the fur is there (aLk, 0 = bald), and the shader draws separate tapering strands that lean, clump and sway. */
+function hqShells(geo,N,lenFn){if(geo.index===null)geo=geo;const pos=geo.attributes.position,nor=geo.attributes.normal,uv=geo.attributes.uv,n=pos.count;
+ const P=new Float32Array(n*3*(N+1)),No=new Float32Array(n*3*(N+1)),U=new Float32Array(n*2*(N+1)),S=new Float32Array(n*(N+1)),L=new Float32Array(n*(N+1));
+ const lk=new Float32Array(n);for(let i=0;i<n;i++)lk[i]=lenFn?lenFn(pos.getX(i),pos.getY(i),pos.getZ(i)):1;
+ for(let s=0;s<=N;s++){P.set(pos.array,s*n*3);No.set(nor.array,s*n*3);U.set(uv.array,s*n*2);S.fill(s/N,s*n,(s+1)*n);L.set(lk,s*n)}
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(P,3));g.setAttribute('normal',new THREE.BufferAttribute(No,3));g.setAttribute('uv',new THREE.BufferAttribute(U,2));g.setAttribute('aShell',new THREE.BufferAttribute(S,1));g.setAttribute('aLk',new THREE.BufferAttribute(L,1));
+ if(geo.index){const I=geo.index.array,m=I.length,J=new Uint32Array(m*(N+1));for(let s=0;s<=N;s++)for(let i=0;i<m;i++)J[s*m+i]=I[i]+s*n;g.setIndex(new THREE.BufferAttribute(J,1))}
  return g}
+const HQ_FURS=[];
+function hqFurMat(o){const m=new THREE.MeshPhysicalMaterial({color:o.color||'#ffffff',map:o.map||null,roughness:o.rough??.9,sheen:o.sheen??.8,sheenColor:new THREE.Color(o.sheenColor||'#ffffff'),sheenRoughness:.45,side:THREE.DoubleSide,envMap:hqEnv(),envMapIntensity:o.env??.35,emissive:o.emissive||'#000000',emissiveMap:o.emissiveMap||null,emissiveIntensity:0});
+ const U={uLen:{value:o.len},uGrav:{value:o.grav??.5},uTime:{value:0},uWind:{value:new THREE.Vector3()},uDen:{value:new THREE.Vector2(...o.den)},uThick:{value:o.thick??.42},uCurl:{value:o.curl??.6},uAO:{value:o.ao??.35},uTip:{value:o.tip??1.3},uMinL:{value:o.minL??.45},uScale:{value:o.scaleOn??0}};
+ m.userData.fur=U;HQ_FURS.push(m);
+ m.onBeforeCompile=sh=>{Object.assign(sh.uniforms,U);
+  sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute float aShell;attribute float aLk;varying float vShell;varying vec2 vFurUv;uniform float uLen,uGrav,uTime;uniform vec3 uWind;uniform vec2 uDen;')
+   .replace('#include <begin_vertex>',`#include <begin_vertex>
+  vShell=aShell;vFurUv=uv*uDen;
+  float fh=aShell*uLen*aLk;transformed+=normalize(objectNormal)*fh;transformed.y-=aShell*fh*uGrav;
+  transformed+=uWind*aShell*fh*(sin(uTime*7.0+position.x*11.0+position.y*9.0+position.z*7.0)+.5*sin(uTime*13.0+position.y*23.0));`);
+  sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
+varying float vShell;varying vec2 vFurUv;uniform float uThick,uCurl,uAO,uTip,uMinL,uScale;
+vec2 fh22(vec2 p){p=vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3)));return fract(sin(p)*43758.5453);}`)
+   .replace('#include <map_fragment>',`#include <map_fragment>
+  { vec2 c=floor(vFurUv),f=fract(vFurUv);float hit=0.;vec2 id=c;float best=9.;
+    for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 cc=c+vec2(i,j);vec2 r=fh22(cc);vec2 root=cc+r;
+     vec2 cid=floor(root/3.);vec2 ctr=(cid+.25+.5*fh22(cid+1.7))*3.;
+     vec2 lean=((fh22(cc+3.7)-.5)*.35*vShell+(ctr-root)*uCurl*.42*smoothstep(0.,1.,vShell))*vShell;
+     vec2 p=root+lean-vFurUv;float len=uMinL+(1.-uMinL)*fh22(cc+9.1).x;
+     float q=vShell/len;float rad=uThick*(1.-q*q*q);float d=dot(p,p);if(vShell<len&&d<rad*rad&&d<best){hit=1.;id=cc;best=d;}}
+    if(uScale>.5){ /* feathers: overlapping rounded tips instead of strands */
+     vec2 q=vFurUv*vec2(1.,1.);float row=floor(q.y);vec2 qq=vec2(q.x+.5*mod(row,2.),q.y);vec2 fc=fract(qq)-vec2(.5,.0);id=floor(qq)+vec2(0.,row*7.);
+     float e=length(fc*vec2(1.,1.25));hit=step(vShell*.6,1.-e)*step(e,1.);diffuseColor.rgb*=mix(.55,1.05,smoothstep(.2,1.,fc.y+vShell*.4))*(1.-.35*smoothstep(.75,1.,e));}
+    if(vShell>.001&&hit<.5)discard;
+    vec2 v=fh22(id+5.3);diffuseColor.rgb*=mix(uAO,1.,smoothstep(0.,.8,vShell))*(.8+.4*v.x)*mix(1.,uTip,vShell*vShell);}`);
+ };
+ m.customProgramCacheKey=()=>'hqfur';return m}
+let HQ_SHADOW=null;
+/* the shells never cast shadows themselves (that would draw every layer again for the sun); a plain copy of the
+   skin that only the shadow pass sees does it instead */
+function hqFur(geo,mat,N=24,lenFn){const g=hqShells(geo,N,lenFn);const m=new THREE.Mesh(g,mat);m.castShadow=false;m.receiveShadow=true;m.userData.shells=N;
+ if(!HQ_SHADOW)HQ_SHADOW=new THREE.MeshBasicMaterial({colorWrite:false,depthWrite:false});const sc=new THREE.Mesh(geo,HQ_SHADOW);sc.castShadow=true;m.add(sc);return m}
+let hqT0=0;
+/* advance the fur's sway clock, and how hard the wind of movement blows it */
+function hqTick(t,cam){for(const m of HQ_FURS)m.userData.fur.uTime.value=t}
+/* a physical material that shares the environment reflections */
+function hqMat(o){const m=new THREE.MeshPhysicalMaterial(Object.assign({envMap:hqEnv(),envMapIntensity:.6},o));return m}
+/* a soft contact shadow, so the character sits on the ground and does not float */
+let HQ_BLOB=null;
+function hqBlob(r){if(!HQ_BLOB)HQ_BLOB=new THREE.MeshBasicMaterial({map:hqTex(hqCanvas(128,128,(c)=>{const g=c.createRadialGradient(64,64,0,64,64,64);g.addColorStop(0,'rgba(0,0,0,.55)');g.addColorStop(.5,'rgba(0,0,0,.28)');g.addColorStop(1,'rgba(0,0,0,0)');c.fillStyle=g;c.fillRect(0,0,128,128)}),false),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2});
+ const m=new THREE.Mesh(new THREE.PlaneGeometry(r*2,r*2),HQ_BLOB);m.rotation.x=-Math.PI/2;m.renderOrder=2;return m}
+/* ---------- easter egg: the big green furry fan, in 3D ----------
+   An original character: a pear-shaped body of long shaggy green fur (real strands, drawn in 28 shells that lean,
+   clump and sway as he runs), a long curved snout with a wet flapping tongue, big glossy eyes under sleepy blue
+   lids, a red knit jersey and chunky sneakers. Built 2.5 times life size so he can be seen beside the airliners.
+   Everything here is built the first time he appears, so the page pays nothing for him until then. */
+const PH_SCALE=2.5;
+let PH_MATS=null;
+function phanMats(){if(PH_MATS)return PH_MATS;
+ /* fur colour: grass greens with lighter sun-bleached streaks and darker roots */
+ const col=hqTex(hqCanvas(512,512,(c,w,h)=>{c.fillStyle='#46a83a';c.fillRect(0,0,w,h);
+  for(let i=0;i<9000;i++){const x=Math.random()*w,y=Math.random()*h,l=6+Math.random()*16,a=Math.PI/2+(Math.random()-.5)*.6,g=Math.random();
+   c.strokeStyle=g<.45?'rgba(28,104,30,.45)':g<.85?'rgba(104,196,72,.4)':'rgba(186,232,110,.35)';c.lineWidth=1+Math.random()*1.5;c.beginPath();c.moveTo(x,y);c.lineTo(x+Math.cos(a)*l,y+Math.sin(a)*l);c.stroke()}}));
+ const S=o=>hqMat(o);
+ /* jersey knit: a fine rib of stitches and a few soft folds, as a normal map; the red keeps a fabric sheen */
+ const knitH=hqCanvas(256,256,(c,w,h)=>{c.fillStyle='#808080';c.fillRect(0,0,w,h);for(let y=0;y<h;y+=4)for(let x=0;x<w;x+=4){const g=c.createRadialGradient(x+2,y+2,0,x+2,y+2,2.4);g.addColorStop(0,'#c8c8c8');g.addColorStop(1,'#5a5a5a');c.fillStyle=g;c.fillRect(x,y,4,4)}});
+ const fold=hqCanvas(256,256,(c,w,h)=>{c.fillStyle='#808080';c.fillRect(0,0,w,h);for(let i=0;i<14;i++){const x=Math.random()*w,g=c.createLinearGradient(x-14,0,x+14,0);g.addColorStop(0,'rgba(128,128,128,0)');g.addColorStop(.5,'rgba(190,190,190,.5)');g.addColorStop(1,'rgba(128,128,128,0)');c.fillStyle=g;c.save();c.translate(x,h/2);c.rotate((Math.random()-.5)*.5);c.fillRect(-14,-h,28,h*2);c.restore()}});
+ const knitN=hqNormal(knitH,3);knitN.repeat.set(26,14);const foldN=hqNormal(fold,6);
+ const furSkin=new THREE.Color('#3f9a35');
+ PH_MATS={col,
+  fur:hqFurMat({map:col,len:.12,den:[260,140],thick:.5,curl:1,grav:.8,ao:.22,tip:1.35,sheenColor:'#d9ffb0',sheen:.9,emissive:'#ffffff',emissiveMap:col}),
+  furShort:hqFurMat({map:col,len:.045,den:[120,120],thick:.46,curl:.7,grav:.3,ao:.35,tip:1.3,sheenColor:'#d9ffb0',emissive:'#ffffff',emissiveMap:col}),
+  furHand:hqFurMat({map:col,len:.04,den:[60,60],thick:.46,curl:.7,grav:.3,ao:.38,tip:1.25,sheenColor:'#d9ffb0',emissive:'#ffffff',emissiveMap:col}),
+  lock:hqFurMat({map:col,len:.018,den:[20,60],thick:.48,curl:.5,grav:.2,ao:.5,tip:1.3,sheenColor:'#d9ffb0',emissive:'#ffffff',emissiveMap:col}),
+  jersey:S({color:'#c4121f',roughness:.88,sheen:1,sheenColor:new THREE.Color('#e07070'),sheenRoughness:.6,normalMap:knitN,normalScale:new THREE.Vector2(.6,.6),envMapIntensity:.25}),
+  sleeve:S({color:'#a90d19',roughness:.9,sheen:1,sheenColor:new THREE.Color('#e07070'),sheenRoughness:.6,normalMap:foldN,normalScale:new THREE.Vector2(.8,.8),envMapIntensity:.25}),
+  trim:S({color:'#f6f4ef',roughness:.7,sheen:.6,sheenColor:new THREE.Color('#ffffff')}),
+  button:S({color:'#f4f1ea',roughness:.25,clearcoat:1}),
+  eye:S({map:hqTex(hqCanvas(512,256,(c,w,h)=>{c.fillStyle='#f7f5f0';c.fillRect(0,0,w,h);
+    c.strokeStyle='rgba(205,70,70,.25)';c.lineWidth=1;for(let i=0;i<26;i++){let x=Math.random()<.5?w*.5-120:w*.5+120,y=h/2+(Math.random()-.5)*120;c.beginPath();c.moveTo(x+(x<w/2?-60:60),y);for(let k=0;k<5;k++){x+=(w/2-x)*.22+(Math.random()-.5)*8;y+=(Math.random()-.5)*14;c.lineTo(x,y)}c.stroke()}
+    const g=c.createRadialGradient(w/2,h/2,0,w/2,h/2,44);g.addColorStop(0,'#050505');g.addColorStop(.48,'#0a0a0a');g.addColorStop(.52,'#3a2412');g.addColorStop(.85,'#5c3a1c');g.addColorStop(1,'#1c120a');c.fillStyle=g;c.beginPath();c.arc(w/2,h/2,44,0,Math.PI*2);c.fill();
+    for(let i=0;i<60;i++){const a=Math.random()*Math.PI*2;c.strokeStyle='rgba(150,100,50,.35)';c.beginPath();c.moveTo(w/2+Math.cos(a)*22,h/2+Math.sin(a)*22);c.lineTo(w/2+Math.cos(a)*42,h/2+Math.sin(a)*42);c.stroke()}
+    const s=c.createRadialGradient(w/2,h/2,0,w/2,h/2,150);s.addColorStop(.6,'rgba(0,0,0,0)');s.addColorStop(1,'rgba(120,110,100,.25)');c.fillStyle=s;c.fillRect(0,0,w,h)})),roughness:.25,clearcoat:1,clearcoatRoughness:.03,envMapIntensity:.9}),
+  lid:S({color:'#4c86e0',roughness:.55,sheen:.6,sheenColor:new THREE.Color('#bcd6ff')}),
+  lash:S({color:'#151c50',roughness:.6}),
+  brow:S({color:'#2e58c4',roughness:.8,sheen:.8,sheenColor:new THREE.Color('#9fb8ff')}),
+  mouth:S({color:'#3a0d14',roughness:.6,side:THREE.BackSide}),
+  lip:S({color:'#2d7a2a',roughness:.7}),
+  tongue:S({color:'#d8336e',roughness:.35,clearcoat:.8,clearcoatRoughness:.15,sheen:.5,sheenColor:new THREE.Color('#ffb0c8')}),
+  shoe:S({color:'#2354c0',roughness:.55,clearcoat:.25,normalMap:hqNormal(hqCanvas(128,128,(c,w,h)=>{c.fillStyle='#808080';c.fillRect(0,0,w,h);for(let i=0;i<900;i++){c.fillStyle=Math.random()<.5?'#8a8a8a':'#767676';c.beginPath();c.arc(Math.random()*w,Math.random()*h,1+Math.random()*2,0,7);c.fill()}}),2)}),
+  sole:S({color:'#f2f2ee',roughness:.6}),tread:S({color:'#3a3a3a',roughness:.9}),
+  lace:S({color:'#ffffff',roughness:.7,sheen:.5,sheenColor:new THREE.Color('#ffffff')}),stitch:S({color:'#e8e8e8',roughness:.7}),
+  glow:new THREE.MeshBasicMaterial({color:'#fff1c0',map:hqTex(hqCanvas(64,64,(x)=>{const g=x.createRadialGradient(32,32,0,32,32,32);g.addColorStop(0,'#fff');g.addColorStop(.5,'rgba(255,255,255,.5)');g.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=g;x.fillRect(0,0,64,64)}),false),transparent:true,opacity:0,depthWrite:false,blending:THREE.AdditiveBlending})};
+ PH_MATS.mouth.side=THREE.DoubleSide;return PH_MATS}
 const lathe=(pts,seg=40)=>new THREE.LatheGeometry(pts.map(p=>new THREE.Vector2(p[0],p[1])),seg);
 function buildPhan(){const M=phanMats(),root=new THREE.Group(),bob=new THREE.Group();root.add(bob);
- /* body and head in one pear shape, model faces +x */
- const bodyPts=[[0,.38],[.24,.40],[.42,.48],[.53,.62],[.58,.8],[.57,.98],[.52,1.16],[.45,1.32],[.39,1.48],[.35,1.62],[.31,1.76],[.23,1.88],[.12,1.96],[0,1.99]];
- const bg=lathe(bodyPts,48);bg.scale(1,1,.9);const body=phanFur(bg,.085,[12,9]);bob.add(body);
- /* a shaggy crest of tufts on top */
- for(let i=0;i<9;i++){const a=(i/9)*Math.PI*2,r=.08+Math.random()*.05;const t=new THREE.Mesh(new THREE.ConeGeometry(.045,.2+Math.random()*.1,6),M.shells[3]);t.material=M.skin;t.position.set(Math.cos(a)*r-.04,1.98,Math.sin(a)*r);t.rotation.set(Math.sin(a)*.6,0,-Math.cos(a)*.6-.15);t.castShadow=true;bob.add(t)}
- /* jersey: a red shirt over the belly with white trim and sleeves */
+ /* body and head in one pear shape, model faces +x; the belly pushes forward and the head leans over it */
+ const bodyPts=[[0,.36],[.26,.38],[.44,.46],[.55,.62],[.6,.82],[.585,1.0],[.535,1.17],[.465,1.33],[.405,1.48],[.36,1.62],[.315,1.76],[.24,1.88],[.13,1.965],[0,1.99]];
  const bodyR=y=>{for(let i=1;i<bodyPts.length;i++)if(bodyPts[i][1]>=y){const a=bodyPts[i-1],b=bodyPts[i],t=(y-a[1])/(b[1]-a[1]);return a[0]+(b[0]-a[0])*t}return 0};
- const jPts=[];for(let y=.6;y<=1.38;y+=.04)jPts.push([bodyR(y)+.096,y]);
- const jg=lathe(jPts,48);jg.scale(1,1,.9);const jersey=new THREE.Mesh(jg,M.jersey);jersey.castShadow=true;bob.add(jersey);
- for(const [y,t] of[[.61,.022],[1.37,.02]]){const r=bodyR(y)+.097;const ring=new THREE.Mesh(new THREE.TorusGeometry(r,t,8,48),M.trim);ring.rotation.x=Math.PI/2;ring.scale.set(1,.9,1);ring.position.y=y;bob.add(ring)}
- /* a white placket and buttons down the front, and a big white number on the back */
- for(let y=.64;y<1.34;y+=.035){const y2=y+.035,x1=bodyR(y)+.1,x2=bodyR(y2)+.1,seg=new THREE.Mesh(new THREE.BoxGeometry(.014,Math.hypot(x2-x1,.035)+.004,.07),M.trim);seg.position.set((x1+x2)/2,y+.0175,0);seg.rotation.z=-Math.atan2(x2-x1,.035);bob.add(seg)}
- for(let i=0;i<4;i++){const b=new THREE.Mesh(new THREE.SphereGeometry(.014,8,6),M.trim);b.position.set(bodyR(.8+i*.15)+.108,.8+i*.15,.048);bob.add(b)}
- const numCv=document.createElement('canvas');numCv.width=128;numCv.height=128;const nc=numCv.getContext('2d');nc.fillStyle='#fff';nc.font='bold 104px Barlow, Arial, sans-serif';nc.textAlign='center';nc.textBaseline='middle';nc.strokeStyle='#1d2a7a';nc.lineWidth=6;nc.strokeText('1',64,68);nc.fillText('1',64,68);
- const numT=new THREE.CanvasTexture(numCv);numT.colorSpace=THREE.SRGBColorSpace;const num=new THREE.Mesh(new THREE.PlaneGeometry(.36,.36),new THREE.MeshStandardMaterial({map:numT,transparent:true,roughness:.7}));num.position.set(-bodyR(1.02)-.105,1.02,0);num.rotation.y=-Math.PI/2;bob.add(num);
- /* snout: a long curved horn of fur that flares at the end, with a dark mouth and a tongue */
- const snout=new THREE.Group();snout.position.set(.3,1.5,0);snout.rotation.z=.2;bob.add(snout);
- const sPts=[[0,-.05],[.17,0],[.15,.14],[.115,.3],[.1,.42],[.11,.52],[.145,.6],[.16,.66],[.12,.7],[0,.71]];
- const sg=lathe(sPts,32);sg.rotateZ(-Math.PI/2);sg.scale(1,.9,1);snout.add(phanFur(sg,.035,[4,8]));
- const mouth=new THREE.Mesh(new THREE.CircleGeometry(.1,24),M.mouth);mouth.position.set(.745,-.005,0);mouth.rotation.y=Math.PI/2;mouth.scale.set(1,.55,1);snout.add(mouth);
- const tongue=new THREE.Group();tongue.position.set(.7,-.035,.02);snout.add(tongue);
- const tCurve=new THREE.CatmullRomCurve3([new THREE.Vector3(0,0,0),new THREE.Vector3(.12,-.06,.02),new THREE.Vector3(.2,-.2,.06),new THREE.Vector3(.16,-.34,.1)]);
- const tg=new THREE.TubeGeometry(tCurve,20,.045,10,false);tg.scale(1,1,1.4);const tm=new THREE.Mesh(tg,M.tongue);tm.castShadow=true;tongue.add(tm);
- /* eyes: big glossy balls with sleepy blue lids and dark lashes, set high on the head */
- const eyes=[];for(const z of[.14,-.14]){const e=new THREE.Group();e.position.set(.22,1.76,z*1.05);bob.add(e);
-  const ball=new THREE.Mesh(new THREE.SphereGeometry(.135,24,16),M.eye);e.add(ball);
-  const pup=new THREE.Mesh(new THREE.SphereGeometry(.056,16,12),M.pupil);pup.position.set(.1,.0,z>0?.02:-.02);const hi=new THREE.Mesh(new THREE.SphereGeometry(.014,8,6),M.eye);hi.position.set(.155,.025,z>0?.0:-.0);e.add(hi);e.add(pup);
-  const lid=new THREE.Mesh(new THREE.SphereGeometry(.143,24,12,0,Math.PI*2,0,Math.PI*.3),M.lid);lid.rotation.z=-.35;e.add(lid);
-  const brow=new THREE.Mesh(new THREE.CapsuleGeometry(.025,.12,4,8),M.brow);brow.position.set(.06,.17,0);brow.rotation.set(Math.PI/2,0,z>0?.25:-.25);brow.rotation.order='YXZ';e.add(brow);
+ const bulge=(x,y)=>1+.12*Math.exp(-(((y-.88)/.28)**2))*Math.max(0,x)/.6,lean=y=>.07*THREE.MathUtils.smoothstep(y,1.25,1.95);
+ const bg=hqLathe(bodyPts,96,128);{const p=bg.attributes.position;for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i);p.setX(i,x*bulge(x,y)+lean(y));p.setZ(i,p.getZ(i)*.92)}bg.computeVertexNormals()}
+ /* fur is cropped short where the jersey covers him and longest on the crown and the bottom of the belly */
+ const EX=bodyR(1.76)+lean(1.76)-.03;const furLen=(x,y,z)=>{const under=y>.62&&y<1.36?.12:1;const de=Math.min(Math.hypot(x-EX,y-1.76,z-.15),Math.hypot(x-EX,y-1.76,z+.15));const ey=.12+.88*THREE.MathUtils.smoothstep(de,.15,.3);return under*ey*(y>1.82?1.35:y<.62?1.15:1)};
+ const body=hqFur(bg,M.fur,28,furLen);bob.add(body);const furs=[body];
+ /* a shaggy crest: long tapering locks of fur that flop over as he runs */
+ const crest=new THREE.Group();crest.position.set(lean(1.97)-.02,1.95,0);bob.add(crest);const locks=[];
+ for(let i=0;i<11;i++){const a=(i/11)*Math.PI*2+Math.random()*.3,r=.04+Math.random()*.06,len=.14+Math.random()*.1;
+  const dir=new THREE.Vector3(Math.cos(a)*.7,1,Math.sin(a)*.7).normalize();const base=new THREE.Vector3(Math.cos(a)*r,0,Math.sin(a)*r);
+  const cu=new THREE.CatmullRomCurve3([base,base.clone().addScaledVector(dir,len*.5),base.clone().addScaledVector(dir,len).add(new THREE.Vector3(-.03,-.04,0).multiplyScalar(1+Math.random()))]);
+  const L=hqFur(hqStrand(cu,.04,.012,12,10),M.furShort,14);crest.add(L);locks.push(L)}
+ /* jersey: a red knit shirt over the belly with white trim, a placket and buttons */
+ const jPts=[];for(let y=.6;y<=1.385;y+=.02){const r=bodyR(y)+.04;jPts.push([r,y])}
+ const jg=hqLathe(jPts,60,128);{const p=jg.attributes.position;for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i),a=Math.atan2(z,x);
+   /* a loose hem that ripples, and soft vertical folds */
+   const w=1+.012*Math.sin(a*9+y*4)+(y<.66?.01*Math.sin(a*13):0);p.setXYZ(i,x*bulge(x,y)*w+lean(y),y,z*.92*w)}jg.computeVertexNormals()}
+ const jersey=new THREE.Mesh(jg,M.jersey);jersey.castShadow=jersey.receiveShadow=true;bob.add(jersey);
+ const ringAt=(y,t)=>{const r=bodyR(y)+.043;const tg=new THREE.TorusGeometry(r,t,10,128);tg.rotateX(Math.PI/2);const p=tg.attributes.position;for(let i=0;i<p.count;i++){const x=p.getX(i);p.setX(i,x*bulge(x,y)+lean(y));p.setZ(i,p.getZ(i)*.92)}tg.computeVertexNormals();const m=new THREE.Mesh(tg,M.trim);m.position.y=y;m.castShadow=true;bob.add(m)};
+ ringAt(.605,.02);ringAt(1.38,.024);
+ const front=y=>bodyR(y)*bulge(1,y)+lean(y)+.045;
+ for(let y=.63;y<1.35;y+=.02){const y2=y+.02,x1=front(y),x2=front(y2);const seg=new THREE.Mesh(new THREE.BoxGeometry(.01,Math.hypot(x2-x1,.02)+.002,.075),M.trim);seg.position.set((x1+x2)/2,y+.01,0);seg.rotation.z=-Math.atan2(x2-x1,.02);bob.add(seg)}
+ for(let i=0;i<5;i++){const y=.72+i*.13;const b=new THREE.Mesh(new THREE.CylinderGeometry(.016,.016,.008,16),M.button);b.rotation.z=Math.PI/2-Math.atan2(front(y+.01)-front(y-.01),.02);b.position.set(front(y)+.008,y,.05);bob.add(b)}
+ /* a white number on the back, printed into the knit of the shirt itself */
+ {const cv=hqCanvas(2048,512,(c,w,h)=>{c.fillStyle='#a90d19';c.fillRect(0,0,w,h);for(let i=0;i<4000;i++){c.fillStyle=Math.random()<.5?'rgba(120,0,10,.06)':'rgba(255,80,80,.05)';c.fillRect(Math.random()*w,Math.random()*h,2+Math.random()*30,1+Math.random()*3)}
+   c.save();c.translate(w*.75,h*(1-(1.03-.6)/.785));c.scale(512/652,1);c.font='bold 300px Barlow, Arial, sans-serif';c.textAlign='center';c.textBaseline='middle';c.lineJoin='round';c.strokeStyle='#1d2a7a';c.lineWidth=20;c.strokeText('1',0,10);c.fillStyle='#fbfaf6';c.fillText('1',0,10);c.restore()});
+  M.jersey.map=hqTex(cv);M.jersey.color.set('#ffffff');M.jersey.needsUpdate=true}
+ /* snout: a long horn of fur that curls down and flares at the end, around a deep mouth with a wet tongue */
+ const snout=new THREE.Group();snout.position.set(.28+lean(1.5),1.5,0);snout.rotation.z=.18;bob.add(snout);
+ const sPts=[[0,-.06],[.18,-.01],[.165,.12],[.125,.28],[.105,.42],[.112,.52],[.15,.6],[.168,.665],[.15,.7],[.11,.715]];
+ const sg=hqLathe(sPts,60,64);sg.rotateZ(-Math.PI/2);{const p=sg.attributes.position;for(let i=0;i<p.count;i++){const x=p.getX(i),k=Math.max(0,x)/.72;p.setY(i,p.getY(i)*.9-k*k*.07);p.setX(i,x)}sg.computeVertexNormals()}
+ const sn=hqFur(sg,M.furShort,20,(x)=>x>.66?.35:1);snout.add(sn);furs.push(sn);
+ const lip=new THREE.Mesh(new THREE.TorusGeometry(.12,.03,14,48),M.lip);lip.position.set(.715,-.05,0);lip.rotation.y=Math.PI/2;lip.scale.set(1,.62,1);snout.add(lip);
+ const lipF=hqFur(new THREE.TorusGeometry(.12,.03,14,48),M.furHand,10);lipF.position.copy(lip.position);lipF.rotation.copy(lip.rotation);lipF.scale.copy(lip.scale);snout.add(lipF);furs.push(lipF);
+ const cav=new THREE.Mesh(new THREE.SphereGeometry(.12,24,16,0,Math.PI*2,0,Math.PI/2),M.mouth);cav.rotation.z=-Math.PI/2;cav.scale.set(.62,1.2,1);cav.position.set(.74,-.05,0);snout.add(cav);
+ const tongue=new THREE.Group();tongue.position.set(.7,-.085,.02);snout.add(tongue);
+ const tCurve=new THREE.CatmullRomCurve3([new THREE.Vector3(-.04,0,0),new THREE.Vector3(.1,-.05,.02),new THREE.Vector3(.19,-.18,.05),new THREE.Vector3(.18,-.33,.09),new THREE.Vector3(.12,-.42,.1)]);
+ const tg=hqStrand(tCurve,.055,.04,40,16,.45);{const p=tg.attributes.position,c=new THREE.Vector3();/* a groove down the middle */}
+ const tm=new THREE.Mesh(tg,M.tongue);tm.castShadow=true;tongue.add(tm);
+ /* eyes: big glossy balls with veined whites and brown irises, sleepy blue lids with dark lashes, blue brows */
+ const eyes=[],lids=[];for(const z of[.145,-.145]){const e=new THREE.Group();e.position.set(EX,1.76,z*1.04);bob.add(e);
+  const ball=new THREE.Mesh(new THREE.SphereGeometry(.135,48,32),M.eye); 
+  const look=new THREE.Group();look.add(ball);look.rotation.y=z>0?.14:-.14;look.rotation.z=-.1;e.add(look);
+  const lidG=new THREE.Group();e.add(lidG);
+  const lid=new THREE.Mesh(new THREE.SphereGeometry(.145,48,16,0,Math.PI*2,0,Math.PI*.27),M.lid);lidG.add(lid);
+  const rim=new THREE.Mesh(new THREE.TorusGeometry(.145*Math.sin(Math.PI*.27),.008,8,64),M.lid);rim.rotation.x=Math.PI/2;rim.position.y=.145*Math.cos(Math.PI*.27);lidG.add(rim);
+  for(let k=0;k<11;k++){const a=-Math.PI*.45+k*Math.PI*.09,R=.145*Math.sin(Math.PI*.27);const p0=new THREE.Vector3(Math.cos(a)*R,.145*Math.cos(Math.PI*.27),Math.sin(a)*R);const out=p0.clone().setY(0).normalize();
+   const cu=new THREE.QuadraticBezierCurve3(p0,p0.clone().addScaledVector(out,.04).add(new THREE.Vector3(0,-.012,0)),p0.clone().addScaledVector(out,.06).add(new THREE.Vector3(0,.006,0)));lidG.add(new THREE.Mesh(hqStrand(cu,.005,.0012,6,5),M.lash))}
+  lidG.rotation.z=-.38;lidG.userData.base=-.38;lids.push(lidG);
+  const bcu=new THREE.CatmullRomCurve3([new THREE.Vector3(-.02,.16,-z*.5),new THREE.Vector3(.06,.2,0),new THREE.Vector3(.07,.18,z*.55)]);const brow=new THREE.Mesh(hqStrand(bcu,.03,.018,20,10),M.brow);brow.castShadow=true;e.add(brow);
   eyes.push(e)}
- /* arms with furry mitts, pivoting at the shoulder */
- const arms=[];for(const z of[.5,-.5]){const a=new THREE.Group();a.position.set(.02,1.27,z);bob.add(a);
-  const sl=new THREE.Mesh(new THREE.CylinderGeometry(.115,.13,.2,18),M.jersey);sl.position.y=-.07;sl.castShadow=true;a.add(sl);const st=new THREE.Mesh(new THREE.TorusGeometry(.13,.013,6,20),M.trim);st.rotation.x=Math.PI/2;st.position.y=-.17;a.add(st);
-  const ag=new THREE.CapsuleGeometry(.085,.32,6,14);ag.translate(0,-.25,0);a.add(phanFur(ag,.035,[3,4]));
-  const hand=phanFur(new THREE.SphereGeometry(.1,16,12),.03,[3,3]);hand.position.set(0,-.5,0);hand.scale.set(1,1.1,.85);a.add(hand);
-  for(let f=0;f<3;f++){const fg=new THREE.CapsuleGeometry(.03,.06,4,8);const fi=new THREE.Mesh(fg,M.skin);fi.position.set(.06,-.57,(f-1)*.045);fi.rotation.z=.4;a.add(fi)}
+ /* arms: red sleeves with folds and white cuffs, furry forearms and big four-fingered mitts */
+ const arms=[];for(const z of[.52,-.52]){const a=new THREE.Group();a.position.set(.04,1.27,z);bob.add(a);
+  const slg=hqLathe([[.142,-.17],[.15,-.1],[.14,-.02],[.1,.04],[.0,.06]],20,40);const sl=new THREE.Mesh(slg,M.sleeve);sl.castShadow=true;a.add(sl);
+  const st=new THREE.Mesh(hqLathe([[.142,-.215],[.146,-.205],[.148,-.17],[.144,-.16]],8,40),M.trim);a.add(st);
+  const ag=new THREE.CapsuleGeometry(.085,.32,8,24);ag.translate(0,-.27,0);const af=hqFur(ag,M.furShort,18,(x,y)=>y>-.18?.2:1);a.add(af);furs.push(af);
+  const hand=new THREE.Group();hand.position.set(.01,-.52,0);a.add(hand);
+  const pg=new THREE.SphereGeometry(.105,32,24);pg.scale(1,1.05,.82);const palm=hqFur(pg,M.furHand,14);hand.add(palm);furs.push(palm);
+  for(let f=0;f<4;f++){const fg=new THREE.CapsuleGeometry(.032,.07,6,12);const fi=hqFur(fg,M.furHand,10);fi.position.set(.075-(f===3?.07:0),-.06,(f-1.3)*.045*(f===3?1.6:1));fi.rotation.set(f===3?(z>0?-.9:.9):0,0,.55);hand.add(fi);furs.push(fi)}
   a.rotation.x=z>0?-.12:.12;arms.push(a)}
- /* legs and big sneakers */
- const legs=[];for(const z of[.2,-.2]){const l=new THREE.Group();l.position.set(0,.55,z);bob.add(l);
-  const lg=new THREE.CapsuleGeometry(.11,.22,6,14);lg.translate(0,-.2,0);l.add(phanFur(lg,.04,[3,3]));
+ /* legs: short furry trunks into chunky high-top sneakers with stitched panels, laces and a treaded sole */
+ const legs=[];for(const z of[.21,-.21]){const l=new THREE.Group();l.position.set(0,.55,z);bob.add(l);
+  const lg=new THREE.CapsuleGeometry(.115,.22,8,24);lg.translate(0,-.2,0);const lf=hqFur(lg,M.fur,18,(x,y)=>y<-.3?.4:1);l.add(lf);furs.push(lf);
   const shoe=new THREE.Group();shoe.position.set(.08,-.43,0);l.add(shoe);
-  const up=new THREE.Mesh(new THREE.SphereGeometry(.16,24,16),M.shoe);up.scale.set(1.75,.75,.95);up.position.y=.04;up.castShadow=true;shoe.add(up);
-  const so=new THREE.Mesh(new THREE.CylinderGeometry(.16,.16,.05,24),M.sole);so.scale.set(1.8,1,1);so.position.y=-.06;shoe.add(so);
-  const toe=new THREE.Mesh(new THREE.SphereGeometry(.1,16,10,0,Math.PI*2,0,Math.PI/2),M.sole);toe.scale.set(1,.6,1.05);toe.position.set(.17,-.02,0);shoe.add(toe);
-  for(let k=0;k<3;k++){const la=new THREE.Mesh(new THREE.BoxGeometry(.012,.012,.12),M.lace);la.position.set(.02+k*.05,.15-k*.012,0);shoe.add(la)}
+  const ug=new THREE.SphereGeometry(.16,48,32);{const p=ug.attributes.position;for(let i=0;i<p.count;i++){let x=p.getX(i),y=p.getY(i),zz=p.getZ(i);x*=x>0?1.95:1.45;y*=y>0?(x>.1?.62:.95):.5;zz*=1.0;p.setXYZ(i,x,y,zz)}ug.computeVertexNormals()}
+  const up=new THREE.Mesh(ug,M.shoe);up.position.y=.045;up.castShadow=true;shoe.add(up);
+  const collar=new THREE.Mesh(new THREE.TorusGeometry(.12,.025,10,32),M.shoe);collar.rotation.x=Math.PI/2;collar.position.set(-.04,.17,0);shoe.add(collar);
+  const sog=new THREE.CylinderGeometry(.165,.17,.06,48,1);{const p=sog.attributes.position;for(let i=0;i<p.count;i++){const x=p.getX(i);p.setX(i,x*(x>0?1.95:1.45))}sog.computeVertexNormals()}
+  const so=new THREE.Mesh(sog,M.sole);so.position.y=-.06;so.castShadow=true;shoe.add(so);
+  for(let k=0;k<9;k++){const tr=new THREE.Mesh(new THREE.BoxGeometry(.012,.006,.24),M.tread);tr.position.set(-.2+k*.06,-.089,0);shoe.add(tr)}
+  const tog=new THREE.SphereGeometry(.11,32,16,0,Math.PI*2,0,Math.PI/2);const toe=new THREE.Mesh(tog,M.sole);toe.scale.set(1.15,.6,1.15);toe.position.set(.2,-.03,0);toe.rotation.z=-.15;shoe.add(toe);
+  const strip=new THREE.Mesh(new THREE.TorusGeometry(.16,.008,6,48,Math.PI*1.4),M.stitch);strip.rotation.x=Math.PI/2;strip.rotation.z=-Math.PI*.7;strip.scale.set(1.5,1.02,1);strip.position.set(-.02,.0,0);shoe.add(strip);
+  for(let k=0;k<4;k++){const x=.0+k*.055,y=.165-k*.028;const cu=new THREE.QuadraticBezierCurve3(new THREE.Vector3(x,y,-.08),new THREE.Vector3(x+.01,y+.025,0),new THREE.Vector3(x,y,.08));shoe.add(new THREE.Mesh(new THREE.TubeGeometry(cu,12,.009,6,false),M.lace))}
+  for(const s of[-1,1]){const cu=new THREE.CatmullRomCurve3([new THREE.Vector3(-.01,.18,0),new THREE.Vector3(-.05,.17,s*.06),new THREE.Vector3(-.06,.1,s*.1)]);shoe.add(new THREE.Mesh(new THREE.TubeGeometry(cu,12,.008,6,false),M.lace))}
   legs.push(l)}
- /* a pool of warm light under him at night, as if the runway lights pick him out */
+ /* soft contact shadow, and a pool of warm light under him at night, as if the runway lights pick him out */
+ const blob=hqBlob(.85);blob.position.y=.02;root.add(blob);
  const glow=new THREE.Mesh(new THREE.CircleGeometry(1.4,32),M.glow);glow.rotation.x=-Math.PI/2;glow.position.y=.03;root.add(glow);
- root.scale.setScalar(PH_SCALE);root.userData={bob,arms,legs,tongue,eyes,snout,glow,g:{L:6,lift:2.4,r:1.2}};return root}
+ root.scale.setScalar(PH_SCALE);root.userData={bob,arms,legs,tongue,eyes,lids,crest,locks,snout,glow,blob,furs,g:{L:6,lift:2.4,r:1.2}};return root}
 let phanObj=null,phanSeen=null;
 function phanUpdate(dt,night){const P=PHAN;
  if(!P){if(phanObj)phanObj.visible=false;return}
  if(!phanObj){phanObj=buildPhan();scene.add(phanObj)}
- const o=phanObj;o.visible=true;o.position.set(P.u,.05,-P.v);o.rotation.y=P.h;phanPose(o,P,night)}
-function phanPose(o,P,night){const U=o.userData;
+ const o=phanObj;o.visible=true;o.position.set(P.u,.05,-P.v);o.rotation.y=P.h;phanPose(o,P,night);
+ /* far away the fur strands are smaller than a pixel: draw only the skin layer then */
+ const d=camera.position.distanceTo(o.position),fine=d<260;for(const f of o.userData.furs){const n=f.userData.shells+1,tot=f.geometry.index.count/n;f.geometry.setDrawRange(0,fine?Infinity:tot*(d<900?Math.ceil(n/3):1))}}
+function phanPose(o,P,night){const U=o.userData,t=performance.now()/1000;
  const run=P.stage==='run',ph=P.s/0.55*Math.PI;// one stride every 1.1 m at life size
- if(run){const sw=Math.min(1,P.spd/4);
-  U.bob.position.y=Math.abs(Math.sin(ph))*.09*sw;U.bob.rotation.z=-.14*sw;U.bob.rotation.x=Math.sin(ph)*.05*sw;
+ let wind=0;
+ if(run){const sw=Math.min(1,P.spd/4),b=Math.abs(Math.sin(ph));wind=sw;
+  U.bob.position.y=b*.09*sw;U.bob.rotation.z=-.14*sw;U.bob.rotation.x=Math.sin(ph)*.05*sw;U.bob.scale.set(1+.025*(1-b)*sw,1-.035*(1-b)*sw,1+.025*(1-b)*sw);
   U.legs[0].rotation.z=Math.sin(ph)*.8*sw;U.legs[1].rotation.z=-Math.sin(ph)*.8*sw;
   U.arms[0].rotation.z=-Math.sin(ph)*.9*sw;U.arms[1].rotation.z=Math.sin(ph)*.9*sw;U.arms[0].rotation.x=-.25;U.arms[1].rotation.x=.25;
-  U.tongue.rotation.set(Math.sin(ph*1.3)*.5,Math.sin(ph*.7)*.4,-.3+Math.sin(ph)*.25);U.snout.rotation.z=.2+Math.sin(ph*2)*.04}
- else{const t=P.party,j=Math.abs(Math.sin(t*5.5));
-  U.bob.position.y=j*.4;U.bob.rotation.z=0;U.bob.rotation.x=Math.sin(t*3)*.12;
+  U.tongue.rotation.set(Math.sin(ph*1.3)*.5,Math.sin(ph*.7)*.4,-.25+Math.sin(ph-.6)*.3);U.snout.rotation.z=.18+Math.sin(ph*2-.5)*.05;
+  U.crest.rotation.set(Math.sin(ph*2-.8)*.12,0,-.35*sw+Math.cos(ph*2-.8)*.15);
+  U.blob.scale.setScalar(1-b*.12*sw)}
+ else{const tp=P.party,j=Math.abs(Math.sin(tp*5.5));wind=.6;
+  U.bob.position.y=j*.4;U.bob.rotation.z=0;U.bob.rotation.x=Math.sin(tp*3)*.12;U.bob.scale.set(1,1+.04*(j-.5),1);
   U.legs[0].rotation.z=j*.4;U.legs[1].rotation.z=-j*.4;
-  U.arms[0].rotation.set(-2.6+Math.sin(t*11)*.3,0,0);U.arms[1].rotation.set(2.6-Math.sin(t*11)*.3,0,0);
-  U.tongue.rotation.set(Math.sin(t*9)*.6,0,-.2);U.snout.rotation.z=.3+Math.sin(t*5.5)*.1}
- const M=phanMats();M.skin.emissiveIntensity=.1+night*.2;for(const s of M.shells)s.emissiveIntensity=.1+night*.2;M.glow.opacity=night*.45;for(const k of['jersey','trim','eye','lid','tongue','shoe','sole','brow']){const m=M[k];if(!m.userData.lit){m.emissive.copy(m.color);m.userData.lit=1}m.emissiveIntensity=.06+night*.26}}
-
+  U.arms[0].rotation.set(-2.6+Math.sin(tp*11)*.3,0,0);U.arms[1].rotation.set(2.6-Math.sin(tp*11)*.3,0,0);
+  U.tongue.rotation.set(Math.sin(tp*9)*.6,0,-.2);U.snout.rotation.z=.28+Math.sin(tp*5.5)*.1;
+  U.crest.rotation.set(Math.sin(tp*7)*.25,0,Math.cos(tp*5.5)*.3);U.blob.scale.setScalar(1-j*.35)}
+ /* a lazy blink every few seconds */
+ const bl=(t%4.3)<.13?Math.sin((t%4.3)/.13*Math.PI):0;for(const l of U.lids)l.rotation.z=l.userData.base+bl*1.1;
+ const M=phanMats();for(const m of[M.fur,M.furShort,M.furHand,M.lock]){const f=m.userData.fur;f.uTime.value=t;f.uWind.value.set(-.25*wind,.05*wind,.18*wind);m.emissiveIntensity=.04+night*.2}
+ M.glow.opacity=night*.45;for(const k of['jersey','sleeve','trim','eye','lid','tongue','shoe','sole','brow']){const m=M[k];if(!m.userData.lit){if(m.map){m.emissive.set('#ffffff');m.emissiveMap=m.map;m.needsUpdate=true}else m.emissive.copy(m.color);m.userData.lit=1}m.emissiveIntensity=.03+night*.22;m.envMapIntensity=(m.userData.env??=m.envMapIntensity)*(1-night*.7)}}
 /* ---------- easter egg: the bald eagle in 3D ----------
-   Built in metres at life size (about 2.1 m across the wings), then scaled up 4 times so he shows beside airliners.
-   Local frame: +x is forward, +y up, +z his right. Each wing is a shoulder, an arm with coverts and ten secondaries,
-   and a hand with coverts and seven separate primaries that spread into "fingers". The flap is a wave from shoulder
-   to wingtip, the hand sweeps back on the upstroke, and the wings fold along his back when he stands. */
+   Built in metres at life size (about 2.2 m across the wings), then scaled up 4 times so he shows beside airliners.
+   Local frame: +x is forward, +y up, +z his right. Every feather that shows in flight is its own piece: per wing,
+   lesser coverts in layered rows, median and greater coverts, fourteen secondaries, three tertials, primary coverts,
+   an alula, and ten primaries whose tips bend up under load and spread into "fingers". The body, head and legs wear
+   short layered plumage drawn in shells, so it has real depth. Built the first time he flies, never before. */
 const EG_SCALE=4;
 let EG_MATS=null;
-function egTex(draw,w=128,h=128,srgb=true){const cv=document.createElement('canvas');cv.width=w;cv.height=h;draw(cv.getContext('2d'),w,h);const t=new THREE.CanvasTexture(cv);if(srgb)t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;return t}
-/* one flight feather: a rachis down the middle, barbs angled to the tip, a darker tip and a soft edge (alpha) */
-function egFeatherTex(base,dark,edge,finger=0){return egTex((c,w,h)=>{c.clearRect(0,0,w,h);
- const g=c.createLinearGradient(0,0,w,0);g.addColorStop(0,base);g.addColorStop(.7,base);g.addColorStop(1,dark);c.fillStyle=g;
- /* a broad vane with a rounded tip; a primary narrows past its notch into a "finger" */
- const t=finger?.34:.06,b=1-t;c.beginPath();c.moveTo(0,h*.42);c.quadraticCurveTo(w*.06,h*.06,w*.2,h*.04);
- if(finger){c.lineTo(w*.5,h*.04);c.quadraticCurveTo(w*.56,h*t,w*.62,h*t)}c.lineTo(w*.9,h*t);c.quadraticCurveTo(w,h*t,w,h*.5);c.quadraticCurveTo(w,h*b,w*.9,h*b);
- if(finger){c.lineTo(w*.62,h*b);c.quadraticCurveTo(w*.56,h*b,w*.5,h*.96)}c.lineTo(w*.2,h*.96);c.quadraticCurveTo(w*.06,h*.94,0,h*.58);c.closePath();c.fill();
- c.globalCompositeOperation='source-atop';c.strokeStyle=edge;c.lineWidth=1;for(let x=4;x<w;x+=2.5){c.globalAlpha=.18+Math.random()*.22;c.beginPath();c.moveTo(x,h*.5);c.lineTo(x+7,0);c.moveTo(x,h*.5);c.lineTo(x+7,h);c.stroke()}
- c.globalAlpha=.25;c.fillStyle=dark;c.fillRect(0,h*.88,w,h*.12);
- c.globalAlpha=.85;c.strokeStyle='rgba(225,212,190,.5)';c.lineWidth=2;c.beginPath();c.moveTo(0,h*.5);c.lineTo(w*.97,h*.5);c.stroke()},256,64)}
-/* body plumage: rows of overlapping rounded feathers */
-function egPlumeTex(base,light,dark,n=10){return egTex((c,w,h)=>{c.fillStyle=base;c.fillRect(0,0,w,h);const s=w/n;
- for(let r=0;r<n*1.6;r++)for(let i=-1;i<=n;i++){const x=i*s+(r%2)*s/2,y=r*s*.62;const g=c.createRadialGradient(x,y,1,x,y+s*.15,s*.7);g.addColorStop(0,light);g.addColorStop(.7,base);g.addColorStop(1,dark);c.fillStyle=g;c.beginPath();c.ellipse(x,y,s*.55,s*.62,0,0,Math.PI);c.fill()}},256,256)}
+/* one feather on a 512x128 canvas, base at the left, tip at the right: an outer vane narrower than the inner one,
+   barbs running out from the rachis toward the tip, a few splits in the vane, and on the outer primaries a notch
+   (emargination) that leaves a slim "finger". Returns colour and height canvases. */
+function egFeatherCv(o){const w=512,h=128;const draw=(c,height)=>{c.clearRect(0,0,w,h);
+  const top=o.notch?.3:.1,bot=o.notch?.62:.9,outer=.42;// vane edges as fractions of height; rachis at outer
+  const path=()=>{c.beginPath();c.moveTo(0,h*outer);c.bezierCurveTo(w*.05,h*.22,w*.12,h*.06,w*.25,h*.05);
+   if(o.notch){c.lineTo(w*.5,h*.05);c.bezierCurveTo(w*.56,h*.06,w*.6,h*top,w*.66,h*top)}
+   c.lineTo(w*.9,h*top);c.bezierCurveTo(w*.99,h*top,w,h*outer,w*.995,h*(outer+.04));
+   c.bezierCurveTo(w*.99,h*bot,w*.94,h*bot,w*.86,h*bot);
+   if(o.notch){c.lineTo(w*.62,h*bot);c.bezierCurveTo(w*.56,h*bot,w*.5,h*.96,w*.42,h*.96)}
+   c.lineTo(w*.25,h*.96);c.bezierCurveTo(w*.1,h*.95,w*.04,h*.8,0,h*(outer+.16));c.closePath()};
+  path();if(height){c.fillStyle='#707070'}else{const g=c.createLinearGradient(0,0,w,0);g.addColorStop(0,o.base2||o.base);g.addColorStop(.35,o.base);g.addColorStop(.8,o.base);g.addColorStop(1,o.tip);c.fillStyle=g}c.fill();
+  c.save();path();c.clip();
+  /* downy base */
+  if(!height&&o.down){const g=c.createLinearGradient(0,0,w*.22,0);g.addColorStop(0,o.down);g.addColorStop(1,'rgba(0,0,0,0)');c.fillStyle=g;c.fillRect(0,0,w*.22,h)}
+  /* barbs */
+  for(let x=-40;x<w;x+=2){const r=Math.random();c.strokeStyle=height?(r<.5?'rgba(255,255,255,.35)':'rgba(0,0,0,.35)'):(r<.5?o.light:o.dark);c.globalAlpha=height?1:.10+Math.random()*.16;c.lineWidth=1;
+   c.beginPath();c.moveTo(x,h*outer);c.quadraticCurveTo(x+12,h*outer*.5,x+26,0);c.moveTo(x,h*outer);c.quadraticCurveTo(x+14,h*(outer+(1-outer)*.5),x+34,h);c.stroke()}
+  c.globalAlpha=1;
+  /* a few splits where barbs have parted */
+  c.globalCompositeOperation='destination-out';for(let i=0;i<(o.splits??5);i++){const x=w*(.3+Math.random()*.6),up=Math.random()<.4;c.lineWidth=1.5+Math.random()*1.5;c.beginPath();c.moveTo(x,up?0:h);c.lineTo(x-(up?-1:1)*0-18,up?h*outer*.55:h-(h*(1-outer))*.5);c.stroke()}
+  c.globalCompositeOperation='source-over';c.restore();
+  /* rachis: a pale shaft, thick at the base and tapering to the tip */
+  const sg=c.createLinearGradient(0,0,w,0);sg.addColorStop(0,height?'#ffffff':o.shaft);sg.addColorStop(1,height?'#b0b0b0':o.tip);c.fillStyle=sg;c.beginPath();c.moveTo(0,h*outer-5);c.lineTo(w*.97,h*outer-.5);c.lineTo(w*.97,h*outer+.5);c.lineTo(0,h*outer+5);c.closePath();c.fill()};
+ return{col:hqCanvas(w,h,c=>draw(c,false)),hgt:hqCanvas(w,h,c=>draw(c,true))}}
+function egFeatherMat(o){const cv=egFeatherCv(o);const map=hqTex(cv.col);map.wrapS=map.wrapT=THREE.ClampToEdgeWrapping;const nm=hqNormal(cv.hgt,2.5);nm.wrapS=nm.wrapT=THREE.ClampToEdgeWrapping;
+ return hqMat({map,normalMap:nm,normalScale:new THREE.Vector2(.7,.7),alphaTest:.45,side:THREE.DoubleSide,roughness:o.rough??.74,sheen:.25,sheenColor:new THREE.Color(o.sheen||'#7a6a56'),sheenRoughness:.5,envMapIntensity:.6,emissive:'#ffffff',emissiveMap:map,emissiveIntensity:0})}
+/* layered contour feathers on a tileable canvas: rows drawn from the head end down, so each row overlaps the one
+   before and every tip points back toward the tail. Returns colour and height canvases. */
+function egPlumeCv(n,cols,edge){const w=512,h=512,s=w/n;const mk=height=>hqCanvas(w,h,c=>{c.fillStyle=height?'#202020':cols[0];c.fillRect(0,0,w,h);
+  const rows=Math.ceil(h/(s*.55))+2;let seed=7;const R=()=>{seed=(seed*16807)%2147483647;return seed/2147483647};
+  for(let r=-1;r<rows;r++)for(let i=-1;i<=n;i++){const x=i*s+(r%2)*s/2+(R()-.5)*s*.25,y=r*s*.55,col=cols[Math.floor(R()*cols.length)],rw=s*.62,rh=s*.82,rot=(R()-.5)*.3;
+   for(const dx of[-w,0,w]){c.save();c.translate(x+dx,y);c.rotate(rot);c.beginPath();c.moveTo(-rw,-rh*.2);c.quadraticCurveTo(-rw,rh*.85,0,rh);c.quadraticCurveTo(rw,rh*.85,rw,-rh*.2);c.closePath();
+    if(height){const g=c.createLinearGradient(0,-rh*.2,0,rh);g.addColorStop(0,'#303030');g.addColorStop(.75,'#d0d0d0');g.addColorStop(1,'#909090');c.fillStyle=g;c.fill()}
+    else{const g=c.createLinearGradient(0,-rh*.2,0,rh);g.addColorStop(0,cols[0]);g.addColorStop(.6,col);g.addColorStop(1,edge);c.fillStyle=g;c.fill();
+     c.save();c.clip();c.globalAlpha=.18;c.strokeStyle=edge;c.lineWidth=1;for(let k=-rw;k<rw;k+=2.2){c.beginPath();c.moveTo(0,-rh*.2+Math.abs(k)*.3);c.lineTo(k,rh);c.stroke()}c.restore()}
+    c.globalAlpha=1;c.strokeStyle=height?'#a0a0a0':'rgba(0,0,0,.25)';c.lineWidth=height?1.5:1;c.beginPath();c.moveTo(0,-rh*.1);c.lineTo(0,rh*.85);c.stroke();c.restore()}}});
+ return{col:mk(false),hgt:mk(true)}}
+function egPlumeMat(cv,rep,o={}){const map=hqTex(cv.col,true,rep),nm=hqNormal(cv.hgt,3);nm.repeat.set(...rep);
+ return hqMat(Object.assign({map,normalMap:nm,normalScale:new THREE.Vector2(.9,.9),roughness:.78,sheen:.25,sheenColor:new THREE.Color('#8a6a48'),envMapIntensity:.5,side:THREE.DoubleSide,emissive:'#ffffff',emissiveMap:map,emissiveIntensity:0},o))}
+function egNoiseTex(base,vars,n=256){return hqTex(hqCanvas(n,n,(c,w,h)=>{c.fillStyle=base;c.fillRect(0,0,w,h);for(let i=0;i<3000;i++){c.fillStyle=vars[i%vars.length];c.globalAlpha=.25;c.fillRect(Math.random()*w,Math.random()*h,2+Math.random()*6,2+Math.random()*6)}}))}
 function egMats(){if(EG_MATS)return EG_MATS;
- const S=(o)=>new THREE.MeshStandardMaterial(Object.assign({roughness:.85,side:THREE.DoubleSide},o));
- const brownT=egPlumeTex('#3a2615','#4c341e','#2c1c0f',22),whiteT=egPlumeTex('#f1eee6','#fbfaf6','#dcd6c8',26);brownT.wrapS=brownT.wrapT=whiteT.wrapS=whiteT.wrapT=THREE.RepeatWrapping;
- const fb=egFeatherTex('#33210f','#120a04','#1c1209',1),fs=egFeatherTex('#3e2a16','#22160a','#21150a'),ft=egFeatherTex('#f2efe6','#d9d3c4','#bdb5a3');
- EG_MATS={brown:S({map:brownT,emissive:'#ffffff',emissiveMap:brownT,emissiveIntensity:0}),white:S({map:whiteT,emissive:'#ffffff',emissiveMap:whiteT,emissiveIntensity:0}),
-  primary:S({map:fb,alphaTest:.5,emissive:'#ffffff',emissiveMap:fb,emissiveIntensity:0}),secondary:S({map:fs,alphaTest:.5,emissive:'#ffffff',emissiveMap:fs,emissiveIntensity:0}),
-  tail:S({map:ft,alphaTest:.5,emissive:'#ffffff',emissiveMap:ft,emissiveIntensity:0}),
-  beak:S({color:'#f0b01e',roughness:.35,emissive:'#f0b01e',emissiveIntensity:0}),cere:S({color:'#e8b23a',roughness:.5}),
-  iris:S({color:'#f4cf3a',roughness:.15,emissive:'#f4cf3a',emissiveIntensity:0}),pupil:S({color:'#050505',roughness:.1}),
-  foot:S({color:'#e9b52b',roughness:.6}),talon:S({color:'#151515',roughness:.3})};return EG_MATS}
-/* a flat feather mesh, from its base at the origin to its tip at +x */
+const plB=egPlumeCv(14,['#2c1b0d','#33200f','#24160a','#3a2513'],'#4e3720');
+ const bT=egNoiseTex('#4a3019',['#2e1c0d','#5e4126','#3a2412','#6a4a2a']),wT=egNoiseTex('#f3f1ea',['#ffffff','#e2ddd0','#fbfaf4']);
+ EG_MATS={
+  body:egPlumeMat(plB,[2.4,2]),
+  panel:egPlumeMat(plB,[6,6]),
+  head:hqFurMat({map:wT,len:.006,den:[220,140],thick:.5,curl:.6,grav:.6,ao:.72,tip:1.06,minL:.55,sheen:.3,sheenColor:'#ffffff',rough:.8,emissive:'#ffffff',emissiveMap:wT}),
+  trouser:hqFurMat({map:bT,len:.03,den:[50,40],thick:.5,curl:.9,grav:.9,ao:.45,tip:1.2,minL:.5,sheen:.5,sheenColor:'#b08a5e',emissive:'#ffffff',emissiveMap:bT}),
+  primary:egFeatherMat({base:'#1c120a',base2:'#2e1f10',tip:'#0c0804',light:'#4a3826',dark:'#060403',shaft:'#5e4c38',notch:1,splits:4,sheen:'#8a7a66'}),
+  primaryIn:egFeatherMat({base:'#22160b',base2:'#352412',tip:'#120c06',light:'#4a3826',dark:'#060403',shaft:'#5e4c38',splits:4}),
+  secondary:egFeatherMat({base:'#2a1b0e',base2:'#3a2714',tip:'#1a1108',light:'#55402a',dark:'#0c0804',shaft:'#6a5844'}),
+  covert:egFeatherMat({base:'#33210f',base2:'#3e2914',tip:'#4a331c',light:'#5e4630',dark:'#140c05',shaft:'#7a6650',down:'rgba(140,110,80,.8)',splits:2}),
+  tail:egFeatherMat({base:'#f4f1e9',base2:'#e6e0d2',tip:'#d7d0c0',light:'#ffffff',dark:'#b9b1a0',shaft:'#fffdf8',sheen:'#ffffff',rough:.7,splits:3}),
+  beak:hqMat({map:hqTex(hqCanvas(256,64,(c,w,h)=>{const g=c.createLinearGradient(0,0,w,0);g.addColorStop(0,'#d99a12');g.addColorStop(.35,'#f2b623');g.addColorStop(.85,'#f6c445');g.addColorStop(1,'#cfa04a');c.fillStyle=g;c.fillRect(0,0,w,h);for(let i=0;i<200;i++){c.strokeStyle='rgba(150,90,0,.12)';c.beginPath();const y=Math.random()*h;c.moveTo(0,y);c.lineTo(w,y+(Math.random()-.5)*6);c.stroke()}})),roughness:.38,clearcoat:.7,clearcoatRoughness:.25,emissive:'#f0b01e',emissiveIntensity:0}),
+  cere:hqMat({color:'#e7b33a',roughness:.55,clearcoat:.3}),nostril:hqMat({color:'#3a2208',roughness:.8}),gape:hqMat({color:'#c48a16',roughness:.5}),
+  iris:hqMat({map:hqTex(hqCanvas(256,128,(c,w,h)=>{c.fillStyle='#f6f2e0';c.fillRect(0,0,w,h);const g=c.createRadialGradient(w/2,h/2,0,w/2,h/2,40);g.addColorStop(0,'#040404');g.addColorStop(.36,'#050505');g.addColorStop(.42,'#c99a1a');g.addColorStop(.75,'#f4d454');g.addColorStop(1,'#e8c030');c.fillStyle=g;c.beginPath();c.arc(w/2,h/2,40,0,7);c.fill();for(let i=0;i<50;i++){const a=Math.random()*7;c.strokeStyle='rgba(170,120,20,.4)';c.beginPath();c.moveTo(w/2+Math.cos(a)*16,h/2+Math.sin(a)*16);c.lineTo(w/2+Math.cos(a)*38,h/2+Math.sin(a)*38);c.stroke()}})),roughness:.2,clearcoat:1,clearcoatRoughness:.02,envMapIntensity:1,emissive:'#f4cf3a',emissiveIntensity:0}),
+  brow:hqMat({color:'#f1eee6',roughness:.85}),
+  foot:hqMat({color:'#e9b52b',roughness:.55,clearcoat:.3,normalMap:hqNormal(hqCanvas(128,128,(c,w,h)=>{c.fillStyle='#808080';c.fillRect(0,0,w,h);c.strokeStyle='#303030';c.lineWidth=2;for(let y=0;y<h;y+=10){c.beginPath();for(let x=0;x<=w;x+=12){c.moveTo(x,y+(x/12%2)*5);c.quadraticCurveTo(x+6,y+8+(x/12%2)*5,x+12,y+(x/12%2)*5)}c.stroke()}}),3)}),
+  talon:hqMat({color:'#141210',roughness:.25,clearcoat:1,clearcoatRoughness:.15})};
+ EG_MATS.foot.normalMap.repeat.set(2,4);return EG_MATS}
+/* a feather mesh from base (origin) to tip (+x), lying flat with its top face up: cambered across, curved up along
+   its length, and with a slight twist. u0..u1 picks a piece of it, so a primary can be cut into a base and a tip. */
 const EG_FGEO={};
-function egFeatherGeo(len,wid){const k=len.toFixed(3)+'x'+wid.toFixed(3);if(EG_FGEO[k])return EG_FGEO[k];
- const g=new THREE.PlaneGeometry(len,wid,6,1);g.translate(len/2,0,0);const p=g.attributes.position;
- for(let i=0;i<p.count;i++){const x=p.getX(i)/len;p.setZ(i,Math.sin(x*Math.PI)*wid*.12)}// a gentle camber
+function egFeatherGeo(len,wid,u0=0,u1=1){const k=[len,wid,u0,u1].map(v=>v.toFixed(3)).join('x');if(EG_FGEO[k])return EG_FGEO[k];
+ const L=len*(u1-u0),g=new THREE.PlaneGeometry(L,wid,Math.max(2,Math.round(12*(u1-u0))),4);g.translate(L/2,0,0);const p=g.attributes.position,uv=g.attributes.uv;
+ for(let i=0;i<p.count;i++){const x=p.getX(i)/L,y=p.getY(i)/wid,gx=u0+x*(u1-u0);uv.setX(i,gx);
+  p.setZ(i,(1-4*y*y)*wid*.05+Math.sin(gx*Math.PI)*len*.015);}
  g.rotateX(-Math.PI/2);g.computeVertexNormals();return EG_FGEO[k]=g}
-function egFeather(mat,len,wid){const m=new THREE.Mesh(egFeatherGeo(len,wid),mat);m.castShadow=true;return m}
-/* a shaped panel (the covert feathers) from points in the x-z plane */
-function egPanel(pts,mat,rep=[2,2]){const sh=new THREE.Shape();sh.moveTo(pts[0][0],pts[0][1]);for(const p of pts.slice(1))sh.lineTo(p[0],p[1]);
- const g=new THREE.ShapeGeometry(sh);g.rotateX(Math.PI/2);const uv=g.attributes.uv;for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*rep[0],uv.getY(i)*rep[1]);
- const m=new THREE.Mesh(g,mat);m.castShadow=true;return m}
-function egLathe(pts,seg=24){return new THREE.LatheGeometry(pts.map(p=>new THREE.Vector2(p[0],p[1])),seg)}
+function egFeather(mat,len,wid,u0,u1){const m=new THREE.Mesh(egFeatherGeo(len,wid,u0,u1),mat);m.castShadow=true;m.receiveShadow=true;return m}
+/* a primary: the base and a tip that can bend up, joined at 55% of its length */
+function egPrimary(mat,len,wid){const f=new THREE.Group();f.add(egFeather(mat,len,wid,0,.56));const tp=new THREE.Group();tp.position.x=len*.55;f.add(tp);const t=egFeather(mat,len,wid,.55,1);tp.add(t);f.userData.tip=tp;return f}
+/* merge the meshes of one material that never move relative to each other into one, to keep draw calls low */
+function egMerge(group,mat){const parts=[];group.updateMatrixWorld(true);const inv=new THREE.Matrix4().copy(group.matrixWorld).invert();
+ group.traverse(o=>{if(o.isMesh&&o.material===mat&&!o.userData.keep)parts.push(o)});if(parts.length<2)return;
+ let nv=0,ni=0;for(const m of parts){nv+=m.geometry.attributes.position.count;ni+=m.geometry.index.count}
+ const P=new Float32Array(nv*3),N=new Float32Array(nv*3),U=new Float32Array(nv*2),I=new Uint32Array(ni);let ov=0,oi=0;const v=new THREE.Vector3(),mt=new THREE.Matrix4(),nm=new THREE.Matrix3();
+ for(const m of parts){const g=m.geometry,pp=g.attributes.position,nn=g.attributes.normal,uu=g.attributes.uv;mt.copy(inv).multiply(m.matrixWorld);nm.getNormalMatrix(mt);
+  for(let i=0;i<pp.count;i++){v.fromBufferAttribute(pp,i).applyMatrix4(mt);P.set([v.x,v.y,v.z],(ov+i)*3);v.fromBufferAttribute(nn,i).applyMatrix3(nm).normalize();N.set([v.x,v.y,v.z],(ov+i)*3);U[(ov+i)*2]=uu.getX(i);U[(ov+i)*2+1]=uu.getY(i)}
+  const ix=g.index.array;for(let i=0;i<ix.length;i++)I[oi+i]=ix[i]+ov;ov+=pp.count;oi+=ix.length;m.parent.remove(m)}
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(P,3));g.setAttribute('normal',new THREE.BufferAttribute(N,3));g.setAttribute('uv',new THREE.BufferAttribute(U,2));g.setIndex(new THREE.BufferAttribute(I,1));
+ const m=new THREE.Mesh(g,mat);m.castShadow=m.receiveShadow=true;group.add(m)}
+/* a shaped covert panel in the x-z plane, wearing layered feathers whose tips point back (-x) */
+function egPanel(pts,mat,lift=0){const sh=new THREE.Shape();sh.moveTo(pts[0][0],-pts[0][1]);for(const p of pts.slice(1))sh.lineTo(p[0],-p[1]);
+ const g=new THREE.ShapeGeometry(sh,12);g.rotateX(-Math.PI/2);const p=g.attributes.position,uv=g.attributes.uv;
+ for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i);uv.setXY(i,z,x);p.setY(i,lift*Math.max(0,1-Math.abs(x)/.12))}g.computeVertexNormals();
+ const m=new THREE.Mesh(g,mat);m.castShadow=m.receiveShadow=true;return m}
+/* a lofted shape along +x: section(t) gives the centre and the half width and height there */
+function egLoft(n,m,section){const P=[],U=[],I=[];for(let i=0;i<=n;i++){const t=i/n,s=section(t);for(let j=0;j<=m;j++){const a=j/m*Math.PI*2;const y=Math.sin(a),z=Math.cos(a);
+  const yy=y>0?y*s.h:y*(s.hb??s.h);P.push(s.c.x,s.c.y+yy,s.c.z+z*s.w);U.push(t,j/m)}}
+ for(let i=0;i<n;i++)for(let j=0;j<m;j++){const a=i*(m+1)+j,b=a+m+1;I.push(a,b,a+1,b,b+1,a+1)}
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(U,2));g.setIndex(I);g.computeVertexNormals();return g}
 function egWing(s){const M=egMats(),sh=new THREE.Group();sh.position.set(.1,.07,s*.09);
- /* arm: leading edge from the shoulder to the wrist, coverts, then the secondaries hanging back as the trailing edge */
  const arm=new THREE.Group();sh.add(arm);
- arm.add(egPanel([[.06,0],[.1,s*.2],[.08,s*.46],[-.13,s*.46],[-.15,s*.26],[-.12,0]],M.brown,[2,3]));
- for(let i=0;i<11;i++){const z=s*(.03+i*.043),f=egFeather(M.secondary,.3-i*.004,.075);f.position.set(-.06,-.004-i*.0004,z);f.rotation.y=Math.PI+s*(-.06+i*.012);arm.add(f)}
- /* hand: from the wrist out, coverts and seven primaries that open like fingers */
+ /* arm: the leading edge and lesser coverts as a layered panel, then rows of median and greater coverts,
+    fourteen secondaries and three tertials making the trailing edge */
+ const ap=egPanel([[.075,0],[.085,s*.12],[.075,s*.3],[.06,s*.47],[-.05,s*.47],[-.06,s*.28],[-.05,s*.1],[-.04,0]],M.panel,.012);ap.userData.keep=1;arm.add(ap);
+ const row=(n,z0,z1,x,y,len,wid,mat,ang=0,fan=0)=>{for(let i=0;i<n;i++){const k=i/(n-1),z=s*(z0+(z1-z0)*k+(Math.random()-.5)*.008),f=egFeather(mat,len*(1+(Math.random()-.5)*.12),wid*(1+(Math.random()-.5)*.1));f.position.set(x+(Math.random()-.5)*len*.08,y+(Math.random()-.5)*.002,z);f.rotation.set((Math.random()-.5)*.06,Math.PI+s*(ang+fan*(k-.5)+(Math.random()-.5)*.06),0);arm.add(f)}};
+ row(13,.02,.46,-.035,.004,.085,.05,M.covert,.05,.1);
+ row(14,.01,.47,-.055,-.002,.13,.06,M.covert,.04,.08);
+ row(14,.01,.48,-.07,-.009,.31,.1,M.secondary,-.04,.14);
+ for(let i=0;i<3;i++){const f=egFeather(M.secondary,.27-i*.02,.08);f.position.set(-.06,-.006+i*.003,s*(.0+i*.03));f.rotation.y=Math.PI+s*(-.18+i*.05);arm.add(f)}
+ egMerge(arm,M.covert);egMerge(arm,M.secondary);
+ /* hand: from the wrist out, a covert panel, the alula, primary coverts and ten primaries that open like fingers */
  const hand=new THREE.Group();hand.position.set(0,0,s*.46);arm.add(hand);
- hand.add(egPanel([[.08,0],[.06,s*.18],[.0,s*.3],[-.1,s*.24],[-.17,s*.08],[-.15,0]],M.brown,[2,2]));
- const prim=[];for(let i=0;i<9;i++){const k=i/8,len=[.36,.41,.43,.43,.41,.38,.35,.33,.31][i];const f=egFeather(i<6?M.primary:M.secondary,len,.1-k*.01);const piv=new THREE.Group();
-  piv.position.set(.02-k*.1,-.002-i*.0006,s*(.27-k*.25));piv.userData.a=.12+k*1.18;piv.rotation.y=-s*piv.userData.a;piv.add(f);f.rotation.y=-s*Math.PI/2;hand.add(piv);prim.push(piv)}
+ const hp=egPanel([[.06,0],[.055,s*.12],[.02,s*.24],[-.03,s*.28],[-.09,s*.2],[-.11,s*.06],[-.05,0]],M.panel,.01);hp.userData.keep=1;hand.add(hp);
+ for(let i=0;i<3;i++){const f=egFeather(M.covert,.1+i*.015,.035);f.position.set(.055-i*.006,.009+i*.001,s*(.0+i*.008));f.rotation.y=-s*(Math.PI/2-.35+i*.08);hand.add(f)}
+ for(let i=0;i<10;i++){const k=i/9,f=egFeather(M.covert,.17-k*.03,.06);f.position.set(-.01-k*.06,.003,s*(.2-k*.18));f.rotation.y=-s*(Math.PI/2-.15-k*1.1);hand.add(f)}
+ egMerge(hand,M.covert);
+ const prim=[],N=10;for(let i=0;i<N;i++){const k=i/(N-1),len=[.42,.49,.53,.54,.52,.48,.44,.4,.37,.35][i];const f=egPrimary(i<6?M.primary:M.primaryIn,len,.1-k*.012+(i<6?.012:0));const piv=new THREE.Group();
+  piv.position.set(.02-k*.1,-.002-i*.0007,s*(.27-k*.25));piv.userData.a=.12+k*1.2;piv.rotation.y=-s*piv.userData.a;piv.add(f);f.rotation.y=-s*Math.PI/2;hand.add(piv);piv.userData.tip=f.userData.tip;prim.push(piv)}
  return{sh,arm,hand,prim,s}}
-function buildEagle(){const M=egMats(),root=new THREE.Group(),body=new THREE.Group();root.add(body);
- /* body: a tapered spindle, dark brown, from the white neck to the base of the tail */
- const bg=egLathe([[0,-.34],[.07,-.3],[.115,-.18],[.135,-.04],[.13,.1],[.11,.22],[.085,.3],[.06,.34]]);bg.rotateZ(-Math.PI/2);bg.scale(1,.92,1);
- const bm=new THREE.Mesh(bg,M.brown);bm.castShadow=true;body.add(bm);
- /* head and neck: white, a strong brow, a heavy hooked yellow beak */
+function buildEagle(){const M=egMats(),root=new THREE.Group(),body=new THREE.Group();root.add(body);const furs=[];
+ /* body: a deep-chested spindle of layered brown feathers, from the white neck to the base of the tail */
+ const bg=hqLathe([[0,-.34],[.06,-.31],[.105,-.22],[.13,-.08],[.136,.04],[.128,.14],[.108,.23],[.085,.3],[.06,.34]],60,64);bg.rotateZ(-Math.PI/2);bg.scale(1,.94,1);
+ {const p=bg.attributes.position;for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i);if(y<0)p.setY(i,y*1.08-.008*Math.max(0,1-Math.abs(x)/.25))}bg.computeVertexNormals()}
+ const bm=new THREE.Mesh(bg,M.body);bm.castShadow=bm.receiveShadow=true;body.add(bm);
+ /* head and neck: white, a heavy brow ridge, a sculpted hooked beak, pale yellow eyes */
  const hd=new THREE.Group();hd.position.set(.36,.07,0);hd.scale.setScalar(1.15);body.add(hd);
- const ng=egLathe([[0,-.2],[.06,-.19],[.088,-.15],[.085,-.08],[.075,-.02],[.06,.02],[0,.05]]);ng.rotateZ(-Math.PI/2);const nk=new THREE.Mesh(ng,M.white);nk.scale.set(1,1,.92);nk.castShadow=true;hd.add(nk);
- const sk=new THREE.Mesh(new THREE.SphereGeometry(.078,24,16),M.white);sk.scale.set(1.25,.95,.9);sk.position.set(.03,.012,0);sk.castShadow=true;hd.add(sk);
- for(const s of[-1,1]){const br=new THREE.Mesh(new THREE.SphereGeometry(.028,12,8),M.white);br.scale.set(1.5,.5,.8);br.position.set(.068,.038,s*.042);br.rotation.y=s*.25;hd.add(br)}
- const beak=new THREE.Group();beak.position.set(.1,-.005,0);hd.add(beak);
- const bk=egLathe([[0,0],[.033,.005],[.03,.04],[.022,.075],[.012,.1],[0,.108]],16);bk.rotateZ(-Math.PI/2);bk.scale(1,1,.78);beak.add(new THREE.Mesh(bk,M.beak));
- const hook=new THREE.Mesh(new THREE.TorusGeometry(.025,.009,8,12,Math.PI*.6),M.beak);hook.position.set(.088,-.012,0);hook.rotation.z=-.2;beak.add(hook);
- const cere=new THREE.Mesh(new THREE.SphereGeometry(.03,12,8),M.cere);cere.scale.set(.7,.8,.85);cere.position.set(.005,.012,0);beak.add(cere);
- const jaw=new THREE.Mesh(new THREE.BoxGeometry(.06,.008,.04),M.beak);jaw.position.set(.03,-.022,0);beak.add(jaw);
- for(const s of[-1,1]){const ir=new THREE.Mesh(new THREE.SphereGeometry(.0135,12,8),M.iris);ir.position.set(.074,.024,s*.05);hd.add(ir);const pu=new THREE.Mesh(new THREE.SphereGeometry(.0065,8,6),M.pupil);pu.position.set(.08,.025,s*.057);hd.add(pu)}
- /* tail: twelve white feathers that fan out in turns and when he brakes to land */
+ const ng=hqLathe([[0,-.22],[.07,-.2],[.092,-.15],[.088,-.08],[.078,-.02],[.07,.03],[.06,.07],[.04,.1],[0,.11]],48,48);ng.rotateZ(-Math.PI/2);
+ {const p=ng.attributes.position;for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i);const head=THREE.MathUtils.smoothstep(x,-.06,.02);
+   /* the skull: taller than wide, flat on top, deep at the back of the jaw */
+   p.setXYZ(i,x,y*(1+head*.12)+head*.014,z*(1-head*.14))}ng.computeVertexNormals()}
+ const nk=hqFur(ng,M.head,12,(x,y,z)=>{const d=Math.hypot(x-.064,y-.026,Math.abs(z)-.046);return (x<-.12?1.5:1)*(.1+.9*THREE.MathUtils.smoothstep(d,.018,.03))});hd.add(nk);furs.push(nk);
+ for(const sd of[-1,1]){const bg2=new THREE.SphereGeometry(.03,20,12);bg2.scale(1.6,.42,.75);const br=hqFur(bg2,M.head,8);br.position.set(.062,.045,sd*.036);br.rotation.set(sd*-.25,sd*.25,-.12);hd.add(br);furs.push(br)}
+ /* beak: a deep upper bill that arches over and hooks down at the tip, a lower bill tucked inside it, the cere and nostril */
+ const beak=new THREE.Group();beak.position.set(.088,.0,0);hd.add(beak);
+ const up=egLoft(40,28,t=>{const a=t*1.25;return{c:new THREE.Vector3(Math.sin(a)*.085*(1-t*.15),.004-t*t*.045+Math.sin(t*Math.PI)*.012,0),w:.026*(1-Math.pow(t,1.6))+.0015,h:.03*(1-Math.pow(t,1.3)*.9)+.002,hb:.012*(1-t)+.002}});
+ const ub=new THREE.Mesh(up,M.beak);ub.castShadow=true;beak.add(ub);
+ const lo=egLoft(20,20,t=>({c:new THREE.Vector3(t*.06,-.016-t*.004,0),w:.021*(1-t*.8)+.001,h:.006,hb:.009*(1-t*.6)}));beak.add(new THREE.Mesh(lo,M.beak));
+ const cg=egLoft(12,24,t=>({c:new THREE.Vector3(-.006+t*.024,.012+t*.002,0),w:.027,h:.018*(1-t*.5),hb:.008}));beak.add(new THREE.Mesh(cg,M.cere));
+ for(const sd of[-1,1]){const n=new THREE.Mesh(new THREE.SphereGeometry(.0045,10,6),M.nostril);n.scale.set(1.8,.7,.5);n.position.set(.012,.018,sd*.022);beak.add(n);
+  const gp=new THREE.Mesh(new THREE.CapsuleGeometry(.003,.05,4,8),M.gape);gp.rotation.z=Math.PI/2+.08;gp.position.set(.018,-.012,sd*.019);beak.add(gp)}
+ for(const sd of[-1,1]){const e=new THREE.Group();e.position.set(.064,.026,sd*.046);hd.add(e);
+  const ir=new THREE.Mesh(new THREE.SphereGeometry(.0155,24,16),M.iris);ir.rotation.y=sd*-1.15+Math.PI*0;e.add(ir);e.rotation.y=0;e.userData.ir=ir}
+ /* tail: twelve white feathers that fan out in turns and when he brakes to land, with white coverts over the base */
  const tail=new THREE.Group();tail.position.set(-.31,.01,0);body.add(tail);const tf=[];
- for(let i=0;i<12;i++){const f=egFeather(M.tail,.3,.095);const piv=new THREE.Group();piv.add(f);f.rotation.y=Math.PI;piv.position.y=-.002*Math.abs(i-5.5);tail.add(piv);tf.push({piv,k:(i-5.5)/5.5})}
- /* legs: feathered "trousers", yellow feet with black talons; tucked back in flight, reaching down to land */
- const legs=[];for(const s of[-1,1]){const lg=new THREE.Group();lg.position.set(-.02,-.06,s*.055);body.add(lg);
-  const th=new THREE.Mesh(new THREE.CapsuleGeometry(.04,.06,4,8),M.brown);th.position.y=-.05;lg.add(th);
-  const ts=new THREE.Mesh(new THREE.CylinderGeometry(.013,.015,.08,8),M.foot);ts.position.y=-.12;lg.add(ts);
-  const ft=new THREE.Group();ft.position.y=-.16;lg.add(ft);
-  for(const [a,l] of[[0,.06],[.5,.05],[-.5,.05],[Math.PI,.045]]){const toe=new THREE.Mesh(new THREE.CylinderGeometry(.008,.01,l,6),M.foot);toe.rotation.z=-Math.PI/2;toe.position.x=l/2;const tg=new THREE.Group();tg.rotation.y=a;tg.add(toe);
-   const tl=new THREE.Mesh(new THREE.ConeGeometry(.006,.025,6),M.talon);tl.rotation.z=-Math.PI/2-.9;tl.position.set(l+.006,-.008,0);tg.add(tl);ft.add(tg)}
+ for(let i=0;i<12;i++){const f=egFeather(M.tail,.31+(Math.abs(i-5.5)<2?.01:0),.1);f.userData.keep=1;const piv=new THREE.Group();piv.add(f);f.rotation.y=Math.PI;piv.position.y=-.002*Math.abs(i-5.5);tail.add(piv);tf.push({piv,k:(i-5.5)/5.5})}
+ for(let i=0;i<9;i++){const k=(i-4)/4,f=egFeather(M.tail,.13,.07);f.position.set(.03,.015-Math.abs(k)*.006,k*.05);f.rotation.y=Math.PI+k*.35;body.add(f)}
+ /* legs: feathered "trousers", scaled yellow feet and glossy black hooked talons; tucked back in flight */
+ const legs=[];for(const sd of[-1,1]){const lg=new THREE.Group();lg.position.set(-.02,-.06,sd*.055);body.add(lg);
+  const tg=new THREE.CapsuleGeometry(.04,.07,8,16);tg.translate(0,-.05,0);const th=hqFur(tg,M.trouser,12,(x,y)=>y<-.08?1.6:1);lg.add(th);furs.push(th);
+  const ts=new THREE.Mesh(new THREE.CylinderGeometry(.012,.015,.08,16),M.foot);ts.position.y=-.125;ts.castShadow=true;lg.add(ts);
+  const ft=new THREE.Group();ft.position.y=-.165;lg.add(ft);
+  for(const [a,l] of[[0,.062],[.5,.052],[-.5,.05],[Math.PI,.045]]){const tg2=new THREE.Group();tg2.rotation.y=a;ft.add(tg2);
+   const cu=new THREE.CatmullRomCurve3([new THREE.Vector3(0,0,0),new THREE.Vector3(l*.5,-.004,0),new THREE.Vector3(l,-.006,0)]);const toe=new THREE.Mesh(hqStrand(cu,.011,.008,10,10),M.foot);toe.castShadow=true;tg2.add(toe);
+   for(let k=1;k<3;k++){const pad=new THREE.Mesh(new THREE.SphereGeometry(.0095,10,8),M.foot);pad.position.set(l*k/3,-.006,0);pad.scale.set(1.2,.8,1);tg2.add(pad)}
+   const tc=new THREE.QuadraticBezierCurve3(new THREE.Vector3(l-.004,-.004,0),new THREE.Vector3(l+.022,.0,0),new THREE.Vector3(l+.024,-.026,0));tg2.add(new THREE.Mesh(hqStrand(tc,.0065,.0008,12,8),M.talon))}
   legs.push(lg)}
- const wings=[egWing(-1),egWing(1)];for(const w of wings)body.add(w.sh);
+ const wings=[egWing(-1),egWing(1)];for(const w of wings){body.add(w.sh);w.sh.traverse(o=>{if(o.isMesh&&o.userData.shells)furs.push(o)})}
+ egMerge(body,M.tail);
  root.scale.setScalar(EG_SCALE);body.rotation.order='YZX';
- root.userData={body,wings,tail:tf,legs,hd,g:{L:3.6,lift:.4,r:.6}};return root}
+ root.userData={body,wings,tail:tf,legs,hd,furs,g:{L:3.6,lift:.4,r:.6}};return root}
 /* pose from the shared state: flap phase and strength, fold, sweep, tail fan, legs, and his pitch and bank */
-function eaglePose(o,E,night){const U=o.userData,th=E.flap,fa=E.fa,fold=E.fold;
+function eaglePose(o,E,night){const U=o.userData,th=E.flap,fa=E.fa,fold=E.fold,t=performance.now()/1000;
  U.body.rotation.set(-E.bank,0,E.pitch);// order YZX: pitch about z, then bank about his long axis
  const stand=E.stage==='perch'||E.stage==='landed';
- for(const w of U.wings){const s=w.s,dn=Math.sin(th),up=Math.max(0,Math.cos(th)),F=fold,L=1-F;
+ for(const w of U.wings){const s=w.s,dn=Math.sin(th),up=Math.max(0,Math.cos(th)),F=fold,L=1-F,n=w.prim.length;
   const lift=(.1+.08*(1-fa))+fa*.78*dn;// dihedral in a glide, a deep stroke when flapping
   /* folded: span along his back, leading edge on top, feathers hanging down his side */
   w.sh.rotation.set(-s*lift*L-s*1.5*F,-s*(E.sweep*.6)*L-s*1.5*F,0,'XYZ');
   w.arm.scale.set(1-.55*F,1,1);w.arm.rotation.set(0,0,-.06*fa*dn*L);
   w.hand.position.z=s*.46*(1-.5*F);
   w.hand.rotation.set(-s*fa*.55*Math.sin(th-.7)*L,-s*(fa*.55*up+E.sweep*.5)*L,0,'YXZ');
-  /* primaries open into fingers in the downstroke and the glide, and close up when folded */
-  w.prim.forEach((p,i)=>{const spread=L*(1-fa*.35*up);p.rotation.set(s*(.03*(8-i))*L*(1-fa*.5),-s*(p.userData.a*(.08+.92*spread)),s*.015*(8-i)*L,'YXZ')})}
- const fan=E.fan*(1-fold*.7);for(const t of U.tail){t.piv.rotation.set(0,t.k*(.06+fan*.55),-.05+(E.stage==='land'?.25:0)+(stand?.2:0))}
+  /* primaries open into fingers in the downstroke and the glide, and close up when folded; the air pushes their
+     tips up on the downstroke and they flick back down on the upstroke, outermost the most */
+  const load=L*(.12+fa*(.5*Math.sin(th+.5)+.15));
+  w.prim.forEach((p,i)=>{const spread=L*(1-fa*.35*up),o=(n-1-i)/(n-1);p.rotation.set(s*(.03*(n-1-i)*.9)*L*(1-fa*.5),-s*(p.userData.a*(.08+.92*spread)),s*.015*(n-1-i)*L,'YXZ');
+   p.userData.tip.rotation.z=load*(.35+.65*o)*(i<6?1:.5)+Math.sin(t*9+i)*.02*L})}
+ const fan=E.fan*(1-fold*.7);for(const tt of U.tail){tt.piv.rotation.set(-E.bank*.25*tt.k*0+E.bank*.18,tt.k*(.06+fan*.55),-.05+(E.stage==='land'?.25:0)+(stand?.2:0))}
  for(const lg of U.legs){const l=E.legs;lg.rotation.set(0,0,-(1-l)*1.45+l*(E.stage==='land'?.45:.05)-(stand?E.pitch:0));lg.scale.setScalar(.6+.4*l)}
- /* head stays level as the body pitches and banks, as a real eagle's does */
- U.hd.rotation.set(E.bank*.7,0,-E.pitch*(stand?.9:.7));
- const M=egMats(),n=night;M.brown.emissiveIntensity=.06+n*.22;for(const k of['white','tail'])M[k].emissiveIntensity=.04+n*.3;M.primary.emissiveIntensity=M.secondary.emissiveIntensity=.05+n*.22;M.beak.emissiveIntensity=M.iris.emissiveIntensity=n*.3}
+ /* head stays level as the body pitches and banks, as a real eagle's does, with a little look around when standing */
+ U.hd.rotation.set(E.bank*.7,stand?Math.sin(t*.7)*.5*Math.max(0,Math.sin(t*.31)):0,-E.pitch*(stand?.9:.7));
+ const M=egMats(),nn=night;for(const k of['body','panel','trouser'])M[k].emissiveIntensity=.1+nn*.2;M.head.emissiveIntensity=.03+nn*.28;
+ for(const k of['primary','primaryIn','secondary','covert'])M[k].emissiveIntensity=.12+nn*.2;M.tail.emissiveIntensity=.03+nn*.28;M.beak.emissiveIntensity=M.iris.emissiveIntensity=nn*.3;
+ for(const m of[M.head,M.trouser]){m.userData.fur.uTime.value=t;m.userData.fur.uWind.value.set(-.2*(1-fold),.05,0)}}
 let eagleObj=null;
 function eagleUpdate(dt,night){const E=EAGLE;if(!E){if(eagleObj)eagleObj.visible=false;return}
  if(!eagleObj){eagleObj=buildEagle();scene.add(eagleObj)}
  const o=eagleObj;o.visible=true;o.position.set(E.u,E.alt,-E.v);o.rotation.y=E.h;eaglePose(o,E,night);
  /* near the ground, stand him on his feet: find how far below his centre the feet are and lift him by that */
- if(E.alt<3){o.updateMatrixWorld(true);o.userData.legs[0].children[2].getWorldPosition(eagTmp);const k=1-E.alt/3;o.position.y=E.alt+(E.alt-eagTmp.y+.12)*k}}
+ if(E.alt<3){o.updateMatrixWorld(true);o.userData.legs[0].children[2].getWorldPosition(eagTmp);const k=1-E.alt/3;o.position.y=E.alt+(E.alt-eagTmp.y+.12)*k}
+ /* far away the layered plumage is finer than a pixel: draw only its first layers then */
+ const d=camera.position.distanceTo(o.position);for(const f of o.userData.furs){const n=f.userData.shells+1,tot=f.geometry.index.count/n;f.geometry.setDrawRange(0,d<220?Infinity:tot*(d<700?Math.ceil(n/3):1))}}
 const eagTmp=new THREE.Vector3();
 
 /* ---------- aircraft: a model per type, painted in its airline's colours ---------- */
@@ -1755,7 +1966,7 @@ function updateList(){
  countsEl.innerHTML=[[air,'In the air'],[move,'Rolling'],[gate,'Parked'],[TRV.length,'Trains']].map(c=>'<div><b>'+c[0]+'</b>'+c[1]+'</div>').join('');
  const rank=p=>p.alt>2?0:p.spd>1||p.waiting?1:2;
  const mv=planes.filter(p=>rank(p)<2).sort((a,b)=>rank(a)-rank(b)||a.id-b.id).slice(0,16);
- listEl.innerHTML=eagleRow(sel)+(PHAN?'<li data-phan="1"'+(sel===PHAN?' class="on"':'')+'><span class="c">FAN</span><span class="t">Mascot</span><span class="s">'+esc(phanStatus(PHAN))+'</span></li>':'')+mv.map(p=>'<li data-id="'+p.id+'"'+(sel===p?' class="on"':'')+'><span class="c">'+esc(p.num)+'</span><span class="t">'+esc(p.live&&!p.tknown?'—':p.type)+'</span><span class="s">'+esc(status(p))+'</span></li>').join('')+TRV.map(t=>'<li data-tr="'+esc(t.n)+'"'+(sel&&sel.train&&sel.n===t.n?' class="on"':'')+'><span class="c">Train '+esc(t.n)+'</span><span class="t">SEPTA</span><span class="s">'+esc(t.label)+'</span></li>').join('')||'<li><span class="s">Quiet moment on the field.</span></li>';
+ listEl.innerHTML=eagleRow(sel)+(PHAN?'<li data-phan="1"'+(sel===PHAN?' class="on"':'')+'><span class="c">PHAN</span><span class="t">Mascot</span><span class="s">'+esc(phanStatus(PHAN))+'</span></li>':'')+mv.map(p=>'<li data-id="'+p.id+'"'+(sel===p?' class="on"':'')+'><span class="c">'+esc(p.num)+'</span><span class="t">'+esc(p.live&&!p.tknown?'—':p.type)+'</span><span class="s">'+esc(status(p))+'</span></li>').join('')+TRV.map(t=>'<li data-tr="'+esc(t.n)+'"'+(sel&&sel.train&&sel.n===t.n?' class="on"':'')+'><span class="c">Train '+esc(t.n)+'</span><span class="t">SEPTA</span><span class="s">'+esc(t.label)+'</span></li>').join('')||'<li><span class="s">Quiet moment on the field.</span></li>';
 }
 listEl.addEventListener('click',e=>{const li=e.target.closest('li');if(!li)return;if(li.dataset.eagle){if(EAGLE)sel=EAGLE}else if(li.dataset.phan){if(PHAN)sel=PHAN}else if(li.dataset.tr)sel={train:true,n:li.dataset.tr};else{const p=planes.find(q=>q.id==li.dataset.id);if(p)sel=p}document.querySelector('[data-cam=follow]').disabled=!sel;showSel();updateList();if(sel)setCam('follow')});
 const panel=document.getElementById('panel'),pt=document.getElementById('panelToggle');pt.addEventListener('click',()=>{const m=panel.classList.toggle('min');pt.setAttribute('aria-expanded',!m);pt.textContent=m?'Show details':'Hide details'});
@@ -1771,9 +1982,9 @@ function updateLabels(){let n=0;const dist=camera.position.distanceTo(controls.t
   const txt=p.num+(p.alt>2?' ·'+Math.round(ft(p.alt)/100)*100:'');if(el._t!==txt){el.textContent=p.num;if(p.alt>2){const s=document.createElement('small');s.textContent=ft(p.alt).toLocaleString('en-US')+' ft';el.appendChild(s)}el._t=txt}
   el.classList.toggle('on',p===sel);el.classList.remove('rwy','fan','eagle');delete el.dataset.k;el.style.display='';el.style.transform='translate('+((tmpV.x+1)/2*innerWidth).toFixed(1)+'px,'+((1-tmpV.y)/2*innerHeight).toFixed(1)+'px) translate(-50%,-130%)';n++}
  if(EAGLE&&eagleObj&&eagleObj.visible&&camera.position.distanceTo(eagleObj.position)>70){tmpV.copy(eagleObj.position);tmpV.y+=3;tmpV.project(camera);if(tmpV.z<=1&&Math.abs(tmpV.x)<1.1&&Math.abs(tmpV.y)<1.1){let el=labPool[n];if(!el){el=document.createElement('div');el.className='lab';labelsEl.appendChild(el);labPool[n]=el}
-  if(el._t!=='EAGLE'){el.textContent='EAGLE';el._t='EAGLE'}el.classList.toggle('on',sel===EAGLE);el.classList.remove('rwy','fan');el.classList.add('eagle');delete el.dataset.k;el.style.display='';el.style.transform='translate('+((tmpV.x+1)/2*innerWidth).toFixed(1)+'px,'+((1-tmpV.y)/2*innerHeight).toFixed(1)+'px) translate(-50%,-130%)';n++}}
+  if(el._t!=='LINCOLN'){el.textContent='LINCOLN';el._t='LINCOLN'}el.classList.toggle('on',sel===EAGLE);el.classList.remove('rwy','fan');el.classList.add('eagle');delete el.dataset.k;el.style.display='';el.style.transform='translate('+((tmpV.x+1)/2*innerWidth).toFixed(1)+'px,'+((1-tmpV.y)/2*innerHeight).toFixed(1)+'px) translate(-50%,-130%)';n++}}
  if(PHAN&&phanObj&&phanObj.visible&&dist<7000&&camera.position.distanceTo(phanObj.position)>45){tmpV.copy(phanObj.position);tmpV.y+=6.2;tmpV.project(camera);if(tmpV.z<=1&&Math.abs(tmpV.x)<1.1&&Math.abs(tmpV.y)<1.1){let el=labPool[n];if(!el){el=document.createElement('div');el.className='lab';labelsEl.appendChild(el);labPool[n]=el}
-  if(el._t!=='FAN'){el.textContent='FAN';el._t='FAN'}el.classList.toggle('on',sel===PHAN);el.classList.remove('rwy','eagle');el.classList.add('fan');delete el.dataset.k;el.style.display='';el.style.transform='translate('+((tmpV.x+1)/2*innerWidth).toFixed(1)+'px,'+((1-tmpV.y)/2*innerHeight).toFixed(1)+'px) translate(-50%,-130%)';n++}}
+  if(el._t!=='PHAN'){el.textContent='PHAN';el._t='PHAN'}el.classList.toggle('on',sel===PHAN);el.classList.remove('rwy','eagle');el.classList.add('fan');delete el.dataset.k;el.style.display='';el.style.transform='translate('+((tmpV.x+1)/2*innerWidth).toFixed(1)+'px,'+((1-tmpV.y)/2*innerHeight).toFixed(1)+'px) translate(-50%,-130%)';n++}}
  for(const R of rwTags()){tmpV.set(R.x,4,R.z).project(camera);if(tmpV.z>1||Math.abs(tmpV.x)>1.05||Math.abs(tmpV.y)>1.05||dist>16000)continue;
   let el=labPool[n];if(!el){el=document.createElement('div');el.className='lab';labelsEl.appendChild(el);labPool[n]=el}
   if(el._t!==R.t){el.textContent=R.t;el._t=R.t}el.classList.remove('on','fan','eagle');el.classList.add('rwy');el.dataset.k=R.k;el.style.display='';el.style.transform='translate('+((tmpV.x+1)/2*innerWidth).toFixed(1)+'px,'+((1-tmpV.y)/2*innerHeight).toFixed(1)+'px) translate(-50%,-50%)';n++}
