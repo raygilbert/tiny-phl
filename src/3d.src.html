@@ -326,7 +326,7 @@ const TAXI=DET.taxi.map(t=>({lane:t[0],ref:t[1],p:dq(t[2]),w:t[0]?15:23}));
 /* The taxiway network as a graph, so a plane on the ground can be drawn following the centrelines from one report to
    the next instead of cutting across the grass. OpenStreetMap taxiways meet at shared points; each runway centreline
    is joined to every taxiway point that lies on it. */
-{const P=[],E=[],key=new Map(),id=q=>{const k=q[0]+','+q[1];let i=key.get(k);if(i===undefined){i=P.length;P.push(q);E.push([]);key.set(k,i)}return i};
+{const RWN=new Set(),P=[],E=[],key=new Map(),id=q=>{const k=q[0]+','+q[1];let i=key.get(k);if(i===undefined){i=P.length;P.push(q);E.push([]);key.set(k,i)}return i};
  const seg=[],link=(i,j,w,rw)=>{if(i===j)return;const l=Math.hypot(P[j][0]-P[i][0],P[j][1]-P[i][1])*w;E[i].push([j,l,rw]);E[j].push([i,l,rw]);seg.push([i,j])};
  for(const t of TAXI)for(let i=1;i<t.p.length;i++)link(id(t.p[i-1]),id(t.p[i]),t.lane?1.15:1,0);
  const n0=P.length;
@@ -337,7 +337,7 @@ const TAXI=DET.taxi.map(t=>({lane:t[0],ref:t[1],p:dq(t[2]),w:t[0]?15:23}));
   for(const t of TAXI)for(let k=1;k<t.p.length;k++){const p0=t.p[k-1],p1=t.p[k],o0=-(p0[0]-r.a[0])*uy+(p0[1]-r.a[1])*ux,o1=-(p1[0]-r.a[0])*uy+(p1[1]-r.a[1])*ux;
    if(o0*o1>=0||Math.abs(o0)<r.w/2+4||Math.abs(o1)<r.w/2+4)continue;const f=o0/(o0-o1),x=[p0[0]+(p1[0]-p0[0])*f,p0[1]+(p1[1]-p0[1])*f],s=(x[0]-r.a[0])*ux+(x[1]-r.a[1])*uy;
    if(s<=0||s>=L)continue;const j=id([r.a[0]+ux*s,r.a[1]+uy*s]);on.push([s,j]);link(id(p0),j,1,0);link(id(p1),j,1,0)}
-  on.sort((a,b)=>a[0]-b[0]);for(let k=1;k<on.length;k++)link(on[k-1][1],on[k][1],1,1)}
+  on.sort((a,b)=>a[0]-b[0]);for(let k=1;k<on.length;k++)link(on[k-1][1],on[k][1],1,1);for(const o of on)RWN.add(o[1])}
  /* OpenStreetMap taxiways often stop a few metres short of the one they meet, or at a runway's edge; join each loose
     end to the nearest other centreline close by */
  {const loose=[];for(let i=0;i<P.length;i++)if(E[i].length===1)loose.push(i);const S=seg.slice();
@@ -367,15 +367,16 @@ const TAXI=DET.taxi.map(t=>({lane:t[0],ref:t[1],p:dq(t[2]),w:t[0]?15:23}));
   cand.sort((a,b)=>a.d-b.d);for(const c of cand.slice(0,40))if(c.d<2||clear(q,c.p))return c;return cand[0]||null};
  const plen=p=>{let L=0;for(let i=1;i<p.length;i++)L+=Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]);return L};
  /* shortest way through the network between two snapped points; rwW makes runway centrelines dearer to travel along */
- const net=(sa,sb,rwW,cut)=>{
+ let AVOID=null,NORW=false;
+ const net=(sa,sb,rwW,cut,pen,used)=>{
   if((sa.i===sb.i&&sa.j===sb.j)||(sa.i===sb.j&&sa.j===sb.i))return[sa.p,sb.p];
   const dist=new Map(),prev=new Map(),H=[];const push=(n,dd,f)=>{if(dd<(dist.get(n)??1e18)){dist.set(n,dd);prev.set(n,f);H.push([dd,n]);let c=H.length-1;while(c){const q=(c-1)>>1;if(H[q][0]<=H[c][0])break;[H[q],H[c]]=[H[c],H[q]];c=q}}};
   const pop=()=>{const top=H[0],last=H.pop();if(H.length){H[0]=last;let c=0;for(;;){const l=2*c+1,r=l+1;let m=c;if(l<H.length&&H[l][0]<H[m][0])m=l;if(r<H.length&&H[r][0]<H[m][0])m=r;if(m===c)break;[H[m],H[c]]=[H[c],H[m]];c=m}}return top};
   push(sa.i,sa.t*sa.l,-2);push(sa.j,(1-sa.t)*sa.l,-2);
   const endW=new Map([[sb.i,sb.t*sb.l],[sb.j,(1-sb.t)*sb.l]]);let bestT=1e18,via=-1;
   while(H.length){const[dd,n]=pop();if(dd>(dist.get(n)??1e18)||dd>=bestT)continue;if(endW.has(n)&&dd+endW.get(n)<bestT){bestT=dd+endW.get(n);via=n}
-   if(dd>cut)break;for(const[m,l,rw]of E[n])push(m,dd+l*(rw?rwW:1),n)}
-  if(via<0)return null;const ns=[];for(let n=via;n>=0;n=prev.get(n))ns.push(P[n]);ns.reverse();return[sa.p,...ns,sb.p]};
+   if(dd>cut)break;for(const[m,l,rw]of E[n])push(m,dd+l*(rw?rwW:1)*(pen&&pen.has(m+'>'+n)?400:1)*(AVOID&&AVOID.has(m)?1e4:1)*(NORW&&RWN.has(m)?1e6:1),n)}
+  if(via<0)return null;const ns=[],ids=[];for(let n=via;n>=0;n=prev.get(n)){ns.push(P[n]);ids.push(n)}ns.reverse();ids.reverse();if(used)for(let k=1;k<ids.length;k++)used.push(ids[k-1]+'>'+ids[k]);return[sa.p,...ns,sb.p]};
  /* straighten out little jogs, taking a short cut only where it stays within tol of a centreline */
  const pull=(path,tol)=>{const ok=(p,q)=>{const l=Math.hypot(q[0]-p[0],q[1]-p[1]),n=Math.ceil(l/4);for(let k=1;k<n;k++){const s_=snap([p[0]+(q[0]-p[0])*k/n,p[1]+(q[1]-p[1])*k/n],tol+1);if(!s_||s_.d>tol)return false}return true};
   const out=[path[0]];for(let i=0;i<path.length-1;){let j=path.length-1;while(j>i+1&&!ok(path[i],path[j]))j--;out.push(path[j]);i=j}return out};
@@ -392,11 +393,27 @@ const TAXI=DET.taxi.map(t=>({lane:t[0],ref:t[1],p:dq(t[2]),w:t[0]?15:23}));
   if(plen(path)>d*1.6+60)return null;return pull(path,8)};
  /* simulated planes: a whole taxi leg, from a gate, runway exit or hold to the next; runways are only crossed or used
     to line up, not taxied along. snapEnd moves the far end onto the nearest taxiway. */
+ const FLOWA=new Set(),FLOWD=new Set();
  routeTaxi=(a,b,snapEnd,lg)=>{const sa=snapClear(a,400),sb=snapEnd?snap(b,400):snapClear(b,400);if(!sa||!sb)return null;
-  const lineUp=/^Lining up/.test(lg.label),mid=net(sa,sb,lineUp?1.5:8,1e9);if(!mid)return null;
+  const lineUp=/^Lining up/.test(lg.label);
+  /* keep two-way traffic apart: a taxiway another plane is about to use in the other direction costs far more, so
+     where there is a parallel taxiway or another exit, arrivals and departures take different ones */
+  const pen=new Set();for(const q of planes){if(q.live||q.kind==='gate')continue;for(let k=q.li;k<q.legs.length;k++)for(const e of q.legs[k].edges||[])pen.add(e)}
+  /* and remember which way each kind of traffic has gone before, so the field settles into one-way lanes: arrivals
+     keep off taxiways departures have used the other way, and departures off those arrivals have */
+  const mine=lg.kind==='arr'?FLOWA:FLOWD,theirs=lg.kind==='arr'?FLOWD:FLOWA;for(const e of theirs)pen.add(e);
+  if(lg.avoid){AVOID=new Set();for(let i=0;i<P.length;i++)for(const q of lg.avoid)if(Math.abs(P[i][0]-q[0])<45&&Math.abs(P[i][1]-q[1])<45&&Math.hypot(P[i][0]-q[0],P[i][1]-q[1])<45)AVOID.add(i)}
+  /* only a runway crossing or a line-up goes onto a runway; any other taxi route keeps off them */
+  NORW=!lineUp&&!lg.cross&&!RWN.has(sa.i)&&!RWN.has(sa.j);
+  const used=[],mid=net(sa,sb,lineUp?1.5:8,1e9,pen,used);AVOID=null;NORW=false;if(!mid)return null;lg.edges=used;for(const e of used){const[x,y]=e.split('>');if(!theirs.has(y+'>'+x))mine.add(e)}
   const path=[a,...mid];if(!snapEnd)path.push(b);
   const d=Math.hypot(b[0]-a[0],b[1]-a[1]);if(plen(path)>d*3+900)return null;
   return round(pull(path,6),14)}
+ /* two planes nose to nose on a taxiway: send one another way round, avoiding the spot where the other stands */
+ replanTaxi=(p,o)=>{const lg=p.legs[p.li];if(!lg||!lg.taxi||lg.rev||lg.cross||lg.hold||/^(Parking|Lining)/.test(lg.label))return false;
+  const a=[p.u,p.v],b=lg.pts[lg.pts.length-1],tmp={label:lg.label,kind:lg.kind,avoid:[[o.u,o.v]]},path=routeTaxi(a,b,false,tmp);if(!path)return false;
+  let d=0;for(let k=1;k<path.length;k++){d+=Math.hypot(path[k][0]-path[k-1][0],path[k][1]-path[k-1][1]);if(d>25&&Math.hypot(path[k][0]-o.u,path[k][1]-o.v)<40)return false}
+  lg.pts=path;const L=[0];for(let k=1;k<path.length;k++)L.push(L[k-1]+Math.hypot(path[k][0]-path[k-1][0],path[k][1]-path[k-1][1]));lg.L=L;lg.len=L[L.length-1];lg.edges=tmp.edges;lg.clr=true;p.s=0;return true};
  /* the planes already on the field when the page opened were laid out before this existed */
  for(const p of planes)if(!p.live&&p.legs&&p.legs.length){fitTaxi(p.legs);const lg=p.legs[p.li];if(lg)p.s=Math.min(p.s,lg.len)}}
 
@@ -1871,7 +1888,7 @@ updateSky();showSel();updateList();
 document.getElementById('eagleBtn').addEventListener('click',()=>{const E=eagleGo();eagleUpdate(0,lastNight>0?lastNight:0);sel=E;document.querySelector('[data-cam=follow]').disabled=false;hideHint();showSel();updateList();setCam('follow')});
 document.getElementById('phanBtn').addEventListener('click',()=>{const P=phanGo();phanUpdate(0,lastNight>0?lastNight:0);sel=P;document.querySelector('[data-cam=follow]').disabled=false;hideHint();showSel();updateList();setCam('follow')});
 requestAnimationFrame(t=>{last=t;document.getElementById('loading').style.opacity=0;setTimeout(()=>document.getElementById('loading').remove(),700);frame(t)});
-window.__tiny3d={buildPlane,rw:()=>RW.map(r=>({le:r.le,he:r.he,a:r.a,b:r.b})),cars:()=>CARS.map(c=>[...carPos(c),c.truck,c.spd]),planes:()=>planes,scene,camera,renderer,controls,setCam,trains:()=>TRV,trainCars:()=>trainPool.map(g=>g.visible?g.children.map(c=>[c.position.x,c.position.z,c.rotation.y]):[]),sel:()=>sel,pickAt,phan:()=>PHAN,phanGo,phanObj:()=>phanObj,eagle:()=>EAGLE,eagleGo,eagleObj:()=>eagleObj,look:(a,b)=>{camMode='free';tween=null;camera.position.copy(P3(...a));controls.target.copy(P3(...b));controls.update()}};
+window.__tiny3d={buildPlane,TYPES,stepSim:(n,h)=>{for(let i=0;i<n;i++)step(h)},rw:()=>RW.map(r=>({le:r.le,he:r.he,a:r.a,b:r.b})),cars:()=>CARS.map(c=>[...carPos(c),c.truck,c.spd]),planes:()=>planes,scene,camera,renderer,controls,setCam,trains:()=>TRV,trainCars:()=>trainPool.map(g=>g.visible?g.children.map(c=>[c.position.x,c.position.z,c.rotation.y]):[]),sel:()=>sel,pickAt,phan:()=>PHAN,phanGo,phanObj:()=>phanObj,eagle:()=>EAGLE,eagleGo,eagleObj:()=>eagleObj,look:(a,b)=>{camMode='free';tween=null;camera.position.copy(P3(...a));controls.target.copy(P3(...b));controls.update()}};
 </script>
 </body>
 </html>

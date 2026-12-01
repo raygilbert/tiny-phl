@@ -301,7 +301,7 @@ const tname=g=>g.pier.name;
    are laid out on the flat map's simplified taxiways, which in 3D would cut across the grass. Where a leg ends at a
    gate or at a takeoff spot that point stays put; elsewhere it moves onto the nearest taxiway. Runway crossings and
    holds are kept, at the spot where the new route actually crosses. */
-let routeTaxi=null;
+let routeTaxi=null,replanTaxi=null;
 function fitTaxi(legs){if(!routeTaxi)return legs;
  const fixed=lg=>!lg||!lg.taxi||lg.rev||/^Parking/.test(lg.label);
  for(let i=0;i<legs.length;i++){const lg=legs[i];if(fixed(lg))continue;
@@ -310,11 +310,14 @@ function fitTaxi(legs){if(!routeTaxi)return legs;
   const L=[0];for(let k=1;k<lg.pts.length;k++)L.push(L[k-1]+Math.hypot(lg.pts[k][0]-lg.pts[k-1][0],lg.pts[k][1]-lg.pts[k-1][1]));lg.L=L;lg.len=L[L.length-1];
   if(lg.cross){const r=lg.cross,du=r.b[0]-r.a[0],dv=r.b[1]-r.a[1],side=q=>du*(q[1]-r.a[1])-dv*(q[0]-r.a[0]);let cu=null;
    for(let k=1;k<lg.pts.length&&cu===null;k++){const s0=side(lg.pts[k-1]),s1=side(lg.pts[k]);if(s0*s1<=0&&s0!==s1){const t=s0/(s0-s1);cu=lg.pts[k-1][0]+(lg.pts[k][0]-lg.pts[k-1][0])*t}}
-   if(cu===null){lg.cross=null;lg.hold=null}else{lg.cu=cu;lg.hold=()=>rwBusy(r,cu)}}}
+   if(cu===null){lg.cross=null;lg.hold=null}else{lg.cu=cu;lg.hold=()=>rwBusy(r,cu)||!!(lg.room&&lg.room())}}}
  return legs}
 function arrLegs(p){
  const g=p.gate,A=arrRw(),d=A.d,T=A.T+d*(A.disp||0),Vr=A.V,td=[T+d*380,Vr],n=A.name;
- const ex=T+d*clamp(d*(g.u-d*180-T),1450,2350);
+ let ex=T+d*clamp(d*(g.u-d*180-T),1450,2350);
+ /* keep clear of the taxiway where departures line up to cross this runway: turn off an exit before it if the
+    roll allows, otherwise one after it */
+ if(Math.abs(ex-crossU)<220){const e1=crossU-d*220;ex=d*(e1-T)>=1450?e1:crossU+d*220}
  const legs=[];
  legs.push(leg([[T-d*9500,Vr],td],{v:72,vEnd:66,acc:.6,air:true,glide:A,label:'On approach to '+n}));
  legs.push(leg([td,[ex,Vr]],{v:14,acc:2.4,label:'Landing on '+n,roll:A}));
@@ -326,19 +329,20 @@ function arrLegs(p){
   /* the south runway: turn off, then cross the north runway to reach the terminals */
   const xu=ex+d*170,X=RWY[d<0?'27R':'9L'];
   legs.push(leg(smooth([[ex,V2],[xu,V2+60],[xu,V1-70]]),{v:9,acc:1.2,label:'Taxiing off '+n,taxi:true,stop:true}));
-  legs.push(leg(smooth([[xu,V1-70],[xu,V1],[xu,VN]]),{v:8,acc:1.2,label:'Crossing '+X.name,taxi:true,cross:R1,cu:xu,hold:()=>rwBusy(R1,xu),wait:'Holding short of '+X.name}));
+  legs.push(leg(smooth([[xu,V1-70],[xu,V1],[xu,VN]]),{v:8,acc:1.2,label:'Crossing '+X.name,taxi:true,cross:R1,cu:xu,hold:()=>rwBusy(R1,xu)||p.limX<170,room:()=>p.limX<170,wait:'Holding short of '+X.name}));
   taxi=[[xu,VN],[g.u,VN]];
  }
  const out=g.out.slice().reverse();
  taxi.push(...out.slice(0,out.length-1).slice(1));
  legs.push(leg(smooth([...taxi,g.Q]),{v:9,acc:1.2,label:'Taxiing to '+tname(g),taxi:true}));
  legs.push(leg([g.Q,parkPos(p)],{v:3,acc:.8,label:'Parking at '+tname(g),taxi:true,stop:true}));
+ for(const l of legs)l.kind='arr';
  return fitTaxi(legs);
 }
 function parkPos(p){const g=p.gate,ty=TYPES[p.type];return[g.P[0]+g.ns[0]*(ty[1]/2+12),g.P[1]+g.ns[1]*(ty[1]/2+12)]}
 function depLegs(p){
  const g=p.gate,legs=[],D_=depRw(),d=D_.d,T=D_.T,Vr=D_.V,n=D_.name,hu=T+d*150,lu=T+d*170;
- legs.push(leg([parkPos(p),g.Q],{v:1.4,acc:.4,label:'Pushing back',rev:true,taxi:true,stop:true,after:7}));
+ legs.push(leg([parkPos(p),g.Q],{v:1.4,acc:.4,label:'Pushing back',rev:true,taxi:true,stop:true,after:7,hold:()=>pushBusy(p,g.Q),wait:'Waiting to push back'}));
  let hold;
  if(Vr===V1){
   legs.push(leg(smooth([...g.out,[hu,VL],[hu,V1+75]]),{v:9,acc:1.2,label:'Taxiing to runway '+n,taxi:true,stop:true}));
@@ -346,12 +350,22 @@ function depLegs(p){
  }else{
   const cu=T+d*260,X=RWY[d<0?'27R':'9L'],need=cu>R1.a[0]-40&&cu<R1.b[0]+40;
   legs.push(leg(smooth([...g.out,[cu,VL],[cu,V1+70]]),{v:9,acc:1.2,label:'Taxiing to runway '+n,taxi:true,stop:true}));
-  legs.push(leg(smooth([[cu,V1+70],[cu,V1],[cu,VM],[hu,VM],[hu,V2+75]]),need?{v:8,acc:1.2,label:'Crossing '+X.name,taxi:true,stop:true,cross:R1,cu,hold:()=>rwBusy(R1,cu),wait:'Holding short of '+X.name}:{v:8,acc:1.2,label:'Taxiing to runway '+n,taxi:true,stop:true}));
-  hold=[hu,V2+75];
+  /* After crossing, keep going the same way along the parallel taxiway to a hold well short of the far end and
+     enter the runway there. Holding at the very end would mean turning back past the planes queued behind. */
+  const hw=T+d*480;
+  legs.push(leg(smooth([[cu,V1+70],[cu,V1],[cu,VM],[hw,VM],[hw,V2+75]]),need?{v:8,acc:1.2,label:'Crossing '+X.name,taxi:true,stop:true,cross:R1,cu,hold:()=>rwBusy(R1,cu)||p.limX<170,room:()=>p.limX<170,wait:'Holding short of '+X.name}:{v:8,acc:1.2,label:'Taxiing to runway '+n,taxi:true,stop:true}));
+  hold=[hw,V2+75];
  }
- legs.push(leg(smooth([hold,[T+d*110,Vr+20],[lu,Vr]]),{v:4,acc:1,label:'Lining up on '+n,taxi:true,hold:()=>depBusy(D_),wait:'Holding short of '+n,onStart:()=>{lastTakeoff=simT}}));
- legs.push(leg([[lu,Vr],[lu+d*12000,Vr-(d<0?1600:900)]],{v:150,acc:2.3,label:'Taking off from '+n,takeoff:D_,air:true,dirTxt:d<0?'Departing west':'Departing east'}));
- return fitTaxi(legs);
+ const lu2=Vr===V1?lu:T+d*470;
+ legs.push(leg(smooth(Vr===V1?[hold,[T+d*110,Vr+20],[lu,Vr]]:[hold,[lu2+d*20,Vr+25],[lu2,Vr]]),{v:4,acc:1,label:'Lining up on '+n,taxi:true,hold:()=>depBusy(D_),wait:'Holding short of '+n,onStart:()=>{lastTakeoff=simT}}));
+ legs.push(leg([[lu2,Vr],[lu2+d*12000,Vr-(d<0?1600:900)]],{v:150,acc:2.3,label:'Taking off from '+n,takeoff:D_,air:true,dirTxt:d<0?'Departing west':'Departing east'}));
+ for(const l of legs)l.kind='dep';
+ fitTaxi(legs);
+ /* end the line-up rolling a few metres down the runway, so the plane is pointing the way it will take off */
+ const lgU=legs[legs.length-2],lgT=legs[legs.length-1],e=lgU.pts[lgU.pts.length-1],f=[e[0]+d*35,Vr];
+ lgU.pts=[...lgU.pts.slice(0,-1),[e[0],(e[1]*2+Vr)/3],[e[0]+d*12,Vr],f];lgT.pts=[f,...lgT.pts.slice(1)];
+ for(const lg of[lgU,lgT]){const L=[0];for(let k=1;k<lg.pts.length;k++)L.push(L[k-1]+Math.hypot(lg.pts[k][0]-lg.pts[k-1][0],lg.pts[k][1]-lg.pts[k-1][1]));lg.L=L;lg.len=L[L.length-1]}
+ return legs;
 }
 /* Is anything using runway rw near u: a plane on short final to it, landing or taking off on it
    and not yet past u, or another plane crossing it? */
@@ -395,7 +409,8 @@ function initTraffic(){
 
 function step(dt){
  simT+=dt;
- if(simT-lastArrSpawn>nextArr){lastArrSpawn=simT;nextArr=arrRw().rw===depRw().rw?120+Math.random()*70:65+Math.random()*60;/* one runway for both: fewer arrivals so departures get gaps */spawnArrival(null)}
+ if(simT-sepT>=.5){sepT=simT;separate()}
+ if(simT-lastArrSpawn>nextArr&&!arrJam()){lastArrSpawn=simT;nextArr=arrRw().rw===depRw().rw?120+Math.random()*70:65+Math.random()*60;/* one runway for both: fewer arrivals so departures get gaps */spawnArrival(null)}
  for(const p of planes){
   if(p.kind==='gate'){p.dwell-=dt;if(p.dwell<=0)startDeparture(p);continue}
   const lg=p.legs[p.li];if(!lg){p.dead=true;continue}
@@ -405,10 +420,10 @@ function step(dt){
   if(lg.stop)tgt=Math.min(tgt,Math.sqrt(2*Math.max(.8,lg.acc)*Math.max(0,rem-2))+.3);
   if(lg.vEnd)tgt=lerp(lg.v,lg.vEnd,p.s/lg.len);
   if(lg.taxi&&!lg.rev){const nx=p.legs[p.li+1];if(nx&&nx.hold&&nx.hold())tgt=Math.min(tgt,Math.sqrt(2*1.1*Math.max(0,rem-3))+.2)}
-  if(lg.taxi&&blocked(p)){if((p.stuck=(p.stuck||0)+dt)<25)tgt=0}else p.stuck=0;
+  if((lg.taxi||lg.roll)&&p.lim!=null){const X=p.lim-(p.odo||0);tgt=Math.min(tgt,X<=0?0:Math.sqrt(2*1.1*X));if(X<=0&&p.spd<.2)p.stuck=(p.stuck||0)+dt;else p.stuck=0}
   const a=p.spd<tgt?lg.acc:Math.max(lg.acc,1.6);
   p.spd=p.spd<tgt?Math.min(tgt,p.spd+a*dt):Math.max(tgt,p.spd-a*dt);
-  p.s+=p.spd*dt;
+  p.s+=p.spd*dt;p.odo=(p.odo||0)+p.spd*dt;
   if(lg.takeoff){if(p.spd>74){p.vs=Math.min(11,(p.vs||0)+3*dt);p.alt+=p.vs*dt}}
   setPose(p,lg);
   if(p.s>=lg.len-.05){
@@ -430,13 +445,104 @@ function setPose(p,lg){
  if(lg.glide){p.alt=Math.max(0,(lg.len-p.s))*Math.tan(3*R)}
  else if(!lg.takeoff&&!lg.air)p.alt=Math.max(0,p.alt-6*.016);
 }
-function blocked(p){
- const c=Math.cos(p.h),s=Math.sin(p.h),f=p.legs[p.li]&&p.legs[p.li].rev?-1:1;
- for(const q of planes){if(q===p||q.alt>5||q.kind==='gate')continue;
-  const dx=q.u-p.u,dy=q.v-p.v,d=Math.hypot(dx,dy);if(d>85||d<1)continue;
-  if((dx*c+dy*s)*f>d*.82){if(q.spd<p.spd+3||d<60)return true}}
- return false;
+/* Keeping simulated planes apart on the ground. Every half second each plane works out how far along its route it
+   may go. It looks at its whole remaining taxi route (an arriving plane, still in the air or landing, already knows
+   the route it will taxi). It stops a safe gap behind any plane standing or moving on that route just ahead, and where
+   its route first meets another plane's route (a junction, or a stretch of taxiway the other uses from the other end)
+   one of the two gives way, stopping short of where the routes meet so it is off the other's path until that plane has
+   gone by. The one that gives way is one that can still stop in time and would get there later; a plane still in the
+   air, landing, crossing a runway or turning off one never gives way. A decision holds until the routes no longer
+   meet, so two planes don't take turns stopping for each other. */
+let sepT=0;const yieldTo=new Map();
+const SEP_C=40,SEP_NEAR=600,SEP_FAR=3200;
+const pLen=p=>{const t=TYPES[p.type]||[0,38,36];return Math.max(t[1],t[2]||0)};/* the bigger of length and wingspan */
+function routePts(p){const out=[];let d=0,li=p.li,s=p.s;
+ while(li<p.legs.length&&!p.legs[li].taxi&&!p.legs[li].roll){d+=p.legs[li].len-s;li++;s=0}
+ while(li<p.legs.length&&d<SEP_FAR){const lg=p.legs[li];if(!lg||!(lg.taxi||lg.roll))break;
+  for(let x=s;x<lg.len&&d+(x-s)<=SEP_FAR;x+=10){const q=legPos(lg,x);out.push([q[0],q[1],d+x-s])}
+  d+=lg.len-s;li++;s=0}
+ const lg=p.legs[li-1];if(out.length&&lg&&(lg.taxi||lg.roll)){const q=legPos(lg,lg.len);out.push([q[0],q[1],d])}
+ return out}
+const sepRank=p=>{const lg=p.legs[p.li];if(!lg)return 0;if(!lg.taxi)return 4;if(lg.cross&&p.begun)return 3;if(p.kind==='arr'&&p.begun&&p.li<=3&&p.s<200&&!/^Parking/.test(lg.label))return 2;return 1};
+/* how far a plane still has to go before it is off the runway it landed on (0 once it is) */
+function clearD(a){if(a.kind!=='arr')return 0;let d=0;for(let k=a.li;k<a.legs.length;k++){const lg=a.legs[k];
+  if(!lg.taxi){d+=lg.len-(k===a.li?a.s:0);continue}return lg.clr?0:Math.max(0,d+130-(k===a.li?a.s:0))}return 0}
+const stopD=a=>{const v=a.ground?a.spd:Math.min(a.spd,14);return v*v/(2*1.1)};
+/* can a still stop short of m (the distance along its route to where it meets the other), clear of any runway? */
+const canYield=(a,m,gap)=>sepRank(a)!==3&&m-gap-stopD(a)>clearD(a);
+const cellK=(x,y)=>Math.floor(x/SEP_C)*65536+Math.floor(y/SEP_C);
+function separate(){
+ const G=[];
+ for(const p of planes){p.ground=false;if(p.live||p.kind==='gate')continue;const lg=p.legs[p.li];if(!lg)continue;
+  /* a plane rolling out after landing counts as on the ground: it slows to a stop behind anything in its way */
+  const ground=(lg.taxi||lg.roll)&&p.alt<=3;if(!ground&&p.kind!=='arr')continue;
+  p.A=routePts(p);if(!p.A.length)continue;p.ground=ground;p.limX=Infinity;p.why=null;
+  const H=new Map();p.A.forEach((t,k)=>{const c=cellK(t[0],t[1]);if(!H.has(c))H.set(c,[]);H.get(c).push(k)});p.H=H;G.push(p)}
+ const live=new Set();
+ for(let i=0;i<G.length;i++)for(let j=i+1;j<G.length;j++){const p=G[i],q=G[j];if(!p.ground&&!q.ground)continue;
+  const gap=(pLen(p)+pLen(q))/2+12;
+  /* the other plane standing on my route just ahead */
+  for(const[a,b]of[[p,q],[q,p]]){if(!a.ground||!b.ground)continue;const h=a.A[1]||a.A[0];const fx=h[0]-a.u,fy=h[1]-a.v;
+   const rr=Math.max(SEP_C,pLen(b)/2+8);for(const t of a.A){if(t[2]>SEP_NEAR)break;if(Math.abs(t[0]-b.u)<rr&&Math.abs(t[1]-b.v)<rr&&Math.hypot(t[0]-b.u,t[1]-b.v)<rr){if(t[2]<15&&((b.u-a.u)*fx+(b.v-a.v)*fy)<=0)break;if(t[2]-gap<a.limX){a.limX=t[2]-gap;a.why=['on',b.id,Math.round(t[2])]}break}}}
+  /* where the two routes first meet */
+  let mp=-1,mq=-1,ip=0,iq=0;
+  for(const t of p.A){const cx=Math.floor(t[0]/SEP_C),cy=Math.floor(t[1]/SEP_C);let best=-1;
+   for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){const L=q.H.get((cx+dx)*65536+cy+dy);if(!L)continue;for(const k of L){const r=q.A[k];if((best<0||k<best)&&Math.hypot(t[0]-r[0],t[1]-r[1])<SEP_C)best=k}}
+   if(best>=0){mp=t[2];mq=q.A[best][2];ip=p.A.indexOf(t);iq=best;break}}
+  if(mp<0)continue;
+  /* do the two routes run the same way where they meet, or at each other? */
+  const dir=(A,k)=>{const a=A[Math.max(0,k-1)],b=A[Math.min(A.length-1,k+2)];return[b[0]-a[0],b[1]-a[1]]};const dp=dir(p.A,ip),dq=dir(q.A,iq),opp=dp[0]*dq[0]+dp[1]*dq[1]<-.3*Math.hypot(...dp)*Math.hypot(...dq);
+  const key=p.id<q.id?p.id+'-'+q.id:q.id+'-'+p.id;live.add(key);
+  let y=yieldTo.get(key);
+  if(y===undefined||y===null){
+   const cp=canYield(p,mp,gap),cq=canYield(q,mq,gap);
+   /* departures give way to arriving planes, which have others landing behind them */
+   if(cp&&cq){const ep=mp/Math.max(p.spd,4),eq=mq/Math.max(q.spd,4);y=p.kind!==q.kind?(p.kind==='dep'?p:q):Math.abs(ep-eq)<2?(p.id>q.id?p:q):ep>eq?p:q}
+   else y=cp?p:cq?q:null;
+   if(y)yieldTo.set(key,y)}
+  /* once the other has reached the meeting point it is on my route, and the gap rule above keeps me behind it */
+  if(!y||!y.ground||(!opp&&(y===p?mq:mp)<10))continue;
+  const m=y===p?mp:mq;
+  /* never hold a plane on the runway it is turning off; let the other one wait instead */
+  if(m-gap<clearD(y)){yieldTo.delete(key);continue}
+  if(m-gap<y.limX){y.limX=m-gap;y.why=['yield',(y===p?q:p).id,Math.round(m)]}}
+ for(const k of yieldTo.keys())if(!live.has(k))yieldTo.delete(k);
+ /* two planes side by side where their taxiways join, each waiting on the other: the one already further along goes */
+ for(const p of G){const o=p.why&&p.why[0]==='on'&&G.find(z=>z.id===p.why[1]);if(!o||!o.why||o.why[0]!=='on'||o.why[1]!==p.id)continue;
+  let dh=Math.abs(p.h-o.h)%(2*Math.PI);if(dh>Math.PI)dh=2*Math.PI-dh;if(dh>1.75)continue;
+  const fx=Math.cos(p.h)+Math.cos(o.h),fy=Math.sin(p.h)+Math.sin(o.h),ahead=(p.u-o.u)*fx+(p.v-o.v)*fy;
+  if(ahead>0||(ahead===0&&p.id<o.id)){p.limX=Math.max(p.limX,40);p.why=['first',o.id,0]}}
+ for(const p of planes)if(!p.ground)p.lim=null;
+ for(const p of G){if(!p.ground)continue;
+  /* a plane held this long is boxed in for good; let it squeeze past rather than freeze the field */
+  p.lim=p.ghost?null:(p.odo||0)+Math.max(-1,p.limX)}
+ /* Waiting in a line behind a plane held at a runway is normal. Trouble is only a ring of planes each waiting on the
+    next. If one of those rings has stood for a while, the plane in it that was told to give way stops giving way;
+    if it still won't clear, the one with the most room is let through. */
+ const byId=new Map(G.map(p=>[p.id,p]));
+ for(const p of G){if(!p.ground)continue;let q=p,n=0,ring=false;
+  while(q&&q.why&&n<12){q=byId.get(q.why[1]);n++;if(q===p){ring=true;break}}
+  p.ring=ring&&p.stuck>0?(p.ring||0)+.5:0}
+ for(const p of G){const o=p.why&&byId.get(p.why[1]);
+  /* two planes nose to nose: one of them goes another way round, where the taxiways allow */
+  if(p.ring>6&&o&&o.why&&o.why[1]===p.id&&replanTaxi&&!(simT-(p.replanT||-99)<40)){
+   const[a,b]=sepRank(p)<sepRank(o)||(sepRank(p)===sepRank(o)&&p.id>o.id)?[p,o]:[o,p];
+   replanTaxi(a,b)||replanTaxi(b,a);p.replanT=o.replanT=simT;continue}
+  if(p.ring>20&&p.why&&p.why[0]==='yield'){const o=byId.get(p.why[1]),key=p.id<o.id?p.id+'-'+o.id:o.id+'-'+p.id;
+   if(yieldTo.get(key)===p&&!p.flip){yieldTo.set(key,o);p.flip=1}}
+  if(p.ring>90&&!p.ghost){p.ghostUntil=simT+15;p.ring=0;p.flip=0}else if(!p.ring)p.flip=0;
+  p.ghost=simT<(p.ghostUntil||0)}
 }
+/* hold new arrivals back while one that has landed is stuck on its runway */
+function arrJam(){for(const q of planes){if(q.live||q.kind!=='arr')continue;const lg=q.legs[q.li];if(lg&&(lg.roll||(lg.taxi&&clearD(q)>0))&&q.spd<1)return true}return false}
+/* departures on their way out but not yet lined up: past a handful, the rest wait at the gate, so the queue for the
+   runway doesn't fill the taxiways arrivals need to reach the terminals */
+const depQueue=()=>{let n=0;for(const q of planes){if(q.live||q.kind!=='dep')continue;const lg=q.legs[q.li];if(lg&&lg.taxi&&!lg.rev&&!/^Lining/.test(lg.label))n++}return n};
+/* push back only when no plane is close to, or about to taxi past, the spot behind the gate */
+function pushBusy(p,Q){if(depQueue()>=5)return true;for(const q of planes){if(q===p||q.live||q.kind==='gate'||!q.ground)continue;
+ if(Math.hypot(q.u-Q[0],q.v-Q[1])<70)return true;
+ if(q.A)for(const t of q.A){if(t[2]>250)break;if(Math.hypot(t[0]-Q[0],t[1]-Q[1])<SEP_C+10)return true}}
+ return false}
 const status=p=>{
  if(p.live)return p.status;
  if(p.kind==='gate')return'At the gate, '+p.gate.pier.name;
