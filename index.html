@@ -655,16 +655,49 @@ function chainAt(ch,s){const L=ch.L;s=((s%L)+L)%L;let lo=1,hi=ch.S.length-1;whil
 const CARS=[];{const cols=['#e8e8e8','#1d1f22','#7d8389','#a52a2a','#2b4c7e','#c0c4c8','#3d5a40','#d8c9a8'];const tot=CHAINS.reduce((a,c)=>a+c.L*(c.cls?1:3),0);
  for(let i=0;i<420&&CHAINS.length;i++){let r=Math.random()*tot,ch=CHAINS[0];for(const c of CHAINS){r-=c.L*(c.cls?1:3);if(r<=0){ch=c;break}}
   const two=!ch.ow,dir=two&&Math.random()<.5?-1:1,lanes=ch.cls?[2]:[-3.6,0,3.6];CARS.push({ch,s:Math.random()*ch.L,lane:two?2.2*dir:lanes[i%lanes.length],spd:(ch.cls?14+Math.random()*5:26+Math.random()*8)*dir,col:C(cols[i%cols.length]),truck:Math.random()<(ch.cls?.05:.14)})}}
-const carMesh=new THREE.InstancedMesh(new THREE.BoxGeometry(4.6,1.5,1.9).translate(0,.95,0),mat('#ffffff',{roughness:.4,metalness:.3}),Math.max(1,CARS.length));carMesh.castShadow=true;CARS.forEach((c,i)=>carMesh.setColorAt(i,c.col));scene.add(carMesh);
+/* Vehicles: a painted body (takes each car's colour), dark glass and wheels, and lamps that always read
+   (white at the front, red at the back). The three parts are instanced meshes sharing one set of matrices. */
+function vc(g,c){g=g.index?g.toNonIndexed():g;g.deleteAttribute('uv');const n=g.attributes.position.count,a=new Float32Array(n*3);for(let i=0;i<n;i++){a[i*3]=c[0];a[i*3+1]=c[1];a[i*3+2]=c[2]}g.setAttribute('color',new THREE.BufferAttribute(a,3));return g}
+function taper(g,k,yMin){const P=g.attributes.position;for(let i=0;i<P.count;i++)if(P.getY(i)>yMin)P.setX(i,P.getX(i)*k);return g}
+const GLASS=[.15,.18,.22],TIRE=[.06,.06,.065],HEAD=[1,.97,.86],TAIL=[.8,.06,.05];
+const wheel=(x,z,r,w)=>vc(new THREE.CylinderGeometry(r,r,w,8).rotateX(Math.PI/2).translate(x,r,z),TIRE);
+const lampPair=(x,y,z,c,h=.16,w=.34)=>[vc(new THREE.BoxGeometry(.06,h,w).translate(x,y,z),c),vc(new THREE.BoxGeometry(.06,h,w).translate(x,y,-z),c)];
+/* the cabin is one box: its roof takes the paint, its sides are glass (the paint multiplies in, which only darkens glass) */
+function cabin(){const g=vc(taper(new THREE.BoxGeometry(2.4,.6,1.6),.78,0).translate(-.25,1.32,0),GLASS),c=g.attributes.color;for(let i=12;i<18;i++)c.setXYZ(i,1,1,1);return g}
+const CAR_GEO={
+ body:mergeGeometries([vc(new THREE.BoxGeometry(4.4,.72,1.8).translate(0,.66,0),[1,1,1]),cabin()]),
+ glass:null,
+ wheels:mergeGeometries([wheel(1.38,.8,.34,.26),wheel(1.38,-.8,.34,.26),wheel(-1.38,.8,.34,.26),wheel(-1.38,-.8,.34,.26)]),
+ lamps:mergeGeometries([...lampPair(2.205,.82,.6,HEAD),...lampPair(-2.205,.84,.6,TAIL,.14)])};
+const TRUCK_GEO={
+ body:mergeGeometries([vc(new THREE.BoxGeometry(8.4,2.9,2.5).translate(-1.3,2.15,0),[.97,.97,.96]),vc(new THREE.BoxGeometry(2.3,2.3,2.4).translate(4.15,1.75,0),[1,1,1])]),
+ glass:mergeGeometries([vc(new THREE.BoxGeometry(.06,.85,2.1).translate(5.31,2.3,0),GLASS),vc(new THREE.BoxGeometry(1.2,.75,2.42).translate(4.4,2.3,0),GLASS)]),
+ wheels:mergeGeometries([wheel(4.3,1.05,.5,.36),wheel(4.3,-1.05,.5,.36),wheel(-3.4,1.05,.5,.36),wheel(-3.4,-1.05,.5,.36),wheel(-4.5,1.05,.5,.36),wheel(-4.5,-1.05,.5,.36)]),
+ lamps:mergeGeometries([...lampPair(5.31,1.05,.9,HEAD,.22,.4),...lampPair(-5.51,1.1,.95,TAIL,.2,.3)])};
+const paintMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.35,metalness:.45});
+const glassMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.15,metalness:.6});
+const lampMat=new THREE.MeshBasicMaterial({vertexColors:true}),tireMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.9});
+function vehicleMeshes(G,n,{wheels=true,lamps=true,shadow=true}={}){n=Math.max(1,n);const body=new THREE.InstancedMesh(G.body,paintMat,n);body.castShadow=shadow;body.receiveShadow=true;scene.add(body);const all=[body];
+ const add=(g,m)=>{const x=new THREE.InstancedMesh(g,m,n);x.instanceMatrix=body.instanceMatrix;scene.add(x);all.push(x);return x};
+ if(G.glass)add(G.glass,glassMat);if(wheels)add(G.wheels,tireMat);if(lamps)add(G.lamps,lampMat);
+ return{body,all,done(){for(const m of all)m.computeBoundingSphere()},count:n}}
+const carList=CARS.filter(c=>!c.truck),truckList=CARS.filter(c=>c.truck);
+carList.forEach((c,i)=>c.k=i);truckList.forEach((c,i)=>c.k=i);
+const carMeshes=vehicleMeshes(CAR_GEO,carList.length),truckMeshes=vehicleMeshes(TRUCK_GEO,truckList.length);
+for(const V of[carMeshes,truckMeshes])for(const m of V.all)m.frustumCulled=false;
+carList.forEach(c=>carMeshes.body.setColorAt(c.k,c.col));
+{const tc=['#f4f4f2','#e9e9e6','#d7dade','#b9322b','#2f5d8c','#f0f0ee'];truckList.forEach((c,i)=>truckMeshes.body.setColorAt(c.k,C(tc[i%tc.length])))}
 const carPos=c=>{const p=chainAt(c.ch,c.s);return[p[0]-Math.sin(p[2])*c.lane,p[1]+Math.cos(p[2])*c.lane,p[2]]};
 /* parked cars filling the surface lots */
 {const pts=[];const cols=['#e8e8e8','#1d1f22','#7d8389','#a52a2a','#2b4c7e','#c0c4c8','#3d5a40','#d8c9a8','#f2f2f0','#4a4f55'];
  for(const f of DET.park){const poly=dq(f);if(poly.length<3)continue;let best=0,ang=0;for(let i=0;i<poly.length;i++){const a=poly[i],b=poly[(i+1)%poly.length],L=Math.hypot(b[0]-a[0],b[1]-a[1]);if(L>best){best=L;ang=Math.atan2(b[1]-a[1],b[0]-a[0])}}
   const cs=Math.cos(ang),sn=Math.sin(ang);const loc=poly.map(p=>[p[0]*cs+p[1]*sn,-p[0]*sn+p[1]*cs]);let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;for(const p of loc){x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);y0=Math.min(y0,p[1]);y1=Math.max(y1,p[1])}
   const inPoly=(x,y)=>{let c=false;for(let i=0,j=loc.length-1;i<loc.length;j=i++){const a=loc[i],b=loc[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])c=!c}return c};
-  for(let y=y0+4;y<y1-3;y+=(Math.round((y-y0)/6.2)%3===2?7.5:5.6))for(let x=x0+2;x<x1-2;x+=2.7){if(pts.length>=5000)break;if(trnd()<.3||!inPoly(x,y)||!inPoly(x+2,y+2.5)||!inPoly(x-2,y-2.5))continue;pts.push([x*cs-y*sn,x*sn+y*cs,ang+Math.PI/2,trnd()])}}
- if(pts.length){const m=new THREE.InstancedMesh(new THREE.BoxGeometry(4.5,1.45,1.85).translate(0,.85,0),mat('#ffffff',{roughness:.45,metalness:.3}),pts.length);const M=new THREE.Matrix4(),q=new THREE.Quaternion(),S=new THREE.Vector3(1,1,1),T=new THREE.Vector3(),up_=new THREE.Vector3(0,1,0);
-  pts.forEach((p,i)=>{T.set(p[0],-.1,-p[1]);q.setFromAxisAngle(up_,p[2]);M.compose(T,q,S);m.setMatrixAt(i,M);m.setColorAt(i,C(cols[Math.floor(p[3]*cols.length)]))});m.receiveShadow=true;scene.add(m)}}
+  for(let y=y0+4;y<y1-3;y+=(Math.round((y-y0)/6.2)%3===2?7.5:5.6))for(let x=x0+2;x<x1-2;x+=2.7){if(trnd()<.3||!inPoly(x,y)||!inPoly(x+2,y+2.5)||!inPoly(x-2,y-2.5))continue;pts.push([x*cs-y*sn,x*sn+y*cs,ang+Math.PI/2,trnd()])}}
+ /* spread the cars over every lot: keep about 5,500 in all */
+ if(pts.length>5500){const keep=5500/pts.length;const kept=pts.filter(()=>trnd()<keep);pts.length=0;pts.push(...kept)}
+ if(pts.length){const V=vehicleMeshes(CAR_GEO,pts.length,{wheels:false,lamps:false,shadow:false}),m=V.body;const M=new THREE.Matrix4(),q=new THREE.Quaternion(),S=new THREE.Vector3(1,1,1),T=new THREE.Vector3(),up_=new THREE.Vector3(0,1,0);
+  pts.forEach((p,i)=>{T.set(p[0],-.12,-p[1]);q.setFromAxisAngle(up_,p[2]);M.compose(T,q,S);m.setMatrixAt(i,M);m.setColorAt(i,C(cols[Math.floor(p[3]*cols.length)]))});m.instanceMatrix.needsUpdate=true;V.done()}}
 
 /* ---------- buildings from OpenStreetMap: rowhomes, warehouses, hangars, garages ---------- */
 function winTex(lit){return canvasTex(128,128,(g,w,h)=>{g.fillStyle=lit?'#000':'#ffffff';g.fillRect(0,0,w,h);
@@ -765,6 +798,9 @@ const rwGreen=pointsLayer(greenEnds,'#5dff8a',10),rwRed=pointsLayer(redEnds,'#ff
 {const al=[];for(const f of DET.als)al.push(f[0]/2,2.5,-f[1]/2);var alsLights=pointsLayer(al,'#fff6e0',12)}
 const dyn={geo:new THREE.BufferGeometry(),max:2400};
 dyn.pos=new Float32Array(dyn.max*3);dyn.col=new Float32Array(dyn.max*3);dyn.geo.setAttribute('position',new THREE.BufferAttribute(dyn.pos,3));dyn.geo.setAttribute('color',new THREE.BufferAttribute(dyn.col,3));
+const cg={geo:new THREE.BufferGeometry(),max:2400,n:0};cg.pos=new Float32Array(cg.max*3);cg.col=new Float32Array(cg.max*3);cg.geo.setAttribute('position',new THREE.BufferAttribute(cg.pos,3));cg.geo.setAttribute('color',new THREE.BufferAttribute(cg.col,3));
+const carGlow=new THREE.Points(cg.geo,new THREE.PointsMaterial({size:2.4,map:glowTex,vertexColors:true,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,sizeAttenuation:true}));carGlow.frustumCulled=false;scene.add(carGlow);
+const cpush=(x,y,z,r,g,b)=>{if(cg.n>=cg.max)return;const k=cg.n*3;cg.pos[k]=x;cg.pos[k+1]=y;cg.pos[k+2]=z;cg.col[k]=r;cg.col[k+1]=g;cg.col[k+2]=b;cg.n++};
 const dynPts=new THREE.Points(dyn.geo,new THREE.PointsMaterial({size:7,map:glowTex,vertexColors:true,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,sizeAttenuation:true}));dynPts.frustumCulled=false;scene.add(dynPts);
 let dn=0;const dpush=(x,y,z,r,g,b)=>{if(dn>=dyn.max)return;dyn.pos[dn*3]=x;dyn.pos[dn*3+1]=y;dyn.pos[dn*3+2]=z;dyn.col[dn*3]=r;dyn.col[dn*3+1]=g;dyn.col[dn*3+2]=b;dn++};
 
@@ -921,7 +957,7 @@ function frame(now){
  TRV.forEach((t,i)=>{const st=trState.get(t.n),s=st?st.s0+st.v*(now-st.at)/1000:t.s;const g=trainMesh(i);g.visible=true;g.children.forEach((c,k)=>{const q=railAt(s+(t.d?-1:1)*k*26);c.position.set(q.u,0,-q.v);c.rotation.y=q.h})});
  for(let i=TRV.length;i<trainPool.length;i++)trainPool[i].visible=false;
  /* cars */
- {const M=new THREE.Matrix4(),q=new THREE.Quaternion(),S=new THREE.Vector3(1,1,1),T=new THREE.Vector3();CARS.forEach((c,i)=>{c.s+=c.spd*dt;const p=carPos(c);T.set(p[0],0,-p[1]);q.setFromAxisAngle(up,p[2]+(c.spd<0?Math.PI:0));S.set(c.truck?3.2:1,c.truck?2.3:1,c.truck?1.3:1);M.compose(T,q,S);carMesh.setMatrixAt(i,M)});carMesh.instanceMatrix.needsUpdate=true}
+ {const M=new THREE.Matrix4(),q=new THREE.Quaternion(),S=new THREE.Vector3(1,1,1),T=new THREE.Vector3();CARS.forEach(c=>{c.s+=c.spd*dt;const p=carPos(c);T.set(p[0],0,-p[1]);q.setFromAxisAngle(up,p[2]+(c.spd<0?Math.PI:0));M.compose(T,q,S);(c.truck?truckMeshes:carMeshes).body.setMatrixAt(c.k,M)});carMeshes.body.instanceMatrix.needsUpdate=true;truckMeshes.body.instanceMatrix.needsUpdate=true}
  /* water ripples */
  waterNorm.offset.x=(elapsed*.004)%1;waterNorm.offset.y=(elapsed*.0025)%1;
  /* dynamic lights: plane nav lights, strobes, landing lights, car lights */
@@ -931,7 +967,9 @@ function frame(now){
   if(nf>0){dpush(lx+wx,y-g.r*.4,lz+wz,1*nf,.15*nf,.1*nf);dpush(lx-wx,y-g.r*.4,lz-wz,.1*nf,1*nf,.3*nf);dpush(lx-c*g.L*.5,y+g.r*.6,lz+s*g.L*.5,.9*nf,.9*nf,.9*nf)}
   if(blink)dpush(lx,y+g.r+.4,lz,1,.15,.1);
   if(p.alt>1||p.spd>30){if(strobe){dpush(lx+wx,y-g.r*.4,lz+wz,1,1,1);dpush(lx-wx,y-g.r*.4,lz-wz,1,1,1)}if(nf>0||p.alt<600)dpush(lx+c*g.L*.52,y-g.r*.5,lz-s*g.L*.52,nf+.25,nf+.25,(nf+.25)*.9)}}
- if(nf>0)for(let i=0;i<CARS.length;i+=2){const c=CARS[i],p=carPos(c),x=p[0],z=-p[1],f=c.spd>0?1:-1;dpush(x+Math.cos(p[2])*2.6*f,1.1,z-Math.sin(p[2])*2.6*f,nf,nf*.95,nf*.8);dpush(x-Math.cos(p[2])*2.6*f,1.1,z+Math.sin(p[2])*2.6*f,nf*.9,0,0)}
+ cg.n=0;if(nf>0)for(const c of CARS){const p=carPos(c),x=p[0],z=-p[1],f=c.spd>0?1:-1,dx=Math.cos(p[2])*f,dz=-Math.sin(p[2])*f,sx=-dz,sz=dx,fr=c.truck?5.5:2.35,bk=c.truck?5.65:2.35,w=c.truck?.9:.6,hy=c.truck?1.05:.82;
+  for(const sd of[w,-w]){cpush(x+dx*fr+sx*sd,hy,z+dz*fr+sz*sd,nf,nf*.95,nf*.8);cpush(x-dx*bk+sx*sd,hy+.02,z-dz*bk+sz*sd,nf*.9,0,0)}}
+ cg.geo.setDrawRange(0,cg.n);cg.geo.attributes.position.needsUpdate=true;cg.geo.attributes.color.needsUpdate=true;
  dyn.geo.setDrawRange(0,dn);dyn.geo.attributes.position.needsUpdate=true;dyn.geo.attributes.color.needsUpdate=true;
  /* precipitation follows the camera target */
  if(precip.visible){const a=precip.geometry.attributes.position.array,fall=(WX.precip==='snow'?3:28)*dt;for(let i=1;i<a.length;i+=3){a[i]-=fall;if(a[i]<0)a[i]+=700}precip.geometry.attributes.position.needsUpdate=true;precip.position.set(controls.target.x,0,controls.target.z)}
@@ -958,7 +996,7 @@ function frame(now){
 }
 updateSky();showSel();updateList();
 requestAnimationFrame(t=>{last=t;document.getElementById('loading').style.opacity=0;setTimeout(()=>document.getElementById('loading').remove(),700);frame(t)});
-window.__tiny3d={planes:()=>planes,scene,camera,renderer,controls,setCam,trains:()=>TRV,sel:()=>sel,pickAt,look:(a,b)=>{camMode='free';tween=null;camera.position.copy(P3(...a));controls.target.copy(P3(...b));controls.update()}};
+window.__tiny3d={cars:()=>CARS.map(c=>[...carPos(c),c.truck,c.spd]),planes:()=>planes,scene,camera,renderer,controls,setCam,trains:()=>TRV,sel:()=>sel,pickAt,look:(a,b)=>{camMode='free';tween=null;camera.position.copy(P3(...a));controls.target.copy(P3(...b));controls.update()}};
 </script>
 </body>
 </html>

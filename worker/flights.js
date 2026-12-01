@@ -7,10 +7,18 @@
 // needs. Some feeds turn away or rate-limit Cloudflare's network, so it asks
 // several at once and briefly reuses its last good answer.
 //
+// Steadier planes (optional): bind a Workers KV namespace as PLANES and add a cron
+// trigger of "*/2 * * * *". Every 2 minutes the cron asks the feeds and stores the
+// last good set of planes in KV. When every feed refuses a page's request, the Worker
+// hands back that stored set (up to 10 minutes old) instead of an error, and its
+// label says how old it is. Two writes a minute at most would pass KV's free limit of
+// 1,000 writes a day, so only the cron writes, about 720 times a day. Without the KV
+// binding or the cron, the Worker works as before.
+//
 // It only ever fetches the fixed PHL queries below, so it cannot be used as a
 // general-purpose proxy, and it only answers pages on the origins listed in
 // ALLOWED_ORIGINS and pages run locally. Open the Worker's address with ?check on the end to see how
-// each feed answers.
+// each feed answers and how old the stored set is.
 
 const LAT = 39.8721, LON = -75.2411, NM = 12;
 
@@ -66,8 +74,48 @@ async function tryFeed(up) {
   }
 }
 
+const KV_KEY = "latest";
+const KV_MAX_AGE_MS = 10 * 60 * 1000;
+
+// Ask every feed at once and return the first that answered, in the order listed.
+async function askFeeds() {
+  const results = await Promise.all(UPSTREAMS.map(tryFeed));
+  const i = results.findIndex(r => r.ok);
+  return { results, hit: i >= 0 ? { src: UPSTREAMS[i].name, aircraft: results[i].list } : null };
+}
+
+async function readStored(env) {
+  if (!env || !env.PLANES) return null;
+  try {
+    const v = await env.PLANES.get(KV_KEY, "json");
+    return v && Array.isArray(v.aircraft) && v.at ? v : null;
+  } catch (err) {
+    return null;
+  }
+}
+
+function ageLabel(ms) {
+  const s = Math.max(0, Math.round(ms / 1000));
+  return s < 90 ? s + " s old" : Math.round(s / 60) + " min old";
+}
+
 export default {
-  async fetch(request) {
+  // Cron trigger: keep the last good set of planes in KV.
+  async scheduled(event, env, ctx) {
+    if (!env || !env.PLANES) return;
+    let { hit } = await askFeeds();
+    if (!hit) {
+      // One more try after a short wait; the feeds' limits are often brief.
+      await new Promise(r => setTimeout(r, 15000));
+      ({ hit } = await askFeeds());
+    }
+    if (!hit) return;
+    const now = Date.now();
+    last = { at: now, body: JSON.stringify(hit) };
+    await env.PLANES.put(KV_KEY, JSON.stringify({ at: now, src: hit.src, aircraft: hit.aircraft }));
+  },
+
+  async fetch(request, env) {
     const cors = corsHeaders(request);
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: cors });
@@ -79,6 +127,11 @@ export default {
     if (new URL(request.url).searchParams.has("check")) {
       const report = {};
       for (const up of UPSTREAMS) report[up.name] = (await tryFeed(up)).status;
+      if (!env || !env.PLANES) report.stored = "no KV namespace bound as PLANES";
+      else {
+        const st = await readStored(env);
+        report.stored = st ? st.src + ", " + st.aircraft.length + " aircraft, " + ageLabel(Date.now() - st.at) : "nothing stored yet (the cron writes every 2 minutes)";
+      }
       return json(report, 200, cors);
     }
 
@@ -87,15 +140,18 @@ export default {
     const now = Date.now();
     if (last && now - last.at < FRESH_MS) return reply(last.body, cors);
 
-    // Ask every feed at once and use the first that answered, in the order listed.
-    const results = await Promise.all(UPSTREAMS.map(tryFeed));
-    const i = results.findIndex(r => r.ok);
-    if (i >= 0) {
-      last = { at: now, body: JSON.stringify({ src: UPSTREAMS[i].name, aircraft: results[i].list }) };
+    const { results, hit } = await askFeeds();
+    if (hit) {
+      last = { at: now, body: JSON.stringify(hit) };
       return reply(last.body, cors);
     }
     // If every feed refuses for a moment, hand back the last good answer for a little while.
     if (last && now - last.at < STALE_MS) return reply(last.body, cors);
+    // Then the set the cron stored in KV, if it is recent enough.
+    const st = await readStored(env);
+    if (st && now - st.at < KV_MAX_AGE_MS) {
+      return reply(JSON.stringify({ src: st.src + ", " + ageLabel(now - st.at), aircraft: st.aircraft, age: Math.round((now - st.at) / 1000) }), cors);
+    }
     const tried = results.map((r, k) => UPSTREAMS[k].name + ": " + r.status);
     return json({ error: "No flight feed answered.", tried }, 502, cors);
   },
