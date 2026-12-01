@@ -75,7 +75,12 @@ def num(s):
     try: return float(str(s).replace("m", "").replace(",", ".").split(";")[0].strip())
     except Exception: return None
 
-out = {k: [] for k in ["aero", "chain", "taxi", "apron", "stand", "bridge", "bldg", "road", "park", "water", "wet", "wood", "grass", "als", "tank", "rail"]}
+out = {k: [] for k in ["aero", "chain", "taxi", "apron", "stand", "bridge", "bldg", "road", "park", "water", "wet", "wood", "grass", "als", "tank", "rail",
+                       "land", "pitch", "pool", "stream", "pier", "mast"]}
+LANDC = {"residential": 0, "industrial": 1, "commercial": 2, "retail": 2, "cemetery": 3, "military": 4, "brownfield": 5, "railway": 6,
+         "recreation_ground": 7, "park": 7, "garden": 7, "nature_reserve": 7, "playground": 8, "sports_centre": 9}
+SPORT = {"baseball": 1, "softball": 1, "soccer": 2, "american_football": 3, "american_football;soccer": 3, "tennis": 4, "basketball": 5, "pickleball": 4}
+MAST = {"tower": 0, "communication": 1, "radar": 2, "water_tower": 3, "crane": 4, "flagpole": 5, "navigation": 6, "observation": 0}
 tower = None
 ways = []
 ROADW = {"motorway": 11, "trunk": 10, "primary": 11, "secondary": 9, "tertiary": 8, "motorway_link": 6, "trunk_link": 6,
@@ -91,6 +96,10 @@ for e in osm:
         p = uv(e["lon"], e["lat"])
         if a == "navigationaid" and t.get("navigationaid") == "als": out["als"].append(q([p]))
         if t.get("man_made") == "tower" and t.get("tower:type") == "aircraft_control": tower = q([p])
+        mm = t.get("man_made")
+        if mm in ("tower", "water_tower", "crane", "flagpole") and t.get("tower:type") != "aircraft_control":
+            k = MAST.get(t.get("tower:type", ""), MAST.get(mm, 0)) if mm == "tower" else MAST[mm]
+            out["mast"].append([k, round((num(t.get("height")) or 0) * 2)] + q([p]))
         continue
     if a == "aerodrome" and t.get("name") == "Philadelphia International Airport":
         for r in rings_of(e): out["aero"].append(q(dp(r, 2)))
@@ -124,14 +133,18 @@ for e in osm:
             h = num(t.get("height"))
             lv = num(t.get("building:levels"))
             kind = "hangar" if a == "hangar" or b == "hangar" else \
+                   "apt" if b == "apartments" else \
+                   "shop" if b in ("retail", "commercial", "office", "supermarket", "hotel") or t.get("shop") else \
+                   "civic" if b in ("school", "public", "civic", "church", "fire_station", "government") or t.get("amenity") in ("school", "fire_station", "police", "library", "place_of_worship") else \
                    "garage" if b in ("parking",) or t.get("parking") == "multi-storey" else \
                    "home" if b in ("house", "semidetached_house", "terrace", "detached", "residential", "apartments") else \
                    "shed" if b in ("shed", "roof", "garage", "garages", "carport") else \
                    "ind" if b in ("industrial", "warehouse", "transportation", "storage_tank", "service") else "other"
-            if not h: h = lv * 3.3 if lv else {"hangar": 18, "garage": 14, "home": 9, "shed": 3.5, "ind": 10, "other": 8}[kind]
+            if not h: h = lv * 3.3 if lv else {"hangar": 18, "garage": 14, "home": 9, "shed": 3.5, "ind": 10, "other": 8, "apt": 13, "shop": 7, "civic": 10}[kind]
             if b == "roof": h = max(h, 5)
-            cls = ["home", "ind", "hangar", "garage", "shed", "other"].index(kind)
-            out["bldg"].append([cls, round(h * 2), q(dp(r, 0.4))])
+            cls = ["home", "ind", "hangar", "garage", "shed", "other", "shop", "civic", "apt"].index(kind)
+            rs = {"gabled": 1, "hipped": 2, "flat": 3}.get(t.get("roof:shape"), 0)
+            out["bldg"].append([cls, round(h * 2), q(dp(r, 0.4))] + ([rs] if rs else []))
         continue
     if e["type"] == "way" and hw in ROADW and g:
         if hw == "service" and t.get("service") in ("parking_aisle", "drive-through"): continue
@@ -141,6 +154,27 @@ for e in osm:
         if hw in ("motorway", "trunk", "primary", "secondary"):
             ow = t.get("oneway", "yes" if hw == "motorway" else "no") == "yes"
             ways.append([0 if hw in ("motorway", "trunk") else 1, ow, pts])
+        continue
+    if t.get("leisure") == "pitch":
+        for r in rings_of(e): out["pitch"].append([SPORT.get(t.get("sport"), 0), q(dp(r, 0.3))])
+        continue
+    if t.get("leisure") == "swimming_pool":
+        for r in rings_of(e): out["pool"].append(q(dp(r, 0.3)))
+        continue
+    if e["type"] == "way" and t.get("waterway") in ("stream", "ditch", "drain", "canal") and g and math.dist(line(g[:1])[0], line(g[-1:])[0]) > 1:
+        out["stream"].append([{"canal": 12, "stream": 4, "ditch": 2.5, "drain": 2}[t["waterway"]] * 2, q(dp(line(g), 1))]); continue
+    if t.get("man_made") in ("pier", "breakwater") and e["type"] == "way" and g:
+        pts = line(g); closed = math.dist(pts[0], pts[-1]) < .5
+        out["pier"].append([0 if closed else round((num(t.get("width")) or (8 if t["man_made"] == "breakwater" else 5)) * 2), q(dp(pts, .5))]); continue
+    if t.get("man_made") in ("tower", "water_tower", "crane") and e["type"] == "way" and t.get("tower:type") != "aircraft_control":
+        for r in rings_of(e):
+            c = centroid(r); k = MAST.get(t.get("tower:type", ""), 0) if t["man_made"] == "tower" else MAST[t["man_made"]]
+            out["mast"].append([k, round((num(t.get("height")) or 0) * 2)] + q([c]))
+        continue
+    if (t.get("landuse") in LANDC or t.get("leisure") in LANDC) and not t.get("building"):
+        k = LANDC.get(t.get("landuse")) if t.get("landuse") in LANDC else LANDC[t["leisure"]]
+        for r in rings_of(e):
+            if area(r) > 80: out["land"].append([k, q(dp(r, 1.5))])
         continue
     if t.get("amenity") == "parking" and t.get("parking") != "multi-storey":
         for r in rings_of(e): out["park"].append(q(dp(r, 0.8)))
@@ -155,7 +189,7 @@ for e in osm:
     if t.get("natural") in ("wood", "scrub") or t.get("landuse") == "forest":
         for r in rings_of(e): out["wood"].append([1 if t.get("natural") == "scrub" else 0, q(dp(r, 2))])
         continue
-    if t.get("landuse") in ("grass", "meadow") or t.get("leisure") in ("park", "pitch"):
+    if t.get("landuse") in ("grass", "meadow") or t.get("natural") == "grassland":
         for r in rings_of(e): out["grass"].append(q(dp(r, 1.5)))
         continue
     if e["type"] == "way" and t.get("railway") == "rail" and g and t.get("name") != "Airport Line":
