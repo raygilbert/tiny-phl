@@ -74,6 +74,7 @@ code{font-size:11.5px;color:#cfd3d6;word-break:break-all}
 .seg button:focus-visible{outline:2px solid var(--sign)}
 .seg.egg button{display:grid;place-items:center;padding:5px 7px}
 .lab.fan{background:#2f7d27;border-color:#9be27d;color:#fff}
+.lab.eagle{background:#5a3b1f;border-color:#f3f0e8;color:#fff}
 .rfseg{display:none}.is-live .rfseg{display:flex}
 .seg select{font:600 14px/1 var(--cond);background:#000;color:var(--sign);border:1px solid #474c51;border-radius:5px;height:32px;padding:0 6px;cursor:pointer}
 .seg select:focus-visible{outline:2px solid var(--sign)}
@@ -165,7 +166,7 @@ dialog.attr .x{position:absolute;top:10px;right:10px;font:600 14px/1 var(--cond)
   <button data-cam="spotter" aria-pressed="false">Spotter</button>
  </div>
  <label class="seg rfseg"><span>Update every</span><select id="refresh" aria-label="How often live planes update"></select></label>
- <div class="seg egg"><button id="phanBtn" title="Easter egg: send the big green fan across a runway" aria-label="Easter egg: send the big green fan across a runway"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="10" cy="13" r="8" fill="#4fb83f"/><path d="M14 12.5q5-1 8-3.2q1.4 2.3 0 4.6q-3 .9-8 2.1z" fill="#3f9e35"/><circle cx="9" cy="10.5" r="2.7" fill="#fff"/><circle cx="9.9" cy="10.8" r="1.15" fill="#111"/><path d="M6.3 10a2.7 2.7 0 0 1 5.4 0z" fill="#4a86e8"/><path d="M4.5 19.5h11" stroke="#c8102e" stroke-width="3"/></svg></button></div>
+ <div class="seg egg"><button id="phanBtn" title="Easter egg: send the big green fan across a runway" aria-label="Easter egg: send the big green fan across a runway"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="10" cy="13" r="8" fill="#4fb83f"/><path d="M14 12.5q5-1 8-3.2q1.4 2.3 0 4.6q-3 .9-8 2.1z" fill="#3f9e35"/><circle cx="9" cy="10.5" r="2.7" fill="#fff"/><circle cx="9.9" cy="10.8" r="1.15" fill="#111"/><path d="M6.3 10a2.7 2.7 0 0 1 5.4 0z" fill="#4a86e8"/><path d="M4.5 19.5h11" stroke="#c8102e" stroke-width="3"/></svg></button><button id="eagleBtn" title="Easter egg: fly the bald eagle over the airport" aria-label="Easter egg: fly the bald eagle over the airport"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3 22c2-3 5-4.5 8-4.6L9 22z" fill="#6b4626"/><path d="M4 21v-5c0-5 3.5-8.5 8.5-8.5 3 0 5 1 6.5 2.5L22 12l-4 .8c-1 2.8-3.4 4.2-6 4.6L9 21z" fill="#f3f0e8"/><path d="M17.4 9.4l5 1.8c.7.3.6 1.7-.3 2.3l-.3-1-4.6.5z" fill="#f0b01e"/><circle cx="15.2" cy="10.4" r="1" fill="#111"/><path d="M13.2 9.1l3.6-.7" stroke="#8c867a" stroke-width="1.1" stroke-linecap="round"/></svg></button></div>
  <div class="seg" role="group" aria-label="Simulation speed" id="speedSeg">
   <span>Speed</span>
   <button data-s="1" aria-pressed="true">1×</button>
@@ -674,6 +675,76 @@ const phanCard=(P,fol)=>'<p class="h">Selected</p><div class="flt"><span class="
 const phanStatus=P=>{if(P.stage==='party')return'Celebrating a clean getaway past runway '+P.name;const o=phanOff(P),hw=P.rw.w/2;
  if(o>hw+15)return'Sprinting toward runway '+P.name;if(o>-hw-15)return'Crossing runway '+P.name+'!';return'Safely across runway '+P.name};
 
+/* ---------- easter egg: a bald eagle, a nod to the one who flies at Philly football games ----------
+   He perches beside one runway, takes off with hard wingbeats, flies a random loop over the field in bouts of
+   flapping and gliding, now and then circles on a thermal, banks into his turns, then glides down and flares to land
+   beside another runway. Everything here is shared by the flat map and the 3D view, in metres and seconds. */
+let EAGLE=null,eagN=0;
+function eagSpot(){const r=RW[Math.floor(Math.random()*RW.length)],du=r.b[0]-r.a[0],dv=r.b[1]-r.a[1],len=Math.hypot(du,dv);
+ const f=.12+Math.random()*.76,side=Math.random()<.5?1:-1,o=r.w/2+75+Math.random()*120;
+ return{u:r.a[0]+du*f-dv/len*side*o,v:r.a[1]+dv*f+du/len*side*o,name:rwName(r)}}
+function eagleGo(){const A=eagSpot();let B=eagSpot();for(let i=0;i<20;i++){const d=Math.hypot(B.u-A.u,B.v-A.v);if(d>900&&d<2300)break;B=eagSpot()}
+ let u0=1e9,u1=-1e9,v0=1e9,v1=-1e9;for(const r of RW)for(const p of[r.a,r.b]){u0=Math.min(u0,p[0]);u1=Math.max(u1,p[0]);v0=Math.min(v0,p[1]);v1=Math.max(v1,p[1])}
+ /* a wandering loop from one perch to the other: waypoints along the way, each pushed well off the straight line */
+ const wp=[],n=2+Math.floor(Math.random()*3),du=B.u-A.u,dv=B.v-A.v,L=Math.hypot(du,dv);
+ for(let i=0;i<n;i++){const f=(i+1)/(n+1),o=(Math.random()*2-1)*(350+L*.25),a=(Math.random()*2-1)*200;
+  wp.push([clamp(A.u+du*f-dv/L*o+du/L*a,u0-200,u1+200),clamp(A.v+dv*f+du/L*o+dv/L*a,v0-200,v1+200)])}
+ /* a long straight final: a point 260 m out, lined up with the perch, then the perch itself */
+ {const p=wp[wp.length-1],qu=B.u-p[0],qv=B.v-p[1],ql=Math.hypot(qu,qv)||1;wp.push([B.u-qu/ql*260,B.v-qv/ql*260])}wp.push([B.u,B.v]);
+ const E={id:'eagle'+(++eagN),eagle:true,A,B,wp,wi:0,u:A.u,v:A.v,alt:0,h:Math.atan2(wp[0][1]-A.v,wp[0][0]-A.u),spd:0,vs:0,bank:0,pitch:.65,yawRate:0,
+  stage:'perch',t:0,st:0,flap:0,fa:0,fold:1,legs:1,fan:.3,sweep:0,bout:'flap',boutT:3,cruise:70+Math.random()*70,circleT:0,circled:false,dist:0};
+ E.circleAt=1+Math.floor(Math.random()*(n-1));return EAGLE=E}
+const eagWrap=a=>{while(a>Math.PI)a-=2*Math.PI;while(a<-Math.PI)a+=2*Math.PI;return a};
+const eagTo=(x,k,dt)=>x+(k-x)*Math.min(1,dt);
+function eagleStep(dt){const E=EAGLE;if(!E)return;E.t+=dt;E.st+=dt;
+ const last=E.wi===E.wp.length-1,tg=E.wp[E.wi],dx=tg[0]-E.u,dy=tg[1]-E.v,dist=Math.hypot(dx,dy);E.dist=dist;
+ let want=E.h,rate=0,tAlt=E.alt,tSpd=E.spd,flapHz=2.7;
+ if(E.stage==='perch'){E.pitch=eagTo(E.pitch,E.st>1.25?.15:.65,dt*4);E.fold=eagTo(E.fold,E.st>1.1?0:1,dt*3);E.legs=1;E.fa=E.st>1.1?.4:0;flapHz=1.5;if(E.st>1.7){E.stage='takeoff';E.st=0}}
+ else if(E.stage==='takeoff'){E.fold=eagTo(E.fold,0,dt*4);E.fa=eagTo(E.fa,1,dt*4);flapHz=3.3;tSpd=13;E.spd=Math.min(tSpd,E.spd+5*dt);
+  E.vs=eagTo(E.vs,Math.min(4.5,E.spd*.4),dt*2);E.alt+=E.vs*dt;E.pitch=eagTo(E.pitch,.32,dt*2);E.fan=eagTo(E.fan,.9,dt*2);
+  if(E.alt>3)E.legs=eagTo(E.legs,0,dt*1.5);if(E.alt>8)want=Math.atan2(dy,dx);if(E.alt>32){E.stage='fly';E.st=0;E.bout='flap';E.boutT=2.5}}
+ else if(E.stage==='fly'){E.legs=eagTo(E.legs,0,dt*2);E.fold=eagTo(E.fold,0,dt*3);
+  const toApp=E.wi===E.wp.length-2;
+  if(!last&&dist<(toApp?70:170)){if(E.wi===E.circleAt&&!E.circled){E.circleT=14+Math.random()*8;E.circled=true;E.cdir=Math.random()<.5?1:-1}E.wi++}
+  if(E.st>240&&E.wi<E.wp.length-2)E.wi=E.wp.length-2;
+  /* on the way to the start of the final he sinks to about 40 m, circling down if he is still high; on the final he follows a glide slope to the perch */
+  tAlt=last?Math.max(4,dist*.13):toApp?Math.min(E.cruise,30+dist*.12):E.cruise;
+  E.spiral=toApp&&dist<220&&E.alt>dist*.12+48;if(E.spiral&&!E.cdir)E.cdir=Math.random()<.5?1:-1;
+  if(E.circleT>0){E.circleT-=dt;E.bout='glide';rate=E.cdir*.42;tSpd=14;E.vs=eagTo(E.vs,1.3,dt)}
+  else if(E.spiral){E.bout='glide';rate=E.cdir*.45;tSpd=14;E.vs=eagTo(E.vs,-3,dt)}
+  else{want=Math.atan2(dy,dx);
+   if(E.alt<tAlt-10)E.bout='flap';else{E.boutT-=dt;if(E.boutT<=0){E.bout=E.bout==='flap'?'glide':'flap';E.boutT=E.bout==='flap'?1.6+Math.random()*1.6:3+Math.random()*4}}
+   tSpd=last?13:E.bout==='flap'?15:17;const cl=clamp((tAlt-E.alt)*(last?.5:.12),last?-4:-3.2,E.bout==='flap'?3:-.6);E.vs=eagTo(E.vs,cl,dt*1.5)}
+  E.spd=eagTo(E.spd,tSpd,dt*.6);E.fa=eagTo(E.fa,E.bout==='flap'?1:0,dt*(E.bout==='flap'?4:2.5));
+  E.alt=Math.max(4,E.alt+E.vs*dt);E.pitch=eagTo(E.pitch,Math.atan2(E.vs,Math.max(E.spd,8))*.8,dt*2);E.fan=eagTo(E.fan,Math.abs(E.bank)*.9+.15,dt*2);E.sweep=eagTo(E.sweep,E.bout==='glide'&&E.vs<-1.5?.35:0,dt*2);
+  if(last&&dist<75){E.stage='land';E.st=0;E.d0=dist;E.a0=E.alt;E.s0=E.spd}}
+ else if(E.stage==='land'){want=Math.atan2(dy,dx);const k=clamp(dist/E.d0,0,1);
+  E.spd=Math.max(.8,E.s0*Math.pow(k,.7));E.alt=Math.max(0,E.a0*Math.pow(k,1.3));E.vs=0;E.legs=eagTo(E.legs,1,dt*2.5);E.fan=eagTo(E.fan,1,dt*3);
+  E.pitch=eagTo(E.pitch,.25+(1-k)*.75,dt*3);E.sweep=eagTo(E.sweep,-.35*(1-k),dt*3);E.fa=k<.6?1:eagTo(E.fa,.3,dt*2);flapHz=k<.6?3.6:2.4;
+  if(dist<1.2||E.st>25){E.stage='landed';E.st=0;E.alt=0;E.spd=0}}
+ else if(E.stage==='landed'){E.spd=0;E.alt=0;E.legs=1;E.pitch=eagTo(E.pitch,.65,dt*2);E.sweep=eagTo(E.sweep,0,dt*2);E.fan=eagTo(E.fan,.25,dt);
+  E.fa=E.st<1.6?.8:eagTo(E.fa,0,dt*3);flapHz=2.2;if(E.st>1.6)E.fold=eagTo(E.fold,1,dt*1.6);if(E.st>8)E.stage='gone'}
+ /* turning: limited turn rate, and the bank that a real bird needs for that turn */
+ if(E.stage==='fly'||E.stage==='land'||E.stage==='takeoff'){if(!rate){const d=eagWrap(want-E.h);rate=clamp(d*.9,-.5,.5)}E.h=eagWrap(E.h+rate*dt);E.u+=Math.cos(E.h)*E.spd*dt;E.v+=Math.sin(E.h)*E.spd*dt}else rate=0;
+ E.yawRate=rate;E.bank=eagTo(E.bank,E.alt>2?clamp(Math.atan(rate*E.spd/9.81),-.8,.8):0,dt*2);
+ E.flap+=dt*flapHz*2*Math.PI*(E.fa>.02?1:0);
+ if(E.stage==='gone')EAGLE=null}
+const eagFt=E=>Math.round(E.alt*3.281/10)*10;
+const eagleStatus=E=>{const B=E.B.name,A=E.A.name;
+ if(E.stage==='perch')return'Perched beside runway '+A+', about to take off';
+ if(E.stage==='takeoff')return'Taking off beside runway '+A;
+ if(E.stage==='land')return'Landing beside runway '+B;
+ if(E.stage==='landed')return'Landed beside runway '+B;
+ if(E.stage==='fly'&&E.spiral)return'Circling down to land beside runway '+B;
+ if(E.circleT>0)return'Circling on a thermal at '+eagFt(E).toLocaleString('en-US')+' ft';
+ if(E.wi===E.wp.length-1&&E.dist<900)return'Coming in to land beside runway '+B;
+ if(Math.abs(E.bank)>.32)return'Banking '+(E.bank>0?'left':'right')+' at '+eagFt(E).toLocaleString('en-US')+' ft';
+ if(E.bout==='flap'&&E.vs>.8&&E.alt<E.cruise-8)return'Climbing through '+eagFt(E).toLocaleString('en-US')+' ft';
+ return(E.bout==='flap'?'Flapping':'Gliding')+' at '+eagFt(E).toLocaleString('en-US')+' ft'};
+const eagleCard=(E,fol)=>'<p class="h">Selected</p><div class="flt"><span class="tag">EAGLE</span><span class="air">Bald eagle<br>Easter egg</span></div><p class="status" id="selst">'+esc(eagleStatus(E))+'</p><dl><dt>Altitude</dt><dd id="selalt">'+(E.alt>1?eagFt(E).toLocaleString('en-US')+' ft':'On the ground')+'</dd><dt>Speed</dt><dd id="selspd">'+Math.round(E.spd*2.237)+' mph</dd></dl><p class="note">A nod to Lincoln, the bald eagle who flies at Philly’s football games. Made up for fun, not official. Press the eagle button to fly him again.</p><div class="acts"><button class="btn" id="fol" aria-pressed="'+fol+'">Follow</button><button class="btn" id="unsel">Close</button></div>';
+const eagleSelUpd=E=>{const st=document.getElementById('selst');if(!st)return false;st.textContent=eagleStatus(E);const a=document.getElementById('selalt');if(a)a.textContent=E.alt>1?eagFt(E).toLocaleString('en-US')+' ft':'On the ground';const sp=document.getElementById('selspd');if(sp)sp.textContent=Math.round(E.spd*2.237)+' mph';return true};
+const eagleRow=sel=>EAGLE?'<li data-eagle="1"'+(sel===EAGLE?' class="on"':'')+'><span class="c">EAGLE</span><span class="t">Bald eagle</span><span class="s">'+esc(eagleStatus(EAGLE))+'</span></li>':'';
+
 /* scenery shared with the 2D map */
 seed=11;
 const ROWS=[];for(let u=-2900;u<3600;u+=70){const tv=TOPV(u)+60;for(let v=tv-tv%46+46;v<2600;v+=46){if(rnd()<.12)continue;const off=(Math.floor(v/46)%2)*30;const L=40+rnd()*26;ROWS.push([u+off,v,L,14,rnd()])}}
@@ -1125,6 +1196,115 @@ function phanPose(o,P,night){const U=o.userData;
   U.tongue.rotation.set(Math.sin(t*9)*.6,0,-.2);U.snout.rotation.z=.3+Math.sin(t*5.5)*.1}
  const M=phanMats();M.skin.emissiveIntensity=.1+night*.2;for(const s of M.shells)s.emissiveIntensity=.1+night*.2;M.glow.opacity=night*.45;for(const k of['jersey','trim','eye','lid','tongue','shoe','sole','brow']){const m=M[k];if(!m.userData.lit){m.emissive.copy(m.color);m.userData.lit=1}m.emissiveIntensity=.06+night*.26}}
 
+/* ---------- easter egg: the bald eagle in 3D ----------
+   Built in metres at life size (about 2.1 m across the wings), then scaled up 4 times so he shows beside airliners.
+   Local frame: +x is forward, +y up, +z his right. Each wing is a shoulder, an arm with coverts and ten secondaries,
+   and a hand with coverts and seven separate primaries that spread into "fingers". The flap is a wave from shoulder
+   to wingtip, the hand sweeps back on the upstroke, and the wings fold along his back when he stands. */
+const EG_SCALE=4;
+let EG_MATS=null;
+function egTex(draw,w=128,h=128,srgb=true){const cv=document.createElement('canvas');cv.width=w;cv.height=h;draw(cv.getContext('2d'),w,h);const t=new THREE.CanvasTexture(cv);if(srgb)t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;return t}
+/* one flight feather: a rachis down the middle, barbs angled to the tip, a darker tip and a soft edge (alpha) */
+function egFeatherTex(base,dark,edge,finger=0){return egTex((c,w,h)=>{c.clearRect(0,0,w,h);
+ const g=c.createLinearGradient(0,0,w,0);g.addColorStop(0,base);g.addColorStop(.7,base);g.addColorStop(1,dark);c.fillStyle=g;
+ /* a broad vane with a rounded tip; a primary narrows past its notch into a "finger" */
+ const t=finger?.34:.06,b=1-t;c.beginPath();c.moveTo(0,h*.42);c.quadraticCurveTo(w*.06,h*.06,w*.2,h*.04);
+ if(finger){c.lineTo(w*.5,h*.04);c.quadraticCurveTo(w*.56,h*t,w*.62,h*t)}c.lineTo(w*.9,h*t);c.quadraticCurveTo(w,h*t,w,h*.5);c.quadraticCurveTo(w,h*b,w*.9,h*b);
+ if(finger){c.lineTo(w*.62,h*b);c.quadraticCurveTo(w*.56,h*b,w*.5,h*.96)}c.lineTo(w*.2,h*.96);c.quadraticCurveTo(w*.06,h*.94,0,h*.58);c.closePath();c.fill();
+ c.globalCompositeOperation='source-atop';c.strokeStyle=edge;c.lineWidth=1;for(let x=4;x<w;x+=2.5){c.globalAlpha=.18+Math.random()*.22;c.beginPath();c.moveTo(x,h*.5);c.lineTo(x+7,0);c.moveTo(x,h*.5);c.lineTo(x+7,h);c.stroke()}
+ c.globalAlpha=.25;c.fillStyle=dark;c.fillRect(0,h*.88,w,h*.12);
+ c.globalAlpha=.85;c.strokeStyle='rgba(225,212,190,.5)';c.lineWidth=2;c.beginPath();c.moveTo(0,h*.5);c.lineTo(w*.97,h*.5);c.stroke()},256,64)}
+/* body plumage: rows of overlapping rounded feathers */
+function egPlumeTex(base,light,dark,n=10){return egTex((c,w,h)=>{c.fillStyle=base;c.fillRect(0,0,w,h);const s=w/n;
+ for(let r=0;r<n*1.6;r++)for(let i=-1;i<=n;i++){const x=i*s+(r%2)*s/2,y=r*s*.62;const g=c.createRadialGradient(x,y,1,x,y+s*.15,s*.7);g.addColorStop(0,light);g.addColorStop(.7,base);g.addColorStop(1,dark);c.fillStyle=g;c.beginPath();c.ellipse(x,y,s*.55,s*.62,0,0,Math.PI);c.fill()}},256,256)}
+function egMats(){if(EG_MATS)return EG_MATS;
+ const S=(o)=>new THREE.MeshStandardMaterial(Object.assign({roughness:.85,side:THREE.DoubleSide},o));
+ const brownT=egPlumeTex('#3a2615','#4c341e','#2c1c0f',22),whiteT=egPlumeTex('#f1eee6','#fbfaf6','#dcd6c8',26);brownT.wrapS=brownT.wrapT=whiteT.wrapS=whiteT.wrapT=THREE.RepeatWrapping;
+ const fb=egFeatherTex('#33210f','#120a04','#1c1209',1),fs=egFeatherTex('#3e2a16','#22160a','#21150a'),ft=egFeatherTex('#f2efe6','#d9d3c4','#bdb5a3');
+ EG_MATS={brown:S({map:brownT,emissive:'#ffffff',emissiveMap:brownT,emissiveIntensity:0}),white:S({map:whiteT,emissive:'#ffffff',emissiveMap:whiteT,emissiveIntensity:0}),
+  primary:S({map:fb,alphaTest:.5,emissive:'#ffffff',emissiveMap:fb,emissiveIntensity:0}),secondary:S({map:fs,alphaTest:.5,emissive:'#ffffff',emissiveMap:fs,emissiveIntensity:0}),
+  tail:S({map:ft,alphaTest:.5,emissive:'#ffffff',emissiveMap:ft,emissiveIntensity:0}),
+  beak:S({color:'#f0b01e',roughness:.35,emissive:'#f0b01e',emissiveIntensity:0}),cere:S({color:'#e8b23a',roughness:.5}),
+  iris:S({color:'#f4cf3a',roughness:.15,emissive:'#f4cf3a',emissiveIntensity:0}),pupil:S({color:'#050505',roughness:.1}),
+  foot:S({color:'#e9b52b',roughness:.6}),talon:S({color:'#151515',roughness:.3})};return EG_MATS}
+/* a flat feather mesh, from its base at the origin to its tip at +x */
+const EG_FGEO={};
+function egFeatherGeo(len,wid){const k=len.toFixed(3)+'x'+wid.toFixed(3);if(EG_FGEO[k])return EG_FGEO[k];
+ const g=new THREE.PlaneGeometry(len,wid,6,1);g.translate(len/2,0,0);const p=g.attributes.position;
+ for(let i=0;i<p.count;i++){const x=p.getX(i)/len;p.setZ(i,Math.sin(x*Math.PI)*wid*.12)}// a gentle camber
+ g.rotateX(-Math.PI/2);g.computeVertexNormals();return EG_FGEO[k]=g}
+function egFeather(mat,len,wid){const m=new THREE.Mesh(egFeatherGeo(len,wid),mat);m.castShadow=true;return m}
+/* a shaped panel (the covert feathers) from points in the x-z plane */
+function egPanel(pts,mat,rep=[2,2]){const sh=new THREE.Shape();sh.moveTo(pts[0][0],pts[0][1]);for(const p of pts.slice(1))sh.lineTo(p[0],p[1]);
+ const g=new THREE.ShapeGeometry(sh);g.rotateX(Math.PI/2);const uv=g.attributes.uv;for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*rep[0],uv.getY(i)*rep[1]);
+ const m=new THREE.Mesh(g,mat);m.castShadow=true;return m}
+function egLathe(pts,seg=24){return new THREE.LatheGeometry(pts.map(p=>new THREE.Vector2(p[0],p[1])),seg)}
+function egWing(s){const M=egMats(),sh=new THREE.Group();sh.position.set(.1,.07,s*.09);
+ /* arm: leading edge from the shoulder to the wrist, coverts, then the secondaries hanging back as the trailing edge */
+ const arm=new THREE.Group();sh.add(arm);
+ arm.add(egPanel([[.06,0],[.1,s*.2],[.08,s*.46],[-.13,s*.46],[-.15,s*.26],[-.12,0]],M.brown,[2,3]));
+ for(let i=0;i<11;i++){const z=s*(.03+i*.043),f=egFeather(M.secondary,.3-i*.004,.075);f.position.set(-.06,-.004-i*.0004,z);f.rotation.y=Math.PI+s*(-.06+i*.012);arm.add(f)}
+ /* hand: from the wrist out, coverts and seven primaries that open like fingers */
+ const hand=new THREE.Group();hand.position.set(0,0,s*.46);arm.add(hand);
+ hand.add(egPanel([[.08,0],[.06,s*.18],[.0,s*.3],[-.1,s*.24],[-.17,s*.08],[-.15,0]],M.brown,[2,2]));
+ const prim=[];for(let i=0;i<9;i++){const k=i/8,len=[.36,.41,.43,.43,.41,.38,.35,.33,.31][i];const f=egFeather(i<6?M.primary:M.secondary,len,.1-k*.01);const piv=new THREE.Group();
+  piv.position.set(.02-k*.1,-.002-i*.0006,s*(.27-k*.25));piv.userData.a=.12+k*1.18;piv.rotation.y=-s*piv.userData.a;piv.add(f);f.rotation.y=-s*Math.PI/2;hand.add(piv);prim.push(piv)}
+ return{sh,arm,hand,prim,s}}
+function buildEagle(){const M=egMats(),root=new THREE.Group(),body=new THREE.Group();root.add(body);
+ /* body: a tapered spindle, dark brown, from the white neck to the base of the tail */
+ const bg=egLathe([[0,-.34],[.07,-.3],[.115,-.18],[.135,-.04],[.13,.1],[.11,.22],[.085,.3],[.06,.34]]);bg.rotateZ(-Math.PI/2);bg.scale(1,.92,1);
+ const bm=new THREE.Mesh(bg,M.brown);bm.castShadow=true;body.add(bm);
+ /* head and neck: white, a strong brow, a heavy hooked yellow beak */
+ const hd=new THREE.Group();hd.position.set(.36,.07,0);hd.scale.setScalar(1.15);body.add(hd);
+ const ng=egLathe([[0,-.2],[.06,-.19],[.088,-.15],[.085,-.08],[.075,-.02],[.06,.02],[0,.05]]);ng.rotateZ(-Math.PI/2);const nk=new THREE.Mesh(ng,M.white);nk.scale.set(1,1,.92);nk.castShadow=true;hd.add(nk);
+ const sk=new THREE.Mesh(new THREE.SphereGeometry(.078,24,16),M.white);sk.scale.set(1.25,.95,.9);sk.position.set(.03,.012,0);sk.castShadow=true;hd.add(sk);
+ for(const s of[-1,1]){const br=new THREE.Mesh(new THREE.SphereGeometry(.028,12,8),M.white);br.scale.set(1.5,.5,.8);br.position.set(.068,.038,s*.042);br.rotation.y=s*.25;hd.add(br)}
+ const beak=new THREE.Group();beak.position.set(.1,-.005,0);hd.add(beak);
+ const bk=egLathe([[0,0],[.033,.005],[.03,.04],[.022,.075],[.012,.1],[0,.108]],16);bk.rotateZ(-Math.PI/2);bk.scale(1,1,.78);beak.add(new THREE.Mesh(bk,M.beak));
+ const hook=new THREE.Mesh(new THREE.TorusGeometry(.025,.009,8,12,Math.PI*.6),M.beak);hook.position.set(.088,-.012,0);hook.rotation.z=-.2;beak.add(hook);
+ const cere=new THREE.Mesh(new THREE.SphereGeometry(.03,12,8),M.cere);cere.scale.set(.7,.8,.85);cere.position.set(.005,.012,0);beak.add(cere);
+ const jaw=new THREE.Mesh(new THREE.BoxGeometry(.06,.008,.04),M.beak);jaw.position.set(.03,-.022,0);beak.add(jaw);
+ for(const s of[-1,1]){const ir=new THREE.Mesh(new THREE.SphereGeometry(.0135,12,8),M.iris);ir.position.set(.074,.024,s*.05);hd.add(ir);const pu=new THREE.Mesh(new THREE.SphereGeometry(.0065,8,6),M.pupil);pu.position.set(.08,.025,s*.057);hd.add(pu)}
+ /* tail: twelve white feathers that fan out in turns and when he brakes to land */
+ const tail=new THREE.Group();tail.position.set(-.31,.01,0);body.add(tail);const tf=[];
+ for(let i=0;i<12;i++){const f=egFeather(M.tail,.3,.095);const piv=new THREE.Group();piv.add(f);f.rotation.y=Math.PI;piv.position.y=-.002*Math.abs(i-5.5);tail.add(piv);tf.push({piv,k:(i-5.5)/5.5})}
+ /* legs: feathered "trousers", yellow feet with black talons; tucked back in flight, reaching down to land */
+ const legs=[];for(const s of[-1,1]){const lg=new THREE.Group();lg.position.set(-.02,-.06,s*.055);body.add(lg);
+  const th=new THREE.Mesh(new THREE.CapsuleGeometry(.04,.06,4,8),M.brown);th.position.y=-.05;lg.add(th);
+  const ts=new THREE.Mesh(new THREE.CylinderGeometry(.013,.015,.08,8),M.foot);ts.position.y=-.12;lg.add(ts);
+  const ft=new THREE.Group();ft.position.y=-.16;lg.add(ft);
+  for(const [a,l] of[[0,.06],[.5,.05],[-.5,.05],[Math.PI,.045]]){const toe=new THREE.Mesh(new THREE.CylinderGeometry(.008,.01,l,6),M.foot);toe.rotation.z=-Math.PI/2;toe.position.x=l/2;const tg=new THREE.Group();tg.rotation.y=a;tg.add(toe);
+   const tl=new THREE.Mesh(new THREE.ConeGeometry(.006,.025,6),M.talon);tl.rotation.z=-Math.PI/2-.9;tl.position.set(l+.006,-.008,0);tg.add(tl);ft.add(tg)}
+  legs.push(lg)}
+ const wings=[egWing(-1),egWing(1)];for(const w of wings)body.add(w.sh);
+ root.scale.setScalar(EG_SCALE);body.rotation.order='YZX';
+ root.userData={body,wings,tail:tf,legs,hd,g:{L:3.6,lift:.4,r:.6}};return root}
+/* pose from the shared state: flap phase and strength, fold, sweep, tail fan, legs, and his pitch and bank */
+function eaglePose(o,E,night){const U=o.userData,th=E.flap,fa=E.fa,fold=E.fold;
+ U.body.rotation.set(-E.bank,0,E.pitch);// order YZX: pitch about z, then bank about his long axis
+ const stand=E.stage==='perch'||E.stage==='landed';
+ for(const w of U.wings){const s=w.s,dn=Math.sin(th),up=Math.max(0,Math.cos(th)),F=fold,L=1-F;
+  const lift=(.1+.08*(1-fa))+fa*.78*dn;// dihedral in a glide, a deep stroke when flapping
+  /* folded: span along his back, leading edge on top, feathers hanging down his side */
+  w.sh.rotation.set(-s*lift*L-s*1.5*F,-s*(E.sweep*.6)*L-s*1.5*F,0,'XYZ');
+  w.arm.scale.set(1-.55*F,1,1);w.arm.rotation.set(0,0,-.06*fa*dn*L);
+  w.hand.position.z=s*.46*(1-.5*F);
+  w.hand.rotation.set(-s*fa*.55*Math.sin(th-.7)*L,-s*(fa*.55*up+E.sweep*.5)*L,0,'YXZ');
+  /* primaries open into fingers in the downstroke and the glide, and close up when folded */
+  w.prim.forEach((p,i)=>{const spread=L*(1-fa*.35*up);p.rotation.set(s*(.03*(8-i))*L*(1-fa*.5),-s*(p.userData.a*(.08+.92*spread)),s*.015*(8-i)*L,'YXZ')})}
+ const fan=E.fan*(1-fold*.7);for(const t of U.tail){t.piv.rotation.set(0,t.k*(.06+fan*.55),-.05+(E.stage==='land'?.25:0)+(stand?.2:0))}
+ for(const lg of U.legs){const l=E.legs;lg.rotation.set(0,0,-(1-l)*1.45+l*(E.stage==='land'?.45:.05)-(stand?E.pitch:0));lg.scale.setScalar(.6+.4*l)}
+ /* head stays level as the body pitches and banks, as a real eagle's does */
+ U.hd.rotation.set(E.bank*.7,0,-E.pitch*(stand?.9:.7));
+ const M=egMats(),n=night;M.brown.emissiveIntensity=.06+n*.22;for(const k of['white','tail'])M[k].emissiveIntensity=.04+n*.3;M.primary.emissiveIntensity=M.secondary.emissiveIntensity=.05+n*.22;M.beak.emissiveIntensity=M.iris.emissiveIntensity=n*.3}
+let eagleObj=null;
+function eagleUpdate(dt,night){const E=EAGLE;if(!E){if(eagleObj)eagleObj.visible=false;return}
+ if(!eagleObj){eagleObj=buildEagle();scene.add(eagleObj)}
+ const o=eagleObj;o.visible=true;o.position.set(E.u,E.alt,-E.v);o.rotation.y=E.h;eaglePose(o,E,night);
+ /* near the ground, stand him on his feet: find how far below his centre the feet are and lift him by that */
+ if(E.alt<3){o.updateMatrixWorld(true);o.userData.legs[0].children[2].getWorldPosition(eagTmp);const k=1-E.alt/3;o.position.y=E.alt+(E.alt-eagTmp.y+.12)*k}}
+const eagTmp=new THREE.Vector3();
+
 /* ---------- aircraft: a model per type, painted in its airline's colours ---------- */
 /* Shapes come from each ICAO type's real length, span and fuselage width (TYPES and SH), with the
    engine count and placement, wing position, tail layout and wingtips of the family it belongs to.
@@ -1521,6 +1701,7 @@ function setCam(m){camMode=m;TOWER.group.visible=m!=='tower';document.querySelec
  if(m==='overview'){follow=null;flyTo(HOME.pos.clone(),HOME.tgt.clone())}
  if(m==='spotter'){follow=null;const t=TH27R;flyTo(P3(t[0]+520,t[1]-330,22),P3(t[0]-150,t[1]+60,45),1.6)}
  if(m==='tower'){follow=null;tower.yaw=Math.atan2((V1+V2)/2-TOWER.v,-600-TOWER.u);tower.pitch=-.18;flyTo(P3(TOWER.u,TOWER.v,TOWER.top-6),null,1.4)}
+ if(m==='follow'&&sel&&sel.eagle){const o=eagleObj;if(o){follow=sel;const h=o.rotation.y,back=new THREE.Vector3(-Math.cos(h),0,Math.sin(h)),side=new THREE.Vector3(Math.sin(h),0,Math.cos(h));flyTo(o.position.clone().addScaledVector(back,30).addScaledVector(side,12).add(new THREE.Vector3(0,9,0)),o.position.clone(),1.2)}return}
  if(m==='follow'&&sel&&sel.phan){const o=phanObj;if(o){follow=sel;const back=new THREE.Vector3(-Math.cos(o.rotation.y),0,Math.sin(o.rotation.y)),side=new THREE.Vector3(Math.sin(o.rotation.y),0,Math.cos(o.rotation.y));flyTo(o.position.clone().addScaledVector(back,-10).addScaledVector(side,14).add(new THREE.Vector3(0,7,0)),o.position.clone().add(new THREE.Vector3(0,4,0)),1.2)}return}
  if(m==='follow'&&sel){const o=selObj();if(o){follow=sel;const g=o.userData.g||{L:75};const back=new THREE.Vector3(-Math.cos(o.rotation.y),0,Math.sin(o.rotation.y));const d=(g.L||75)*2.6+40;flyTo(o.position.clone().addScaledVector(back,d).add(new THREE.Vector3(0,(g.L||75)*.7+14,0)),o.position.clone(),1.2)}}}
 const tower={yaw:0,pitch:-.15};
@@ -1539,14 +1720,15 @@ let down=null;
 
 /* ---------- selection ---------- */
 let sel=null;const planeObj=new Map();
-const selObj=()=>!sel?null:sel.phan?phanObj:sel.train?(trainObj(sel.n)):planeObj.get(sel);
+const selObj=()=>!sel?null:sel.eagle?eagleObj:sel.phan?phanObj:sel.train?(trainObj(sel.n)):planeObj.get(sel);
 function trainObj(n){const i=TRV.findIndex(t=>t.n===n);return i<0?null:trainPool[i]&&trainPool[i].children[1]}
 const tmpV=new THREE.Vector3();
 function pickAt(x,y){let best=null,bd=1e9;
  for(const [p,o] of planeObj){tmpV.copy(o.position);tmpV.y+=(o.userData.g?o.userData.g.lift:3);tmpV.project(camera);if(tmpV.z>1)continue;const sx=(tmpV.x+1)/2*innerWidth,sy=(1-tmpV.y)/2*innerHeight;const d=Math.hypot(sx-x,sy-y);const rad=Math.max(22,pxSize(o.position,o.userData.g?o.userData.g.L:30)*.6);if(d<rad&&d<bd){bd=d;best={p}}}
  TRV.forEach((t,i)=>{const g=trainPool[i];if(!g||!g.visible)return;for(const c of g.children){tmpV.copy(c.position);tmpV.y=RAILY+2;tmpV.project(camera);if(tmpV.z>1)continue;const sx=(tmpV.x+1)/2*innerWidth,sy=(1-tmpV.y)/2*innerHeight;const d=Math.hypot(sx-x,sy-y);if(d<Math.max(20,pxSize(c.position,25)*.55)&&d<bd){bd=d;best={train:true,n:t.n}}}});
  if(PHAN&&phanObj&&phanObj.visible){tmpV.copy(phanObj.position);tmpV.y+=5;tmpV.project(camera);if(tmpV.z<=1){const d=Math.hypot((tmpV.x+1)/2*innerWidth-x,(1-tmpV.y)/2*innerHeight-y);if(d<Math.max(24,pxSize(phanObj.position,6)*.7)&&d<bd){bd=d;best={phan:true}}}}
- if(best){sel=best.phan?PHAN:best.train?{train:true,n:best.n}:best.p}else{sel=null;if(camMode==='follow')setCam('overview')}
+ if(EAGLE&&eagleObj&&eagleObj.visible){tmpV.copy(eagleObj.position);tmpV.y+=1;tmpV.project(camera);if(tmpV.z<=1){const d=Math.hypot((tmpV.x+1)/2*innerWidth-x,(1-tmpV.y)/2*innerHeight-y);if(d<Math.max(24,pxSize(eagleObj.position,8)*.6)&&d<bd){bd=d;best={eagle:true}}}}
+ if(best){sel=best.eagle?EAGLE:best.phan?PHAN:best.train?{train:true,n:best.n}:best.p}else{sel=null;if(camMode==='follow')setCam('overview')}
  document.querySelector('[data-cam=follow]').disabled=!sel;showSel();updateList()}
 function pxSize(pos,len){const d=camera.position.distanceTo(pos);return len/(2*d*Math.tan(camera.fov*R/2))*innerHeight}
 
@@ -1556,6 +1738,7 @@ const ft=m=>Math.round(m*3.281/10)*10,kt=ms=>Math.round(ms*1.944);
 function showSel(){
  if(!sel){selEl.innerHTML='<p class="h">Selected</p><p class="empty">Tap a plane or a train to see what it is and where it is going, then press Follow to ride along.</p>';return}
  if(sel.phan){if(sel!==PHAN){sel=null;return showSel()}selEl.innerHTML=phanCard(sel,camMode==='follow');return}
+ if(sel.eagle){if(sel!==EAGLE){sel=null;return showSel()}selEl.innerHTML=eagleCard(sel,camMode==='follow');return}
  if(sel.train){const t=TRV.find(x=>x.n===sel.n);if(!t){sel=null;return showSel()}
   selEl.innerHTML='<p class="h">Selected</p><div class="flt"><span class="tag">'+esc(t.n)+'</span><span class="air">SEPTA Airport Line<br>'+esc(trainDesc(t.n))+'</span></div><p class="status">'+esc(t.label)+'</p><dl><dt>Toward</dt><dd>'+esc(t.dest)+'</dd><dt>Position</dt><dd>Estimated from the timetable</dd></dl><div class="acts"><button class="btn" id="fol">Follow</button><button class="btn" id="unsel">Close</button></div>';return}
  const p=sel,ty=TYPES[p.type]||TYPES.A320;
@@ -1564,7 +1747,7 @@ function showSel(){
  selEl.innerHTML='<p class="h">Selected</p><div class="flt"><span class="tag">'+esc(p.num)+'</span><span class="air">'+esc(p.al.name||'')+'<br>'+esc(p.live?p.desc:ty[0])+'</span></div><p class="status" id="selst">'+esc(status(p))+'</p><dl id="seldl">'+rows.map(r=>'<dt>'+esc(r[0])+'</dt><dd>'+esc(r[1])+'</dd>').join('')+'</dl>'+(p.live?'':'<p class="note">Simulated flight: airline, type and runway use follow PHL patterns, but this flight is made up.</p>')+'<div class="acts"><button class="btn" id="fol" aria-pressed="'+(camMode==='follow')+'">Follow</button><button class="btn" id="unsel">Close</button></div>';
 }
 selEl.addEventListener('click',e=>{if(e.target.id==='fol')setCam(camMode==='follow'?'overview':'follow');if(e.target.id==='unsel'){sel=null;document.querySelector('[data-cam=follow]').disabled=true;if(camMode==='follow')setCam('overview');showSel();updateList()}});
-function updateSel(){if(!sel||sel.train)return showSel();if(sel.phan){if(sel!==PHAN){sel=null;document.querySelector('[data-cam=follow]').disabled=true;if(camMode==='follow')setCam('overview');return showSel()}const st=document.getElementById('selst');if(!st)return showSel();st.textContent=phanStatus(sel);const sp=document.getElementById('selspd');if(sp)sp.textContent=Math.round(sel.spd*2.237)+' mph';const fb=document.getElementById('fol');if(fb)fb.setAttribute('aria-pressed',camMode==='follow');return}if(!planes.includes(sel)){sel=null;document.querySelector('[data-cam=follow]').disabled=true;if(camMode==='follow')setCam('overview');return showSel()}
+function updateSel(){if(!sel||sel.train)return showSel();if(sel.eagle){if(sel!==EAGLE){sel=null;document.querySelector('[data-cam=follow]').disabled=true;if(camMode==='follow')setCam('overview');return showSel()}if(!eagleSelUpd(sel))return showSel();const fb=document.getElementById('fol');if(fb)fb.setAttribute('aria-pressed',camMode==='follow');return}if(sel.phan){if(sel!==PHAN){sel=null;document.querySelector('[data-cam=follow]').disabled=true;if(camMode==='follow')setCam('overview');return showSel()}const st=document.getElementById('selst');if(!st)return showSel();st.textContent=phanStatus(sel);const sp=document.getElementById('selspd');if(sp)sp.textContent=Math.round(sel.spd*2.237)+' mph';const fb=document.getElementById('fol');if(fb)fb.setAttribute('aria-pressed',camMode==='follow');return}if(!planes.includes(sel)){sel=null;document.querySelector('[data-cam=follow]').disabled=true;if(camMode==='follow')setCam('overview');return showSel()}
  const st=document.getElementById('selst');if(!st)return showSel();st.textContent=status(sel);const fb=document.getElementById('fol');if(fb)fb.setAttribute('aria-pressed',camMode==='follow');
  const dd=document.querySelectorAll('#seldl dd');const n=dd.length;if(n>=2){dd[n-2].textContent=sel.alt>1?ft(sel.alt)+' ft':'On the ground';dd[n-1].textContent=kt(sel.spd)+' kt'}}
 function updateList(){
@@ -1572,9 +1755,9 @@ function updateList(){
  countsEl.innerHTML=[[air,'In the air'],[move,'Rolling'],[gate,'Parked'],[TRV.length,'Trains']].map(c=>'<div><b>'+c[0]+'</b>'+c[1]+'</div>').join('');
  const rank=p=>p.alt>2?0:p.spd>1||p.waiting?1:2;
  const mv=planes.filter(p=>rank(p)<2).sort((a,b)=>rank(a)-rank(b)||a.id-b.id).slice(0,16);
- listEl.innerHTML=(PHAN?'<li data-phan="1"'+(sel===PHAN?' class="on"':'')+'><span class="c">FAN</span><span class="t">Mascot</span><span class="s">'+esc(phanStatus(PHAN))+'</span></li>':'')+mv.map(p=>'<li data-id="'+p.id+'"'+(sel===p?' class="on"':'')+'><span class="c">'+esc(p.num)+'</span><span class="t">'+esc(p.live&&!p.tknown?'—':p.type)+'</span><span class="s">'+esc(status(p))+'</span></li>').join('')+TRV.map(t=>'<li data-tr="'+esc(t.n)+'"'+(sel&&sel.train&&sel.n===t.n?' class="on"':'')+'><span class="c">Train '+esc(t.n)+'</span><span class="t">SEPTA</span><span class="s">'+esc(t.label)+'</span></li>').join('')||'<li><span class="s">Quiet moment on the field.</span></li>';
+ listEl.innerHTML=eagleRow(sel)+(PHAN?'<li data-phan="1"'+(sel===PHAN?' class="on"':'')+'><span class="c">FAN</span><span class="t">Mascot</span><span class="s">'+esc(phanStatus(PHAN))+'</span></li>':'')+mv.map(p=>'<li data-id="'+p.id+'"'+(sel===p?' class="on"':'')+'><span class="c">'+esc(p.num)+'</span><span class="t">'+esc(p.live&&!p.tknown?'—':p.type)+'</span><span class="s">'+esc(status(p))+'</span></li>').join('')+TRV.map(t=>'<li data-tr="'+esc(t.n)+'"'+(sel&&sel.train&&sel.n===t.n?' class="on"':'')+'><span class="c">Train '+esc(t.n)+'</span><span class="t">SEPTA</span><span class="s">'+esc(t.label)+'</span></li>').join('')||'<li><span class="s">Quiet moment on the field.</span></li>';
 }
-listEl.addEventListener('click',e=>{const li=e.target.closest('li');if(!li)return;if(li.dataset.phan){if(PHAN)sel=PHAN}else if(li.dataset.tr)sel={train:true,n:li.dataset.tr};else{const p=planes.find(q=>q.id==li.dataset.id);if(p)sel=p}document.querySelector('[data-cam=follow]').disabled=!sel;showSel();updateList();if(sel)setCam('follow')});
+listEl.addEventListener('click',e=>{const li=e.target.closest('li');if(!li)return;if(li.dataset.eagle){if(EAGLE)sel=EAGLE}else if(li.dataset.phan){if(PHAN)sel=PHAN}else if(li.dataset.tr)sel={train:true,n:li.dataset.tr};else{const p=planes.find(q=>q.id==li.dataset.id);if(p)sel=p}document.querySelector('[data-cam=follow]').disabled=!sel;showSel();updateList();if(sel)setCam('follow')});
 const panel=document.getElementById('panel'),pt=document.getElementById('panelToggle');pt.addEventListener('click',()=>{const m=panel.classList.toggle('min');pt.setAttribute('aria-expanded',!m);pt.textContent=m?'Show details':'Hide details'});
 if(innerWidth<760){panel.classList.add('min');pt.textContent='Show details';pt.setAttribute('aria-expanded','false')}
 const hintEl=document.getElementById('hint');let hintT=setTimeout(hideHint,9000);function hideHint(){hintEl.style.opacity=0}
@@ -1586,12 +1769,14 @@ function updateLabels(){let n=0;const dist=camera.position.distanceTo(controls.t
  for(const p of show){const o=planeObj.get(p);if(!o)continue;tmpV.copy(o.position);tmpV.y+=(o.userData.g.lift)+o.userData.g.r*2.2;tmpV.project(camera);if(tmpV.z>1||Math.abs(tmpV.x)>1.1||Math.abs(tmpV.y)>1.1)continue;
   let el=labPool[n];if(!el){el=document.createElement('div');el.className='lab';labelsEl.appendChild(el);labPool[n]=el}
   const txt=p.num+(p.alt>2?' ·'+Math.round(ft(p.alt)/100)*100:'');if(el._t!==txt){el.textContent=p.num;if(p.alt>2){const s=document.createElement('small');s.textContent=ft(p.alt).toLocaleString('en-US')+' ft';el.appendChild(s)}el._t=txt}
-  el.classList.toggle('on',p===sel);el.classList.remove('rwy','fan');delete el.dataset.k;el.style.display='';el.style.transform='translate('+((tmpV.x+1)/2*innerWidth).toFixed(1)+'px,'+((1-tmpV.y)/2*innerHeight).toFixed(1)+'px) translate(-50%,-130%)';n++}
+  el.classList.toggle('on',p===sel);el.classList.remove('rwy','fan','eagle');delete el.dataset.k;el.style.display='';el.style.transform='translate('+((tmpV.x+1)/2*innerWidth).toFixed(1)+'px,'+((1-tmpV.y)/2*innerHeight).toFixed(1)+'px) translate(-50%,-130%)';n++}
+ if(EAGLE&&eagleObj&&eagleObj.visible&&camera.position.distanceTo(eagleObj.position)>70){tmpV.copy(eagleObj.position);tmpV.y+=3;tmpV.project(camera);if(tmpV.z<=1&&Math.abs(tmpV.x)<1.1&&Math.abs(tmpV.y)<1.1){let el=labPool[n];if(!el){el=document.createElement('div');el.className='lab';labelsEl.appendChild(el);labPool[n]=el}
+  if(el._t!=='EAGLE'){el.textContent='EAGLE';el._t='EAGLE'}el.classList.toggle('on',sel===EAGLE);el.classList.remove('rwy','fan');el.classList.add('eagle');delete el.dataset.k;el.style.display='';el.style.transform='translate('+((tmpV.x+1)/2*innerWidth).toFixed(1)+'px,'+((1-tmpV.y)/2*innerHeight).toFixed(1)+'px) translate(-50%,-130%)';n++}}
  if(PHAN&&phanObj&&phanObj.visible&&dist<7000&&camera.position.distanceTo(phanObj.position)>45){tmpV.copy(phanObj.position);tmpV.y+=6.2;tmpV.project(camera);if(tmpV.z<=1&&Math.abs(tmpV.x)<1.1&&Math.abs(tmpV.y)<1.1){let el=labPool[n];if(!el){el=document.createElement('div');el.className='lab';labelsEl.appendChild(el);labPool[n]=el}
-  if(el._t!=='FAN'){el.textContent='FAN';el._t='FAN'}el.classList.toggle('on',sel===PHAN);el.classList.remove('rwy');el.classList.add('fan');delete el.dataset.k;el.style.display='';el.style.transform='translate('+((tmpV.x+1)/2*innerWidth).toFixed(1)+'px,'+((1-tmpV.y)/2*innerHeight).toFixed(1)+'px) translate(-50%,-130%)';n++}}
+  if(el._t!=='FAN'){el.textContent='FAN';el._t='FAN'}el.classList.toggle('on',sel===PHAN);el.classList.remove('rwy','eagle');el.classList.add('fan');delete el.dataset.k;el.style.display='';el.style.transform='translate('+((tmpV.x+1)/2*innerWidth).toFixed(1)+'px,'+((1-tmpV.y)/2*innerHeight).toFixed(1)+'px) translate(-50%,-130%)';n++}}
  for(const R of rwTags()){tmpV.set(R.x,4,R.z).project(camera);if(tmpV.z>1||Math.abs(tmpV.x)>1.05||Math.abs(tmpV.y)>1.05||dist>16000)continue;
   let el=labPool[n];if(!el){el=document.createElement('div');el.className='lab';labelsEl.appendChild(el);labPool[n]=el}
-  if(el._t!==R.t){el.textContent=R.t;el._t=R.t}el.classList.remove('on','fan');el.classList.add('rwy');el.dataset.k=R.k;el.style.display='';el.style.transform='translate('+((tmpV.x+1)/2*innerWidth).toFixed(1)+'px,'+((1-tmpV.y)/2*innerHeight).toFixed(1)+'px) translate(-50%,-50%)';n++}
+  if(el._t!==R.t){el.textContent=R.t;el._t=R.t}el.classList.remove('on','fan','eagle');el.classList.add('rwy');el.dataset.k=R.k;el.style.display='';el.style.transform='translate('+((tmpV.x+1)/2*innerWidth).toFixed(1)+'px,'+((1-tmpV.y)/2*innerHeight).toFixed(1)+'px) translate(-50%,-50%)';n++}
  for(let i=n;i<labPool.length;i++)labPool[i].style.display='none'}
 /* where the runways in use start, from PHL's ATIS (or the wind when there is none) */
 let rwTagCache=null,rwTagKey='';
@@ -1620,6 +1805,8 @@ function frame(now){
  const dt=Math.min(.1,(now-last)/1000);last=now;elapsed+=dt;
  if(mode==='sim'){let t=dt*speed;while(t>0){const h=Math.min(.05,t);step(h);t-=h}}else liveMove(dt);
  phanStep(dt*speed);phanUpdate(dt,lastNight>0?lastNight:0);
+ eagleStep(dt*speed);eagleUpdate(dt*speed,lastNight>0?lastNight:0);
+ if(sel&&sel.eagle&&sel!==EAGLE){sel=null;document.querySelector('[data-cam=follow]').disabled=true;if(camMode==='follow')setCam('overview');showSel();updateList()}
  if(sel&&sel.phan&&sel!==PHAN){sel=null;document.querySelector('[data-cam=follow]').disabled=true;if(camMode==='follow')setCam('overview');showSel();updateList()}
  document.getElementById('speedSeg').style.display=mode==='sim'?'':'none';
  if((skyT+=dt)>2){skyT=0;updateSky()}
@@ -1639,7 +1826,8 @@ function frame(now){
  }
  for(let i=ghosts.length-1;i>=0;i--){const g=ghosts[i];g.life-=dt*speed;g.spd=Math.min(g.spd+1.5*dt*speed,135);const o=g.o;o.position.x+=Math.cos(g.h)*g.spd*dt*speed;o.position.z-=Math.sin(g.h)*g.spd*dt*speed;o.position.y+=g.vs*dt*speed;o.userData.gear.visible=false;if(g.life<=0){scene.remove(o);ghosts.splice(i,1);if(follow&&follow.__ghost===o)setCam('overview')}}
  if(follow&&follow.phan&&follow!==PHAN)setCam('overview');
- if(follow&&!planes.includes(follow)&&!follow.train&&!follow.phan){const gh=ghosts.find(g=>planeObj.get(follow)===g.o);if(!gh)setCam('overview')}
+ if(follow&&follow.eagle&&follow!==EAGLE)setCam('overview');
+ if(follow&&!planes.includes(follow)&&!follow.train&&!follow.phan&&!follow.eagle){const gh=ghosts.find(g=>planeObj.get(follow)===g.o);if(!gh)setCam('overview')}
  /* trains */
  if((trS+=dt)>.25){trS=0;sampleTrains()}
  TRV.forEach((t,i)=>{const st=trState.get(t.n),s=st?st.s0+st.v*(now-st.at)/1000:t.s;const g=trainMesh(i,t);g.visible=true;const nc=g.children.length;g.children.forEach((c,k)=>{const q=railAt(s+(t.d?-1:1)*k*26);c.position.set(q.u,0,-q.v);/* the lead car's cab looks the way the train runs; the cars behind it face back, so a pair meets at its plain ends and the last cab looks out the back */c.rotation.y=q.h+(t.d?0:Math.PI)+(k>0?Math.PI:0)})});
@@ -1669,7 +1857,7 @@ function frame(now){
  if(camMode==='tower'&&!tween){camera.position.set(TOWER.u,TOWER.top-6,-TOWER.v);const f=new THREE.Vector3(Math.cos(tower.yaw)*Math.cos(tower.pitch),Math.sin(tower.pitch),-Math.sin(tower.yaw)*Math.cos(tower.pitch));camera.lookAt(camera.position.clone().add(f))}
  else if(camMode==='tower'&&tween){const f=new THREE.Vector3(Math.cos(tower.yaw)*Math.cos(tower.pitch),Math.sin(tower.pitch),-Math.sin(tower.yaw)*Math.cos(tower.pitch));camera.lookAt(camera.position.clone().add(f.multiplyScalar(500)))}
  else{if(camera.fov!==38){camera.fov=38;camera.updateProjectionMatrix()}
-  if(camMode==='follow'&&follow){const o=follow.phan?phanObj:follow.train?trainObj(follow.n):(planeObj.get(follow)||(ghosts.find(g=>g.o===planeObj.get(follow))||{}).o);if(o){const tgt=o.position.clone();if(follow.phan)tgt.y+=4;else if(!follow.train)tgt.y+=o.userData.g.lift;else tgt.y=RAILY+2;if(!tween){const d=tgt.clone().sub(controls.target);camera.position.add(d);controls.target.copy(tgt)}else tween.t1=tgt}}
+  if(camMode==='follow'&&follow){const o=follow.eagle?eagleObj:follow.phan?phanObj:follow.train?trainObj(follow.n):(planeObj.get(follow)||(ghosts.find(g=>g.o===planeObj.get(follow))||{}).o);if(o){const tgt=o.position.clone();if(follow.phan)tgt.y+=4;else if(follow.eagle){}else if(!follow.train)tgt.y+=o.userData.g.lift;else tgt.y=RAILY+2;if(!tween){const d=tgt.clone().sub(controls.target);camera.position.add(d);controls.target.copy(tgt)}else{tween.p1.add(tgt.clone().sub(tween.t1));tween.t1=tgt}}}
   controls.update()}
  /* shadows cover what you look at */
  const dist=camera.position.distanceTo(controls.target),half=clamp(dist*.9,250,4200);const sc=sun.shadow.camera;if(sc.right!==half){sc.left=-half;sc.right=half;sc.top=half;sc.bottom=-half;sc.near=10;sc.far=14000;sc.updateProjectionMatrix()}
@@ -1683,9 +1871,10 @@ function frame(now){
  requestAnimationFrame(frame);
 }
 updateSky();showSel();updateList();
+document.getElementById('eagleBtn').addEventListener('click',()=>{const E=eagleGo();eagleUpdate(0,lastNight>0?lastNight:0);sel=E;document.querySelector('[data-cam=follow]').disabled=false;hideHint();showSel();updateList();setCam('follow')});
 document.getElementById('phanBtn').addEventListener('click',()=>{const P=phanGo();phanUpdate(0,lastNight>0?lastNight:0);sel=P;document.querySelector('[data-cam=follow]').disabled=false;hideHint();showSel();updateList();setCam('follow')});
 requestAnimationFrame(t=>{last=t;document.getElementById('loading').style.opacity=0;setTimeout(()=>document.getElementById('loading').remove(),700);frame(t)});
-window.__tiny3d={buildPlane,rw:()=>RW.map(r=>({le:r.le,he:r.he,a:r.a,b:r.b})),cars:()=>CARS.map(c=>[...carPos(c),c.truck,c.spd]),planes:()=>planes,scene,camera,renderer,controls,setCam,trains:()=>TRV,trainCars:()=>trainPool.map(g=>g.visible?g.children.map(c=>[c.position.x,c.position.z,c.rotation.y]):[]),sel:()=>sel,pickAt,phan:()=>PHAN,phanGo,phanObj:()=>phanObj,look:(a,b)=>{camMode='free';tween=null;camera.position.copy(P3(...a));controls.target.copy(P3(...b));controls.update()}};
+window.__tiny3d={buildPlane,rw:()=>RW.map(r=>({le:r.le,he:r.he,a:r.a,b:r.b})),cars:()=>CARS.map(c=>[...carPos(c),c.truck,c.spd]),planes:()=>planes,scene,camera,renderer,controls,setCam,trains:()=>TRV,trainCars:()=>trainPool.map(g=>g.visible?g.children.map(c=>[c.position.x,c.position.z,c.rotation.y]):[]),sel:()=>sel,pickAt,phan:()=>PHAN,phanGo,phanObj:()=>phanObj,eagle:()=>EAGLE,eagleGo,eagleObj:()=>eagleObj,look:(a,b)=>{camMode='free';tween=null;camera.position.copy(P3(...a));controls.target.copy(P3(...b));controls.update()}};
 </script>
 </body>
 </html>

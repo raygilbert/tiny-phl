@@ -113,7 +113,7 @@ dialog.attr .x{position:absolute;top:10px;right:10px;font:600 14px/1 var(--cond)
  <div class="field" id="field">
   <canvas id="cv" aria-label="Illustrated model of Philadelphia International Airport with moving aircraft and SEPTA trains"></canvas>
   <div class="speed" role="group" aria-label="Plane speed"><span class="sp">Planes</span><button data-s="1" aria-pressed="true">1×</button><button data-s="4" aria-pressed="false">4×</button><button data-s="12" aria-pressed="false">12×</button><label class="rf"><span>Update every</span><select id="refresh" aria-label="How often live planes update"></select></label></div>
-  <div class="ctl"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button><button id="zfit" aria-label="Fit airport">⤢</button><button id="phanBtn" class="egg" title="Easter egg: send the big green fan across a runway" aria-label="Easter egg: send the big green fan across a runway"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="10" cy="13" r="8" fill="#4fb83f"/><path d="M14 12.5q5-1 8-3.2q1.4 2.3 0 4.6q-3 .9-8 2.1z" fill="#3f9e35"/><circle cx="9" cy="10.5" r="2.7" fill="#fff"/><circle cx="9.9" cy="10.8" r="1.15" fill="#111"/><path d="M6.3 10a2.7 2.7 0 0 1 5.4 0z" fill="#4a86e8"/><path d="M4.5 19.5h11" stroke="#c8102e" stroke-width="3"/></svg></button></div>
+  <div class="ctl"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button><button id="zfit" aria-label="Fit airport">⤢</button><button id="phanBtn" class="egg" title="Easter egg: send the big green fan across a runway" aria-label="Easter egg: send the big green fan across a runway"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="10" cy="13" r="8" fill="#4fb83f"/><path d="M14 12.5q5-1 8-3.2q1.4 2.3 0 4.6q-3 .9-8 2.1z" fill="#3f9e35"/><circle cx="9" cy="10.5" r="2.7" fill="#fff"/><circle cx="9.9" cy="10.8" r="1.15" fill="#111"/><path d="M6.3 10a2.7 2.7 0 0 1 5.4 0z" fill="#4a86e8"/><path d="M4.5 19.5h11" stroke="#c8102e" stroke-width="3"/></svg></button><button id="eagleBtn" class="egg" title="Easter egg: fly the bald eagle over the airport" aria-label="Easter egg: fly the bald eagle over the airport"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3 22c2-3 5-4.5 8-4.6L9 22z" fill="#6b4626"/><path d="M4 21v-5c0-5 3.5-8.5 8.5-8.5 3 0 5 1 6.5 2.5L22 12l-4 .8c-1 2.8-3.4 4.2-6 4.6L9 21z" fill="#f3f0e8"/><path d="M17.4 9.4l5 1.8c.7.3.6 1.7-.3 2.3l-.3-1-4.6.5z" fill="#f0b01e"/><circle cx="15.2" cy="10.4" r="1" fill="#111"/><path d="M13.2 9.1l3.6-.7" stroke="#8c867a" stroke-width="1.1" stroke-linecap="round"/></svg></button></div>
  </div>
  <aside class="panel">
   <section class="card sel" id="sel"><p class="h">Selected</p><p class="empty">Tap a plane or a train to see what it is and where it is going.</p></section>
@@ -636,6 +636,76 @@ const phanCard=(P,fol)=>'<p class="h">Selected</p><div class="flt"><span class="
 const phanStatus=P=>{if(P.stage==='party')return'Celebrating a clean getaway past runway '+P.name;const o=phanOff(P),hw=P.rw.w/2;
  if(o>hw+15)return'Sprinting toward runway '+P.name;if(o>-hw-15)return'Crossing runway '+P.name+'!';return'Safely across runway '+P.name};
 
+/* ---------- easter egg: a bald eagle, a nod to the one who flies at Philly football games ----------
+   He perches beside one runway, takes off with hard wingbeats, flies a random loop over the field in bouts of
+   flapping and gliding, now and then circles on a thermal, banks into his turns, then glides down and flares to land
+   beside another runway. Everything here is shared by the flat map and the 3D view, in metres and seconds. */
+let EAGLE=null,eagN=0;
+function eagSpot(){const r=RW[Math.floor(Math.random()*RW.length)],du=r.b[0]-r.a[0],dv=r.b[1]-r.a[1],len=Math.hypot(du,dv);
+ const f=.12+Math.random()*.76,side=Math.random()<.5?1:-1,o=r.w/2+75+Math.random()*120;
+ return{u:r.a[0]+du*f-dv/len*side*o,v:r.a[1]+dv*f+du/len*side*o,name:rwName(r)}}
+function eagleGo(){const A=eagSpot();let B=eagSpot();for(let i=0;i<20;i++){const d=Math.hypot(B.u-A.u,B.v-A.v);if(d>900&&d<2300)break;B=eagSpot()}
+ let u0=1e9,u1=-1e9,v0=1e9,v1=-1e9;for(const r of RW)for(const p of[r.a,r.b]){u0=Math.min(u0,p[0]);u1=Math.max(u1,p[0]);v0=Math.min(v0,p[1]);v1=Math.max(v1,p[1])}
+ /* a wandering loop from one perch to the other: waypoints along the way, each pushed well off the straight line */
+ const wp=[],n=2+Math.floor(Math.random()*3),du=B.u-A.u,dv=B.v-A.v,L=Math.hypot(du,dv);
+ for(let i=0;i<n;i++){const f=(i+1)/(n+1),o=(Math.random()*2-1)*(350+L*.25),a=(Math.random()*2-1)*200;
+  wp.push([clamp(A.u+du*f-dv/L*o+du/L*a,u0-200,u1+200),clamp(A.v+dv*f+du/L*o+dv/L*a,v0-200,v1+200)])}
+ /* a long straight final: a point 260 m out, lined up with the perch, then the perch itself */
+ {const p=wp[wp.length-1],qu=B.u-p[0],qv=B.v-p[1],ql=Math.hypot(qu,qv)||1;wp.push([B.u-qu/ql*260,B.v-qv/ql*260])}wp.push([B.u,B.v]);
+ const E={id:'eagle'+(++eagN),eagle:true,A,B,wp,wi:0,u:A.u,v:A.v,alt:0,h:Math.atan2(wp[0][1]-A.v,wp[0][0]-A.u),spd:0,vs:0,bank:0,pitch:.65,yawRate:0,
+  stage:'perch',t:0,st:0,flap:0,fa:0,fold:1,legs:1,fan:.3,sweep:0,bout:'flap',boutT:3,cruise:70+Math.random()*70,circleT:0,circled:false,dist:0};
+ E.circleAt=1+Math.floor(Math.random()*(n-1));return EAGLE=E}
+const eagWrap=a=>{while(a>Math.PI)a-=2*Math.PI;while(a<-Math.PI)a+=2*Math.PI;return a};
+const eagTo=(x,k,dt)=>x+(k-x)*Math.min(1,dt);
+function eagleStep(dt){const E=EAGLE;if(!E)return;E.t+=dt;E.st+=dt;
+ const last=E.wi===E.wp.length-1,tg=E.wp[E.wi],dx=tg[0]-E.u,dy=tg[1]-E.v,dist=Math.hypot(dx,dy);E.dist=dist;
+ let want=E.h,rate=0,tAlt=E.alt,tSpd=E.spd,flapHz=2.7;
+ if(E.stage==='perch'){E.pitch=eagTo(E.pitch,E.st>1.25?.15:.65,dt*4);E.fold=eagTo(E.fold,E.st>1.1?0:1,dt*3);E.legs=1;E.fa=E.st>1.1?.4:0;flapHz=1.5;if(E.st>1.7){E.stage='takeoff';E.st=0}}
+ else if(E.stage==='takeoff'){E.fold=eagTo(E.fold,0,dt*4);E.fa=eagTo(E.fa,1,dt*4);flapHz=3.3;tSpd=13;E.spd=Math.min(tSpd,E.spd+5*dt);
+  E.vs=eagTo(E.vs,Math.min(4.5,E.spd*.4),dt*2);E.alt+=E.vs*dt;E.pitch=eagTo(E.pitch,.32,dt*2);E.fan=eagTo(E.fan,.9,dt*2);
+  if(E.alt>3)E.legs=eagTo(E.legs,0,dt*1.5);if(E.alt>8)want=Math.atan2(dy,dx);if(E.alt>32){E.stage='fly';E.st=0;E.bout='flap';E.boutT=2.5}}
+ else if(E.stage==='fly'){E.legs=eagTo(E.legs,0,dt*2);E.fold=eagTo(E.fold,0,dt*3);
+  const toApp=E.wi===E.wp.length-2;
+  if(!last&&dist<(toApp?70:170)){if(E.wi===E.circleAt&&!E.circled){E.circleT=14+Math.random()*8;E.circled=true;E.cdir=Math.random()<.5?1:-1}E.wi++}
+  if(E.st>240&&E.wi<E.wp.length-2)E.wi=E.wp.length-2;
+  /* on the way to the start of the final he sinks to about 40 m, circling down if he is still high; on the final he follows a glide slope to the perch */
+  tAlt=last?Math.max(4,dist*.13):toApp?Math.min(E.cruise,30+dist*.12):E.cruise;
+  E.spiral=toApp&&dist<220&&E.alt>dist*.12+48;if(E.spiral&&!E.cdir)E.cdir=Math.random()<.5?1:-1;
+  if(E.circleT>0){E.circleT-=dt;E.bout='glide';rate=E.cdir*.42;tSpd=14;E.vs=eagTo(E.vs,1.3,dt)}
+  else if(E.spiral){E.bout='glide';rate=E.cdir*.45;tSpd=14;E.vs=eagTo(E.vs,-3,dt)}
+  else{want=Math.atan2(dy,dx);
+   if(E.alt<tAlt-10)E.bout='flap';else{E.boutT-=dt;if(E.boutT<=0){E.bout=E.bout==='flap'?'glide':'flap';E.boutT=E.bout==='flap'?1.6+Math.random()*1.6:3+Math.random()*4}}
+   tSpd=last?13:E.bout==='flap'?15:17;const cl=clamp((tAlt-E.alt)*(last?.5:.12),last?-4:-3.2,E.bout==='flap'?3:-.6);E.vs=eagTo(E.vs,cl,dt*1.5)}
+  E.spd=eagTo(E.spd,tSpd,dt*.6);E.fa=eagTo(E.fa,E.bout==='flap'?1:0,dt*(E.bout==='flap'?4:2.5));
+  E.alt=Math.max(4,E.alt+E.vs*dt);E.pitch=eagTo(E.pitch,Math.atan2(E.vs,Math.max(E.spd,8))*.8,dt*2);E.fan=eagTo(E.fan,Math.abs(E.bank)*.9+.15,dt*2);E.sweep=eagTo(E.sweep,E.bout==='glide'&&E.vs<-1.5?.35:0,dt*2);
+  if(last&&dist<75){E.stage='land';E.st=0;E.d0=dist;E.a0=E.alt;E.s0=E.spd}}
+ else if(E.stage==='land'){want=Math.atan2(dy,dx);const k=clamp(dist/E.d0,0,1);
+  E.spd=Math.max(.8,E.s0*Math.pow(k,.7));E.alt=Math.max(0,E.a0*Math.pow(k,1.3));E.vs=0;E.legs=eagTo(E.legs,1,dt*2.5);E.fan=eagTo(E.fan,1,dt*3);
+  E.pitch=eagTo(E.pitch,.25+(1-k)*.75,dt*3);E.sweep=eagTo(E.sweep,-.35*(1-k),dt*3);E.fa=k<.6?1:eagTo(E.fa,.3,dt*2);flapHz=k<.6?3.6:2.4;
+  if(dist<1.2||E.st>25){E.stage='landed';E.st=0;E.alt=0;E.spd=0}}
+ else if(E.stage==='landed'){E.spd=0;E.alt=0;E.legs=1;E.pitch=eagTo(E.pitch,.65,dt*2);E.sweep=eagTo(E.sweep,0,dt*2);E.fan=eagTo(E.fan,.25,dt);
+  E.fa=E.st<1.6?.8:eagTo(E.fa,0,dt*3);flapHz=2.2;if(E.st>1.6)E.fold=eagTo(E.fold,1,dt*1.6);if(E.st>8)E.stage='gone'}
+ /* turning: limited turn rate, and the bank that a real bird needs for that turn */
+ if(E.stage==='fly'||E.stage==='land'||E.stage==='takeoff'){if(!rate){const d=eagWrap(want-E.h);rate=clamp(d*.9,-.5,.5)}E.h=eagWrap(E.h+rate*dt);E.u+=Math.cos(E.h)*E.spd*dt;E.v+=Math.sin(E.h)*E.spd*dt}else rate=0;
+ E.yawRate=rate;E.bank=eagTo(E.bank,E.alt>2?clamp(Math.atan(rate*E.spd/9.81),-.8,.8):0,dt*2);
+ E.flap+=dt*flapHz*2*Math.PI*(E.fa>.02?1:0);
+ if(E.stage==='gone')EAGLE=null}
+const eagFt=E=>Math.round(E.alt*3.281/10)*10;
+const eagleStatus=E=>{const B=E.B.name,A=E.A.name;
+ if(E.stage==='perch')return'Perched beside runway '+A+', about to take off';
+ if(E.stage==='takeoff')return'Taking off beside runway '+A;
+ if(E.stage==='land')return'Landing beside runway '+B;
+ if(E.stage==='landed')return'Landed beside runway '+B;
+ if(E.stage==='fly'&&E.spiral)return'Circling down to land beside runway '+B;
+ if(E.circleT>0)return'Circling on a thermal at '+eagFt(E).toLocaleString('en-US')+' ft';
+ if(E.wi===E.wp.length-1&&E.dist<900)return'Coming in to land beside runway '+B;
+ if(Math.abs(E.bank)>.32)return'Banking '+(E.bank>0?'left':'right')+' at '+eagFt(E).toLocaleString('en-US')+' ft';
+ if(E.bout==='flap'&&E.vs>.8&&E.alt<E.cruise-8)return'Climbing through '+eagFt(E).toLocaleString('en-US')+' ft';
+ return(E.bout==='flap'?'Flapping':'Gliding')+' at '+eagFt(E).toLocaleString('en-US')+' ft'};
+const eagleCard=(E,fol)=>'<p class="h">Selected</p><div class="flt"><span class="tag">EAGLE</span><span class="air">Bald eagle<br>Easter egg</span></div><p class="status" id="selst">'+esc(eagleStatus(E))+'</p><dl><dt>Altitude</dt><dd id="selalt">'+(E.alt>1?eagFt(E).toLocaleString('en-US')+' ft':'On the ground')+'</dd><dt>Speed</dt><dd id="selspd">'+Math.round(E.spd*2.237)+' mph</dd></dl><p class="note">A nod to Lincoln, the bald eagle who flies at Philly’s football games. Made up for fun, not official. Press the eagle button to fly him again.</p><div class="acts"><button class="btn" id="fol" aria-pressed="'+fol+'">Follow</button><button class="btn" id="unsel">Close</button></div>';
+const eagleSelUpd=E=>{const st=document.getElementById('selst');if(!st)return false;st.textContent=eagleStatus(E);const a=document.getElementById('selalt');if(a)a.textContent=E.alt>1?eagFt(E).toLocaleString('en-US')+' ft':'On the ground';const sp=document.getElementById('selspd');if(sp)sp.textContent=Math.round(E.spd*2.237)+' mph';return true};
+const eagleRow=sel=>EAGLE?'<li data-eagle="1"'+(sel===EAGLE?' class="on"':'')+'><span class="c">EAGLE</span><span class="t">Bald eagle</span><span class="s">'+esc(eagleStatus(EAGLE))+'</span></li>':'';
+
 /* ---------- camera and render ---------- */
 const cv=document.getElementById('cv'),ctx=cv.getContext('2d'),field=document.getElementById('field');
 let W=0,H=0,DPR=1,cam={u:0,v:0,z:.2},sel=null,follow=false,speed=1;
@@ -730,6 +800,28 @@ function drawPhan2D(c,ph,party){const run=party<0,sw=Math.sin(ph),hop=run?Math.a
  if(run)phanLimb(c,0,-58,Math.PI/2-armA,20,9,false);else phanLimb(c,0,-58,-Math.PI/2-.6-Math.sin(party*11)*.25,20,9,false);
  c.restore()}
 
+/* the bald eagle on the flat map, seen from above at life size in metres (x forward, y to his right): broad brown
+   wings that sweep and shorten with each wingbeat, splayed primaries, white head and tail, and his shadow below */
+function drawEagle2D(c,E,shadow){const th=E.flap,fa=E.fa,F=E.fold,L=1-F,up=Math.max(0,Math.cos(th));
+ const lift=(.1+.08*(1-fa))+fa*.78*Math.sin(th),cb=Math.cos(E.bank);
+ const dark=shadow?'#000':'#2e1e10',mid=shadow?'#000':'#4a3220',white=shadow?'#000':'#f3f0e8';
+ for(const s of[-1,1]){const k=Math.max(.12,Math.cos(lift)*cb*(1-.3*fa*up))*L+.12*F,sw=(E.sweep*.25+.18*fa*up)*L,sh=[.1,s*.09];
+  const wx=sh[0]-sw*.4,wy=s*(.09+.46*k),tx=wx-.08-sw*.6,ty=s*(.09+.78*k);
+  /* arm and hand, a broad plank with a slightly swept trailing edge */
+  c.fillStyle=mid;c.beginPath();c.moveTo(.13,sh[1]);c.lineTo(wx,wy);c.lineTo(tx+.02,s*(.09+.66*k));c.lineTo(-.18-sw*.5,s*(.09+.6*k));c.lineTo(-.36-sw*.3,wy);c.lineTo(-.34,s*.12);c.closePath();c.fill();
+  /* nine primaries fanning from straight out to back */
+  c.strokeStyle=dark;c.lineCap='round';for(let i=0;i<9;i++){const q=i/8,a=(.12+q*1.18)*(.25+.75*L*(1-fa*.35*up)),bx=wx-.02-q*.12,by=s*(.09+(.76-q*.28)*k),len=(.42-Math.abs(q-.3)*.12)*(.4+.6*k);
+   c.lineWidth=.075-q*.01;c.beginPath();c.moveTo(bx,by);c.lineTo(bx-Math.sin(a)*len,by+s*Math.cos(a)*len*Math.min(1,k*1.3));c.stroke()}
+  if(!shadow){c.strokeStyle='rgba(20,12,6,.55)';c.lineWidth=.012;for(let j=1;j<10;j++){const y=s*(.09+.46*k*j/10);c.beginPath();c.moveTo(-.12,y);c.lineTo(-.34-sw*.3,y);c.stroke()}}}
+ /* tail: a white fan */
+ const fan=.12+E.fan*.45;c.fillStyle=white;c.beginPath();c.moveTo(-.28,0);c.arc(-.28,0,.33,Math.PI-fan,Math.PI+fan);c.closePath();c.fill();
+ if(!shadow){c.strokeStyle='rgba(150,140,120,.6)';c.lineWidth=.01;for(let j=-3;j<=3;j++){const a=Math.PI+fan*j/3.5;c.beginPath();c.moveTo(-.3,0);c.lineTo(-.28+Math.cos(a)*.31,Math.sin(a)*.31);c.stroke()}}
+ /* body, then the white head and the yellow beak */
+ if(!shadow){const g=c.createLinearGradient(0,-.13,0,.13);g.addColorStop(0,'#2a1a0c');g.addColorStop(.5,'#563b23');g.addColorStop(1,'#2a1a0c');c.fillStyle=g}else c.fillStyle='#000';
+ c.beginPath();c.ellipse(0,0,.36,.13,0,0,7);c.fill();
+ c.fillStyle=white;c.beginPath();c.ellipse(.38,0,.13,.085,0,0,7);c.fill();
+ if(!shadow){c.fillStyle='#f0b01e';c.beginPath();c.moveTo(.47,-.03);c.quadraticCurveTo(.6,-.012,.58,.0);c.quadraticCurveTo(.6,.012,.47,.03);c.closePath();c.fill();
+  c.fillStyle='#111';for(const s of[-1,1]){c.beginPath();c.arc(.44,s*.055,.012,0,7);c.fill()}}}
 /* scenery generated once */
 seed=11;
 const ROWS=[];for(let u=-2900;u<3600;u+=70){const tv=TOPV(u)+60;for(let v=tv-tv%46+46;v<2600;v+=46){if(rnd()<.12)continue;const off=(Math.floor(v/46)%2)*30;const L=40+rnd()*26;ROWS.push([u+off,v,L,14,rnd()])}}
@@ -871,6 +963,11 @@ function render(now){
  if(PHAN){const P=PHAN,hpx=clamp(cam.z*60,38,120),k=hpx/100,face=Math.cos(P.h)>=0?1:-1,x=sx(P.u),y=sy(P.v,0);
   if(sel===P){ctx.setTransform(1,0,0,1,0,0);ctx.strokeStyle='#ffcc00';ctx.lineWidth=2*DPR;ctx.beginPath();ctx.ellipse(x*DPR,y*DPR,hpx*.42*DPR,hpx*.13*DPR,0,0,7);ctx.stroke()}
   ctx.setTransform(DPR*k*face,0,0,DPR*k,DPR*x,DPR*y);drawPhan2D(ctx,P.s/1.4*Math.PI,P.stage==='party'?P.party:-1)}
+ // the easter-egg eagle, seen from above with his shadow on the ground, drawn big enough to spot
+ if(EAGLE){const E=EAGLE,spx=clamp(cam.z*60,56,150),sc=spx/(2.1*cam.z),hc=Math.cos(E.h),hs=Math.sin(E.h);
+  ctx.globalAlpha=clamp(.32-E.alt/700,.12,.32);setT(ctx,E.u+.4,E.v-.4,0,hc,hs,sc);drawEagle2D(ctx,E,true);ctx.globalAlpha=1;
+  setT(ctx,E.u,E.v,E.alt,hc,hs,sc);drawEagle2D(ctx,E,false);
+  if(sel===E){ctx.setTransform(1,0,0,1,0,0);ctx.strokeStyle='#ffcc00';ctx.lineWidth=2*DPR;ctx.beginPath();ctx.arc(sx(E.u)*DPR,sy(E.v,E.alt)*DPR,spx*.6*DPR,0,7);ctx.stroke()}}
  ctx.setTransform(1,0,0,1,0,0);
  if(night>0){ctx.fillStyle='rgba(8,16,40,'+(.6*night)+')';ctx.fillRect(0,0,cv.width,cv.height);ctx.globalAlpha=night;ctx.globalCompositeOperation='lighter';ctx.drawImage(lights,0,0);ctx.globalCompositeOperation='source-over';
   ctx.setTransform(DPR,0,0,DPR,0,0);const blink=(now/1000)%1.2<.15;
@@ -891,6 +988,7 @@ const ft=m=>Math.round(m*3.281/10)*10,kt=ms=>Math.round(ms*1.944);
 function showSel(){
  if(!sel){selEl.innerHTML='<p class="h">Selected</p><p class="empty">Tap a plane or a train to see what it is and where it is going.</p>';return}
  if(sel.phan){if(sel!==PHAN){sel=null;return showSel()}selEl.innerHTML=phanCard(sel,follow);return}
+ if(sel.eagle){if(sel!==EAGLE){sel=null;return showSel()}selEl.innerHTML=eagleCard(sel,follow);return}
  if(sel.train){const t=TR.find(x=>x.n===sel.n);if(!t){sel=null;return showSel()}
   selEl.innerHTML='<p class="h">Selected</p><div class="flt"><span class="tag">'+esc(t.n)+'</span><span class="air">SEPTA Airport Line<br>'+esc(trainDesc(t.n))+'</span></div><p class="status">'+esc(t.label)+'</p><dl><dt>Toward</dt><dd>'+esc(t.dest)+'</dd><dt>Position</dt><dd>Estimated from the timetable</dd></dl>';return}
  const p=sel,ty=TYPES[p.type]||TYPES.A320;
@@ -899,7 +997,7 @@ function showSel(){
  selEl.innerHTML='<p class="h">Selected</p><div class="flt"><span class="tag">'+esc(p.num)+'</span><span class="air">'+esc(p.al.name||'')+'<br>'+esc(p.live?p.desc:ty[0])+'</span></div><p class="status" id="selst">'+esc(status(p))+'</p><dl id="seldl">'+rows.map(r=>'<dt>'+esc(r[0])+'</dt><dd>'+esc(r[1])+'</dd>').join('')+'</dl>'+(p.live?'':'<p class="note">Simulated flight: the airline, type and runway use follow PHL patterns, but this particular flight is made up.</p>')+'<div class="acts"><button class="btn" id="fol" aria-pressed="'+follow+'">Follow</button><button class="btn" id="unsel">Close</button></div>';
 }
 selEl.addEventListener('click',e=>{if(e.target.id==='fol'){follow=!follow;e.target.setAttribute('aria-pressed',follow)}if(e.target.id==='unsel'){sel=null;follow=false;showSel()}});
-function updateSel(){if(!sel||sel.train)return showSel();if(sel.phan){if(sel!==PHAN){sel=null;follow=false;return showSel()}const st=document.getElementById('selst');if(st)st.textContent=phanStatus(sel);const sp=document.getElementById('selspd');if(sp)sp.textContent=Math.round(sel.spd*2.237)+' mph';return}if(!planes.includes(sel)){sel=null;follow=false;return showSel()}
+function updateSel(){if(!sel||sel.train)return showSel();if(sel.eagle){if(sel!==EAGLE){sel=null;follow=false;return showSel()}if(!eagleSelUpd(sel))showSel();return}if(sel.phan){if(sel!==PHAN){sel=null;follow=false;return showSel()}const st=document.getElementById('selst');if(st)st.textContent=phanStatus(sel);const sp=document.getElementById('selspd');if(sp)sp.textContent=Math.round(sel.spd*2.237)+' mph';return}if(!planes.includes(sel)){sel=null;follow=false;return showSel()}
  const st=document.getElementById('selst');if(!st)return showSel();st.textContent=status(sel);
  const dd=document.querySelectorAll('#seldl dd');const n=dd.length;if(n>=2){dd[n-2].textContent=sel.alt>1?ft(sel.alt)+' ft':'On the ground';dd[n-1].textContent=kt(sel.spd)+' kt'}}
 function updateList(){
@@ -907,12 +1005,13 @@ function updateList(){
  countsEl.innerHTML=[[air,'In the air'],[move,'Rolling'],[gate,'Parked'],[TR.length,'Trains']].map(c=>'<div><b>'+c[0]+'</b><span>'+c[1]+'</span></div>').join('');
  const rank=p=>p.alt>2?0:p.spd>1||p.waiting?1:2;
  const mv=planes.filter(p=>rank(p)<2).sort((a,b)=>rank(a)-rank(b)||a.id-b.id).slice(0,14);
- listEl.innerHTML=(PHAN?'<li data-phan="1"'+(sel===PHAN?' class="on"':'')+'><span class="c">FAN</span><span class="t">Mascot</span><span class="s">'+esc(phanStatus(PHAN))+'</span></li>':'')+mv.map(p=>'<li data-id="'+p.id+'"'+(sel===p?' class="on"':'')+'><span class="c">'+esc(p.num)+'</span><span class="t">'+esc(p.live&&!p.tknown?'—':p.type)+'</span><span class="s">'+esc(status(p))+'</span></li>').join('')+TR.map(t=>'<li data-tr="'+esc(t.n)+'"'+(sel&&sel.train&&sel.n===t.n?' class="on"':'')+'><span class="c">Train '+esc(t.n)+'</span><span class="t">SEPTA</span><span class="s">'+esc(t.label)+'</span></li>').join('')||'<li><span class="s">Quiet moment on the field.</span></li>';
+ listEl.innerHTML=eagleRow(sel)+(PHAN?'<li data-phan="1"'+(sel===PHAN?' class="on"':'')+'><span class="c">FAN</span><span class="t">Mascot</span><span class="s">'+esc(phanStatus(PHAN))+'</span></li>':'')+mv.map(p=>'<li data-id="'+p.id+'"'+(sel===p?' class="on"':'')+'><span class="c">'+esc(p.num)+'</span><span class="t">'+esc(p.live&&!p.tknown?'—':p.type)+'</span><span class="s">'+esc(status(p))+'</span></li>').join('')+TR.map(t=>'<li data-tr="'+esc(t.n)+'"'+(sel&&sel.train&&sel.n===t.n?' class="on"':'')+'><span class="c">Train '+esc(t.n)+'</span><span class="t">SEPTA</span><span class="s">'+esc(t.label)+'</span></li>').join('')||'<li><span class="s">Quiet moment on the field.</span></li>';
 }
-listEl.addEventListener('click',e=>{const li=e.target.closest('li');if(!li)return;if(li.dataset.phan){if(PHAN)sel=PHAN}else if(li.dataset.tr){sel={train:true,n:li.dataset.tr}}else{const p=planes.find(q=>q.id==li.dataset.id);if(p)sel=p}showSel();updateList()});
+listEl.addEventListener('click',e=>{const li=e.target.closest('li');if(!li)return;if(li.dataset.eagle){if(EAGLE)sel=EAGLE}else if(li.dataset.phan){if(PHAN)sel=PHAN}else if(li.dataset.tr){sel={train:true,n:li.dataset.tr}}else{const p=planes.find(q=>q.id==li.dataset.id);if(p)sel=p}showSel();updateList()});
 document.querySelectorAll('.speed button').forEach(b=>b.addEventListener('click',()=>{speed=+b.dataset.s;document.querySelectorAll('.speed button').forEach(x=>x.setAttribute('aria-pressed',x===b))}));
 const zoomAt=(f,x=W/2,y=H/2)=>{const u0=cam.u+(x-W/2)/cam.z,v0=cam.v-(y-H/2)/(cam.z*K);cam.z=clamp(cam.z*f,.05,3);cam.u=u0-(x-W/2)/cam.z;cam.v=v0+(y-H/2)/(cam.z*K);dirty=true};
 document.getElementById('zin').onclick=()=>zoomAt(1.4);document.getElementById('zout').onclick=()=>zoomAt(1/1.4);document.getElementById('zfit').onclick=()=>{follow=false;fit()};
+document.getElementById('eagleBtn').onclick=()=>{const E=eagleGo();sel=E;follow=true;if(cam.z<.6)cam.z=.6;cam.u=E.u;cam.v=E.v;dirty=true;showSel();updateList()};
 document.getElementById('phanBtn').onclick=()=>{const P=phanGo();sel=P;follow=true;if(cam.z<.9){const f=.9/cam.z;cam.z=.9}cam.u=P.u;cam.v=P.v;dirty=true;showSel();updateList()};
 field.addEventListener('wheel',e=>{e.preventDefault();const r=cv.getBoundingClientRect();zoomAt(Math.exp(-e.deltaY*.0015),e.clientX-r.left,e.clientY-r.top)},{passive:false});
 let drag=null;
@@ -922,6 +1021,7 @@ cv.addEventListener('pointerup',e=>{field.classList.remove('drag');if(drag&&!dra
  for(const p of planes){const d=Math.hypot(sx(p.u)-x,sy(p.v,p.alt)-y);if(d<bd){bd=d;best=p}}
  for(const t of TR){const q=railAt(t.s);const d=Math.hypot(sx(q.u)-x,sy(q.v,10)-y);if(d<bd){bd=d;best={train:true,n:t.n}}}
  if(PHAN){const hp=clamp(cam.z*60,38,120),d=Math.hypot(sx(PHAN.u)-x,sy(PHAN.v,0)-hp*.5-y);if(d<Math.max(bd,hp*.5)){bd=d;best=PHAN}}
+ if(EAGLE){const sp=clamp(cam.z*60,56,150),d=Math.hypot(sx(EAGLE.u)-x,sy(EAGLE.v,EAGLE.alt)-y);if(d<Math.max(bd,sp*.5)){bd=d;best=EAGLE}}
  sel=best;if(!best)follow=false;showSel();updateList()}drag=null});
 
 /* ---------- loop ---------- */
@@ -933,7 +1033,8 @@ function frame(now){
  const dt=Math.min(.1,(now-last)/1000);last=now;
  if(mode==='sim'){let t=dt*speed;while(t>0){const h=Math.min(.05,t);step(h);t-=h}}else liveMove(dt);
  phanStep(dt*speed);if(sel&&sel.phan&&sel!==PHAN){sel=null;follow=false;showSel()}
- if(follow&&sel&&(sel===PHAN||!sel.train&&planes.includes(sel))){const nu=lerp(cam.u,sel.u,.08),nv=lerp(cam.v,sel.v,.08);if(Math.abs(nu-cam.u)>.3||Math.abs(nv-cam.v)>.3){cam.u=nu;cam.v=nv;dirty=true}}
+ eagleStep(dt*speed);if(sel&&sel.eagle&&sel!==EAGLE){sel=null;follow=false;showSel()}
+ if(follow&&sel&&(sel===PHAN||sel===EAGLE||!sel.train&&planes.includes(sel))){const nu=lerp(cam.u,sel.u,.08),nv=lerp(cam.v,sel.v,.08);if(Math.abs(nu-cam.u)>.3||Math.abs(nv-cam.v)>.3){cam.u=nu;cam.v=nv;dirty=true}}
  if(W&&H)render(now);
  if((uiT+=dt)>.5){uiT=0;updateSel();updateList();
   document.getElementById('clock').innerHTML='PHL <b>'+new Date().toLocaleTimeString('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit'})+'</b>'}
@@ -941,6 +1042,6 @@ function frame(now){
 }
 showSel();
 requestAnimationFrame(frame);
-window.__tiny={planes:()=>planes,step,trains:()=>TR,cam,STN,railAt};
+window.__tiny={eagle:()=>EAGLE,eagleGo,planes:()=>planes,step,trains:()=>TR,cam,STN,railAt};
 }
 </script>
