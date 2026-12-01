@@ -36,6 +36,7 @@ a{color:var(--sign)}
 .chip.sim{background:var(--sign);color:#000;border-color:var(--sign);cursor:help}
 .chip.live{background:#0d6b3a;border-color:#11a35a}
 .chip.rec{background:#1d4f8a;border-color:#3b7bd1}
+.srcpick{display:flex;border:1px solid #3d4246;border-radius:4px;overflow:hidden;background:rgba(0,0,0,.6)}.srcpick a{font:600 14px/1 var(--cond);color:var(--muted);text-decoration:none;padding:7px 9px;white-space:nowrap}.srcpick a+a{border-left:1px solid #3d4246}.srcpick a:hover{color:var(--ink)}.srcpick a[aria-current=true]{color:#000;background:var(--sign)}.srcpick a[data-m=live][aria-current=true]{color:var(--ink);background:#0d6b3a}.srcpick a[data-m=rec][aria-current=true]{color:var(--ink);background:#1d4f8a}.srcpick a:focus-visible{outline:2px solid var(--sign);outline-offset:-2px}
 a.chip.sw{color:var(--muted);text-decoration:none;background:rgba(0,0,0,.45)}a.chip.sw:hover{color:var(--ink);border-color:var(--ink)}
 .panel{position:fixed;right:max(14px,env(safe-area-inset-right));top:96px;bottom:84px;width:320px;background:var(--glass);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:10px;display:flex;flex-direction:column;overflow:hidden}
 .panel .scroll{overflow:auto;flex:1;overscroll-behavior:contain}
@@ -118,7 +119,7 @@ dialog.attr .x{position:absolute;top:10px;right:10px;font:600 14px/1 var(--cond)
   <span class="chip" id="wind">Wind</span>
   <span class="chip" id="flow">Runways</span>
   <span class="chip sim" id="mode">Simulated planes</span>
-  <a class="chip sw" id="srcsw" href="?replay">Play recording</a>
+  <span class="srcpick" id="srcpick" role="group" aria-label="Where the planes come from"><a data-m="live" href="?live">Live</a><a data-m="sim" href="./">Simulated</a><a data-m="rec" href="?replay">Recorded</a></span>
   <button class="chip attr" id="attrBtn" aria-haspopup="dialog">Attribution</button>
  </div>
 </header>

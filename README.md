@@ -28,11 +28,15 @@ python3 src/serve.py
 
 Then open http://localhost:8000/?replay (or http://localhost:8000/2d/?replay for the flat map). The pages are built from the files in `src/`: edit `src/3d.src.html` for the 3D page and `src/tiny-phl.src.html` for the flat map and the shared map, traffic and weather code, save, and reload the page. `serve.py` rebuilds the pages whenever something in `src/` has changed, so you never run the build by hand. Run `git pull` to pick up a new recording from the Record PHL traffic workflow.
 
-Without `?replay` the local page asks the Worker for live planes. The Worker answers pages on localhost and 127.0.0.1 as well as the published site.
+With `?live` the local page asks the Worker for live planes. The Worker answers pages on localhost and 127.0.0.1 as well as the published site.
 
-## Replay mode for testing
+## Where the planes come from
 
-Add `?replay` to either page (or press **Play recording** next to the planes chip) to play a recorded stretch of real PHL traffic and the weather observed at the time, instead of calling the live feed. It loops, and the "Update every" setting still applies, so planes glide between updates just as they do live. **Go live** switches back.
+Both pages have a **Live / Simulated / Recorded** switch in the header, and open on **Simulated**.
+
+- **Simulated** (no query, the default): made-up flights that follow typical PHL airlines and runway use. Weather and ATIS are still live.
+- **Live** (`?live`): real planes from the Worker, which asks the public ADS-B feeds. If no feed answers, the planes fall back to simulated until one does.
+- **Recorded** (`?replay`): a recorded stretch of real PHL traffic and the weather observed at the time. It loops, and the "Update every" setting still applies, so planes glide between updates just as they do live.
 
 - https://raygilbert.github.io/tiny-phl/?replay
 - https://raygilbert.github.io/tiny-phl/2d/?replay

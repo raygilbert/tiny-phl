@@ -25,6 +25,7 @@ a{color:var(--sign)}
 .chip.sim{background:var(--sign);color:#000;border-color:var(--sign)}
 .chip.live{background:#0d6b3a;border-color:#11a35a}
 .chip.rec{background:#1d4f8a;border-color:#3b7bd1}
+.srcpick{display:flex;border:1px solid #3d4246;border-radius:4px;overflow:hidden;background:rgba(0,0,0,.6)}.srcpick a{font:600 14px/1 var(--cond);color:var(--muted);text-decoration:none;padding:7px 9px;white-space:nowrap}.srcpick a+a{border-left:1px solid #3d4246}.srcpick a:hover{color:var(--ink)}.srcpick a[aria-current=true]{color:#000;background:var(--sign)}.srcpick a[data-m=live][aria-current=true]{color:var(--ink);background:#0d6b3a}.srcpick a[data-m=rec][aria-current=true]{color:var(--ink);background:#1d4f8a}.srcpick a:focus-visible{outline:2px solid var(--sign);outline-offset:-2px}
 a.chip.sw{color:var(--muted);text-decoration:none;background:transparent}a.chip.sw:hover{color:var(--ink);border-color:var(--ink)}
 .stage{display:grid;grid-template-columns:minmax(0,1fr) 320px;min-height:0}
 .field{position:relative;min-height:360px;background:#7aa35a;overflow:hidden;touch-action:none;cursor:grab}
@@ -104,7 +105,7 @@ dialog.attr .x{position:absolute;top:10px;right:10px;font:600 14px/1 var(--cond)
   <span class="chip" id="wind">Wind</span>
   <span class="chip" id="flow">Flow</span>
   <span class="chip sim" id="mode">Simulated planes</span>
-  <a class="chip sw" id="srcsw" href="?replay">Play recording</a>
+  <span class="srcpick" id="srcpick" role="group" aria-label="Where the planes come from"><a data-m="live" href="?live">Live</a><a data-m="sim" href="./">Simulated</a><a data-m="rec" href="?replay">Recorded</a></span>
   <button class="chip attr" id="attrBtn" aria-haspopup="dialog">Attribution</button>
  </div>
 </header>
@@ -513,7 +514,9 @@ let mode='sim';
 /* Replay: open the page with ?replay to play a recorded stretch of real PHL traffic and weather
    (replay/phl-traffic.json, recorded by tools/record-traffic.mjs) instead of the live feed. It loops,
    and the "Update every" setting still applies, so it behaves like live traffic without calling any feed. */
-const REPLAY=new URLSearchParams(location.search).has('replay');
+/* Where the planes come from: Simulated by default, Live with ?live, Recorded with ?replay. */
+const QS=new URLSearchParams(location.search),SRCMODE=QS.has('replay')?'rec':QS.has('live')?'live':'sim';
+const REPLAY=SRCMODE==='rec';
 const ROOT=/\/(2d|3d)(\/|\/index\.html)?$/.test(location.pathname)?'../':'';
 let rec=null,recP=null,recT0=0,recLoop=-1;
 const loadRec=()=>recP||(recP=fetch(ROOT+'replay/phl-traffic.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(j=>{if(!j.frames||!j.frames.length)throw 0;rec=j;recT0=performance.now();return j}).catch(e=>{recP=null;throw e}));
@@ -522,9 +525,9 @@ function recFrame(){const F=rec.frames,dur=F[F.length-1].t+(rec.interval||10),e=
  let f=F[0];for(const x of F){if(x.t<=t)f=x;else break}
  if(loop!==recLoop){if(recLoop>=0)planes=[];recLoop=loop}
  return f.ac.map(a=>{const o={};rec.fields.forEach((k,i)=>{if(a[i]!=null)o[k]=a[i]});const inf=(rec.info||{})[o.hex]||[];(rec.infoFields||[]).forEach((k,i)=>{if(inf[i]!=null)o[k]=inf[i]});return o})}
-{const a=document.getElementById('srcsw');if(a){const q=new URLSearchParams(location.search);q.delete('replay');const rest=q.toString();
- a.href=location.pathname+(REPLAY?(rest?'?'+rest:''):'?replay'+(rest?'&'+rest:''));a.textContent=REPLAY?'Go live':'Play recording';
- a.title=REPLAY?'Back to live planes':'Play a recorded stretch of real PHL traffic, for testing'}}
+{const box=document.getElementById('srcpick');if(box){const q=new URLSearchParams(location.search);q.delete('replay');q.delete('live');const rest=q.toString();
+ const tip={live:'Real planes near PHL right now, from public ADS-B feeds',sim:'Made-up flights that follow typical PHL airlines and runway use',rec:'A recorded stretch of real PHL traffic, playing on a loop'};
+ for(const a of box.querySelectorAll('a')){const m=a.dataset.m,k=m==='live'?'live':m==='rec'?'replay':'';a.href=location.pathname+(k?'?'+k+(rest?'&'+rest:''):(rest?'?'+rest:''));a.title=tip[m];if(m===SRCMODE)a.setAttribute('aria-current','true')}}}
 /* Plane feeds, tried in order. Most free ADS-B APIs do not allow calls from a web page (no CORS),
    so the page reads them through the small Cloudflare Worker in worker/flights.js.
    Set PROXY to that Worker's address once it is deployed. */
@@ -589,6 +592,7 @@ const again=ms=>{clearTimeout(liveT);liveT=setTimeout(tryLive,ms)};
 async function fetchSrc(x){const ac=new AbortController();const to=setTimeout(()=>ac.abort(),9000);try{const r=await fetch(x.u,{signal:ac.signal,cache:'no-store'});if(!r.ok)throw 0;const j=await r.json();const a=x.p(j);if(!Array.isArray(a))throw 0;if(x.proxy&&j.src)x.n=String(j.src).slice(0,24);return a}finally{clearTimeout(to)}}
 function stamp(){const m=document.getElementById('mode');if(REPLAY&&rec&&lastFix){m.title='Recorded traffic from '+recWhen()+' ET, playing on a loop. Planes glide between updates.';return}if(mode==='live'&&lastFix)m.title='Last update '+new Date(lastFix).toLocaleTimeString('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit',second:'2-digit'})+'. Planes glide between updates.'}
 async function tryLive(){
+ if(SRCMODE==='sim'){document.getElementById('mode').title='Simulated flights: the airlines, types and runway use follow PHL patterns, but the flights are made up.';return}
  let list=null;
  if(REPLAY){try{await loadRec();list=recFrame()}catch(e){}}
  else{
