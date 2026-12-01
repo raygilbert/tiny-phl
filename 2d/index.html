@@ -190,7 +190,42 @@ const TOPV=(()=>{const pts=[];for(const t of TERM)pts.push(...t.p);for(const a o
  return u=>{let m=V1+260;const k0=Math.round(u/150);for(let k=k0-3;k<=k0+3;k++)if(B[k]!=null)m=Math.max(m,B[k]);return m+170}})();
 
 /* ---------- airlines and fleet ---------- */
-const TYPES={A319:['Airbus A319',33.8,35.8,2],A320:['Airbus A320',37.6,35.8,2],A20N:['Airbus A320neo',37.6,35.8,2],A321:['Airbus A321',44.5,35.8,2],A21N:['Airbus A321neo',44.5,35.8,2],B738:['Boeing 737-800',39.5,35.8,2],B38M:['Boeing 737 MAX 8',39.5,35.9,2],B737:['Boeing 737-700',33.6,35.8,2],B739:['Boeing 737-900',42.1,35.8,2],E75L:['Embraer 175',31.7,26,2],E145:['Embraer ERJ-145',29.9,20,2],CRJ9:['Bombardier CRJ-900',36.2,24.9,2],BCS3:['Airbus A220-300',38.7,35.1,2],B712:['Boeing 717',37.8,28.4,2],B772:['Boeing 777-200',63.7,60.9,2],A333:['Airbus A330-300',63.7,60.3,2],B788:['Boeing 787-8',56.7,60.1,2],B763:['Boeing 767-300',54.9,47.6,2],B744:['Boeing 747-400',70.6,64.4,4]};
+const TYPES={
+ A318:['Airbus A318',31.4,34.1,2],A319:['Airbus A319',33.8,34.1,2],A320:['Airbus A320',37.6,34.1,2],A321:['Airbus A321',44.5,35.8,2],
+ A19N:['Airbus A319neo',33.8,35.8,2],A20N:['Airbus A320neo',37.6,35.8,2],A21N:['Airbus A321neo',44.5,35.8,2],
+ BCS1:['Airbus A220-100',35,35.1,2],BCS3:['Airbus A220-300',38.7,35.1,2],
+ B736:['Boeing 737-600',31.2,35.8,2],B737:['Boeing 737-700',33.6,35.8,2],B738:['Boeing 737-800',39.5,35.8,2],B739:['Boeing 737-900',42.1,35.8,2],
+ B37M:['Boeing 737 MAX 7',35.6,35.9,2],B38M:['Boeing 737 MAX 8',39.5,35.9,2],B39M:['Boeing 737 MAX 9',42.2,35.9,2],B3XM:['Boeing 737 MAX 10',43.8,35.9,2],
+ B712:['Boeing 717',37.8,28.4,2],MD88:['McDonnell Douglas MD-88',45.1,32.9,2],MD90:['McDonnell Douglas MD-90',46.5,32.9,2],
+ B752:['Boeing 757-200',47.3,41.1,2],B753:['Boeing 757-300',54.4,41.1,2],
+ B762:['Boeing 767-200',48.5,47.6,2],B763:['Boeing 767-300',54.9,47.6,2],B764:['Boeing 767-400',61.4,51.9,2],
+ B772:['Boeing 777-200',63.7,60.9,2],B77L:['Boeing 777-200LR',63.7,64.8,2],B77W:['Boeing 777-300ER',73.9,64.8,2],B778:['Boeing 777-8',70.9,71.8,2],B779:['Boeing 777-9',76.7,71.8,2],
+ B788:['Boeing 787-8',56.7,60.1,2],B789:['Boeing 787-9',62.8,60.1,2],B78X:['Boeing 787-10',68.3,60.1,2],
+ B744:['Boeing 747-400',70.6,64.4,4],B748:['Boeing 747-8',76.3,68.4,4],
+ A306:['Airbus A300-600',54.1,44.8,2],A332:['Airbus A330-200',58.8,60.3,2],A333:['Airbus A330-300',63.7,60.3,2],A339:['Airbus A330-900',63.7,64,2],
+ A359:['Airbus A350-900',66.8,64.8,2],A35K:['Airbus A350-1000',73.8,64.8,2],A346:['Airbus A340-600',75.4,63.5,4],A388:['Airbus A380',72.7,79.8,4],MD11:['McDonnell Douglas MD-11',61.2,52,2],
+ E170:['Embraer 170',29.9,26,2],E75S:['Embraer 175',31.7,26,2],E75L:['Embraer 175',31.7,28.7,2],E190:['Embraer 190',36.2,28.7,2],E195:['Embraer 195',38.7,28.7,2],E290:['Embraer 190-E2',36.3,33.7,2],E295:['Embraer 195-E2',41.5,35.1,2],
+ E135:['Embraer ERJ-135',26.3,20,2],E145:['Embraer ERJ-145',29.9,20,2],E45X:['Embraer ERJ-145XR',29.9,21,2],
+ CRJ1:['Bombardier CRJ-100',26.8,21.2,2],CRJ2:['Bombardier CRJ-200',26.8,21.2,2],CRJ7:['Bombardier CRJ-700',32.5,23.2,2],CRJ9:['Bombardier CRJ-900',36.4,24.9,2],CRJX:['Bombardier CRJ-1000',39.1,26.2,2],
+ DH8A:['De Havilland Dash 8-100',22.3,25.9,2],DH8C:['De Havilland Dash 8-300',25.7,27.4,2],DH8D:['De Havilland Dash 8-400',32.8,28.4,2],AT45:['ATR 42',22.7,24.6,2],AT72:['ATR 72',27.2,27,2],AT76:['ATR 72-600',27.2,27,2],SF34:['Saab 340',19.7,21.4,2],B190:['Beechcraft 1900',17.6,17.7,2],
+ C25A:['Cessna Citation CJ2',14.5,15.1,2],C25B:['Cessna Citation CJ3',15.6,16.3,2],C25C:['Cessna Citation CJ4',16.3,15.5,2],C525:['Cessna CitationJet',13,14.3,2],C510:['Cessna Citation Mustang',12.4,13.2,2],
+ C550:['Cessna Citation II',14.4,15.9,2],C560:['Cessna Citation V',14.9,15.9,2],C56X:['Cessna Citation Excel',15.8,17,2],C680:['Cessna Citation Sovereign',19.4,22,2],C68A:['Cessna Citation Latitude',19,22.1,2],C700:['Cessna Citation Longitude',22.3,20.7,2],C750:['Cessna Citation X',22,21.1,2],
+ E50P:['Embraer Phenom 100',12.8,12.3,2],E55P:['Embraer Phenom 300',15.9,16.2,2],E545:['Embraer Legacy 450',19.7,20.3,2],E550:['Embraer Praetor 600',20.7,21.5,2],E35L:['Embraer Legacy 600',26.3,21.2,2],
+ CL30:['Bombardier Challenger 300',20.9,19.5,2],CL35:['Bombardier Challenger 350',20.9,21,2],CL60:['Bombardier Challenger 600',20.9,19.6,2],GL5T:['Bombardier Global 5000',29.5,28.7,2],GLEX:['Bombardier Global Express',30.3,28.7,2],GL7T:['Bombardier Global 7500',33.8,31.7,2],
+ GLF4:['Gulfstream IV',26.9,23.7,2],GLF5:['Gulfstream V',29.4,28.5,2],GLF6:['Gulfstream G650',30.4,30.4,2],GA6C:['Gulfstream G600',29.4,28.9,2],G280:['Gulfstream G280',20.3,19.2,2],
+ LJ35:['Learjet 35',14.8,12,2],LJ45:['Learjet 45',17.7,14.6,2],LJ60:['Learjet 60',17.9,13.4,2],LJ75:['Learjet 75',17.7,15.5,2],H25B:['Hawker 800',15.6,15.7,2],
+ FA50:['Dassault Falcon 50',18.5,18.9,2],F900:['Dassault Falcon 900',20.2,19.3,2],FA7X:['Dassault Falcon 7X',23.2,26.2,2],FA8X:['Dassault Falcon 8X',24.5,26.3,2],F2TH:['Dassault Falcon 2000',20.2,21.4,2],
+ HDJT:['Honda HondaJet',13,12.1,2],PC24:['Pilatus PC-24',16.9,17,2],PC12:['Pilatus PC-12',14.4,16.3,1],TBM9:['Daher TBM 900',10.7,12.8,1],TBM7:['Daher TBM 700',10.7,12.7,1],
+ BE20:['Beechcraft King Air 200',13.3,16.6,2],BE30:['Beechcraft King Air 300',14.2,17.7,2],BE35:['Beechcraft King Air 350',14.2,17.7,2],BE9L:['Beechcraft King Air 90',10.8,15.3,2],BE58:['Beechcraft Baron',9.1,11.5,2],
+ C150:['Cessna 150',7.3,10.1,1],C152:['Cessna 152',7.3,10.1,1],C172:['Cessna 172',8.3,11,1],C182:['Cessna 182',8.8,11,1],C208:['Cessna Caravan',11.5,15.9,1],P28A:['Piper Cherokee',7.3,10.7,1],P28R:['Piper Arrow',7.5,10.8,1],P32R:['Piper Saratoga',8.4,11,1],PA34:['Piper Seneca',8.7,11.9,2],SR20:['Cirrus SR20',7.9,11.7,1],SR22:['Cirrus SR22',7.9,11.7,1],BE36:['Beechcraft Bonanza',8.4,10.2,1],DA40:['Diamond DA40',8.1,11.9,1],DA42:['Diamond DA42',8.6,13.4,2],
+ H60:['Sikorsky UH-60 Black Hawk',15.3,16.4,0],S76:['Sikorsky S-76',13.2,13.4,0],EC35:['Airbus H135',10.2,10.2,0],EC45:['Airbus H145',11.6,11,0],A139:['Leonardo AW139',13.8,13.8,0],A109:['Leonardo AW109',11.4,11,0],AS50:['Airbus H125',10.9,10.7,0],B407:['Bell 407',10.6,10.7,0],B06:['Bell 206',9.5,10.2,0],R44:['Robinson R44',9,10.1,0],
+ C17:['Boeing C-17 Globemaster III',53,51.8,4],C5M:['Lockheed C-5M Galaxy',75.3,67.9,4],C130:['Lockheed C-130 Hercules',29.8,40.4,4],C30J:['Lockheed C-130J Super Hercules',29.8,40.4,4],K35R:['Boeing KC-135R Stratotanker',41.5,39.9,4],KC46:['Boeing KC-46 Pegasus',50.5,48.1,2],C40:['Boeing C-40 Clipper',33.6,35.8,2],C32:['Boeing C-32',47.3,38.1,2],C12:['Beechcraft C-12 Huron',13.3,16.6,2],
+ SERV:['Airport service vehicle',6,2.4,0]
+};
+/* No type broadcast: guess from the emitter category, then the airline's usual fleet, then a private plane */
+function guessType(a,al,cs){const c=a.category||'';
+ if(c==='C1'||c==='C2'||c==='C3')return'SERV';if(c==='A7')return'EC35';if(c==='A1')return'C172';if(c==='A2')return'CL30';if(c==='A4')return'B752';if(c==='A5')return'B772';
+ if(al&&al.types&&al.types.length)return al.types[0];if(/^N\d/.test(cs||'')||/^N\d/.test(a.r||''))return c==='A3'?'A320':'C172';return'A320'}
 const AL=[
  {c:'AAL',iata:'AA',name:'American Airlines',w:38,types:['A321','A21N','A319','A320','B738'],use:'aa',tail:'#9fb3c8',stripe:'#c8102e',body:'#d9dde1'},
  {c:'RPA',iata:'AA',name:'American Eagle (Republic)',w:10,types:['E75L'],use:'reg',tail:'#9fb3c8',stripe:'#c8102e',body:'#e6e8ea'},
@@ -443,7 +478,7 @@ async function tryLive(){
   let p=planes.find(q=>q.hex===a.hex);
   const[u,v]=uv(a.lon,a.lat),gnd=a.alt_baro==='ground',alt=gnd?0:Math.max(0,(+a.alt_baro||0)*.3048-12);
   const cs=(a.flight||'').trim(),al=AL.find(x=>cs.startsWith(x.c))||{name:a.ownOp||'',iata:'',tail:'#8a949c',stripe:'#555',body:'#e6e8ea',use:'low'};
-  const type=TYPES[a.t]?a.t:'A320';
+  const type=TYPES[a.t]?a.t:guessType(a,AL.find(x=>cs.startsWith(x.c)),cs);
   if(!p){p={live:true,hex:a.hex,id:nextId++,u,v,alt,h:0};planes.push(p)}
   Object.assign(p,{al,type,tknown:!!TYPES[a.t],tu:u,tv:v,ta:alt,vs:gnd?0:(+a.baro_rate||0)*.00508,h:((90-(a.track??a.true_heading??0))*R),spd:(a.gs||0)*.5144,num:cs||a.r||a.hex,reg:a.r||'',desc:a.desc||(a.t?TYPES[type][0]:'Type not broadcast'),year:a.year,op:a.ownOp||'',kind:gnd?'gnd':'air',upd:performance.now(),
    status:gnd?((a.gs||0)>4?'Taxiing':'On the ground'):(a.baro_rate<-300?'Descending':a.baro_rate>300?'Climbing':'Flying')+' at '+Math.round((+a.alt_baro||0)/100)*100+' ft'});
