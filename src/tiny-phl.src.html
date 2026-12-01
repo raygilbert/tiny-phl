@@ -457,6 +457,11 @@ function trains(){
  return out;
 }
 const ease=x=>{x=clamp(x,0,1);return x*x*(3-2*x)};
+/* Which Silverliners run a trip. SEPTA doesn't publish the cars for each trip, so each train number gets a class and
+   length that stay the same every time it runs: about two in three are Silverliner IVs (SEPTA has 231 IVs, 120 Vs),
+   as two or three cars. */
+function trainKind(n){let h=2166136261;for(const c of String(n)){h^=c.charCodeAt(0);h=Math.imul(h,16777619)>>>0}const v=h%3===0;return{cls:v?'V':'IV',cars:(h>>>5)%3===0?2:3}}
+const trainDesc=n=>{const k=trainKind(n);return'Silverliner '+k.cls+', '+k.cars+' cars'};
 
 /* ---------- weather ---------- */
 let wdir='—',wspd=0,wg=0,wxLive=false,wxRec=false;
@@ -618,6 +623,19 @@ function poly(c,pts,a=0){c.beginPath();pts.forEach((p,i)=>{const x=sx(p[0]),y=sy
 function line(c,pts,a=0){c.beginPath();pts.forEach((p,i)=>{const x=sx(p[0]),y=sy(p[1],a);i?c.lineTo(x,y):c.moveTo(x,y)})}
 function setT(c,u,v,a,hx,hy,sc_=1){const z=cam.z*sc_;c.setTransform(DPR*hx*z,DPR*-hy*z*K,DPR*hy*z,DPR*hx*z*K,DPR*sx(u),DPR*sy(v,a))}
 
+/* a Silverliner seen from above: stainless roof, the class's roof gear, the side's paint along each edge, and the
+   blue over red band on the cab end. Drawn in metres with the cab end at x=f*12.95. */
+function drawCar2D(cls,f,pan){const c=ctx,L=25.9,W=cls==='IV'?3.04:3.2,hl=L/2,hw=W/2;
+ c.fillStyle='#b9bfc4';c.fillRect(-hl,-hw,L,W);
+ c.fillStyle=cls==='IV'?'#a6acb2':'#c9ced2';c.fillRect(-hl+.2,-hw+.35,L-.4,W-.7);
+ if(cls==='IV'){/* band of blue piers over a red stripe along each side */for(const y of[-hw,hw-.3]){c.fillStyle='#1f4ea3';c.fillRect(-hl+2.4,y,L-4.3,.3)}
+  c.fillStyle='#d8dce0';c.fillRect(f>0?hl-8.2:-hl+1,-1.05,7.2,2.1)}
+ else{for(const y of[-hw,hw-.3]){c.fillStyle='#d32330';c.fillRect(-hl,y,L,.15);c.fillStyle='#1f4ea3';c.fillRect(-hl,y+.15,L,.15)}
+  c.fillStyle='#9aa1a7';for(const x of[-hl+7,hl-7.5])c.fillRect(x-1.4,-.95,2.8,1.9)}
+ c.fillStyle=f>0?'#1f4ea3':'#d32330';c.fillRect(f>0?hl-.35:-hl,-hw,.35,W);c.fillStyle=f>0?'#d32330':'#1f4ea3';c.fillRect(f>0?hl-.6:-hl+.35,-hw,.25,W);
+ c.fillStyle='#1b2228';c.fillRect(f>0?hl-.95:-hl+.6,-hw+.4,.25,W-.8);
+ if(pan){const x=-f*(hl-5);c.strokeStyle='#2d3135';c.lineWidth=.22;c.beginPath();c.moveTo(x-.8,-.7);c.lineTo(x+.8,0);c.lineTo(x-.8,.7);c.moveTo(x+.8,-.85);c.lineTo(x+.8,.85);c.stroke()}}
+
 /* scenery generated once */
 seed=11;
 const ROWS=[];for(let u=-2900;u<3600;u+=70){const tv=TOPV(u)+60;for(let v=tv-tv%46+46;v<2600;v+=46){if(rnd()<.12)continue;const off=(Math.floor(v/46)%2)*30;const L=40+rnd()*26;ROWS.push([u+off,v,L,14,rnd()])}}
@@ -739,9 +757,10 @@ function render(now){
  const night=nightFactor();
  // trains
  TR=trains();
- for(const t of TR){for(let k=0;k<3;k++){const q=railAt(t.s+(t.d?-1:1)*k*26),dir=t.d?1:-1;
-  setT(ctx,q.u,q.v,10,Math.cos(q.h),Math.sin(q.h),1);ctx.fillStyle='#d6dadd';ctx.fillRect(-12.5,-1.6,25,3.2);ctx.fillStyle='#d8262d';ctx.fillRect(-12.5,-1.6,25,.8);ctx.fillStyle='#2b5fa8';ctx.fillRect(-12.5,.8,25,.8);
-  if(sel&&sel.train&&sel.n===t.n){ctx.strokeStyle='#ffcc00';ctx.lineWidth=1.2;ctx.strokeRect(-13.5,-2.6,27,5.2)}}}
+ for(const t of TR){const tk=trainKind(t.n),nc=tk.cars;for(let k=0;k<nc;k++){const q=railAt(t.s+(t.d?-1:1)*k*26);
+  /* f is +1 when this car's cab end points toward rising s: the lead car faces the way the train runs, the cars behind it face back */
+  const f=(t.d?1:-1)*(k>0?-1:1);setT(ctx,q.u,q.v,10,Math.cos(q.h),Math.sin(q.h),1);drawCar2D(tk.cls,f,k%2===1||(k===nc-1&&nc%2===1));
+  if(sel&&sel.train&&sel.n===t.n){ctx.strokeStyle='#ffcc00';ctx.lineWidth=1.2;ctx.strokeRect(-13.6,-2.4,27.2,4.8)}}}
  ctx.setTransform(1,0,0,1,0,0);
  // planes sorted by screen y
  const ps=PS();
@@ -774,7 +793,7 @@ const ft=m=>Math.round(m*3.281/10)*10,kt=ms=>Math.round(ms*1.944);
 function showSel(){
  if(!sel){selEl.innerHTML='<p class="h">Selected</p><p class="empty">Tap a plane or a train to see what it is and where it is going.</p>';return}
  if(sel.train){const t=TR.find(x=>x.n===sel.n);if(!t){sel=null;return showSel()}
-  selEl.innerHTML='<p class="h">Selected</p><div class="flt"><span class="tag">'+esc(t.n)+'</span><span class="air">SEPTA Airport Line<br>Silverliner train</span></div><p class="status">'+esc(t.label)+'</p><dl><dt>Toward</dt><dd>'+esc(t.dest)+'</dd><dt>Position</dt><dd>Estimated from the timetable</dd></dl>';return}
+  selEl.innerHTML='<p class="h">Selected</p><div class="flt"><span class="tag">'+esc(t.n)+'</span><span class="air">SEPTA Airport Line<br>'+esc(trainDesc(t.n))+'</span></div><p class="status">'+esc(t.label)+'</p><dl><dt>Toward</dt><dd>'+esc(t.dest)+'</dd><dt>Position</dt><dd>Estimated from the timetable</dd></dl>';return}
  const p=sel,ty=TYPES[p.type]||TYPES.A320;
  const rows=p.live?[['Registration',p.reg||'Not broadcast'],['Aircraft',p.desc],['Operator',p.op||p.al.name||'—'],['Age',p.year?(new Date().getFullYear()-p.year)+' years (built '+p.year+')':'Not known'],['Altitude',p.alt>0?ft(p.alt/.3048*.3048)+' ft':'On the ground'],['Speed',kt(p.spd)+' kt']]
   :[[p.kind==='arr'?'From':p.kind==='dep'?'To':'Next to',p.city],['Gate area',p.gate?p.gate.pier.name:'Off the gate'],['Altitude',p.alt>1?ft(p.alt)+' ft':'On the ground'],['Speed',kt(p.spd)+' kt']];
@@ -820,6 +839,6 @@ function frame(now){
 }
 showSel();
 requestAnimationFrame(frame);
-window.__tiny={planes:()=>planes,step,trains:()=>TR,cam,STN};
+window.__tiny={planes:()=>planes,step,trains:()=>TR,cam,STN,railAt};
 }
 </script>

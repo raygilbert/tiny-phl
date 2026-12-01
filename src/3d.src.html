@@ -450,11 +450,87 @@ const RAILY=9;
  const rails=[];for(const o of[-1.8,1.8])rails.push(ribbonGeo(RAIL.map((p,i)=>{const q=railAt(RAILS[i]);return[p[0]-Math.sin(q.h)*o,p[1]+Math.cos(q.h)*o]}),1.2,RAILY+.02));scene.add(new THREE.Mesh(mergeGeometries(rails),mat('#5c5650',{roughness:.6,metalness:.4})));
  const st=[];for(const k in STN){const q=railAt(STN[k].s),side=k==='W'?1:-1;const ox=-Math.sin(q.h)*side*7.5,oy=Math.cos(q.h)*side*7.5;st.push(boxAt(110,1,5,0,0,0).rotateY(q.h).translate(q.u+ox,RAILY,-(q.v+oy)),boxAt(110,.5,6.5,0,0,0).rotateY(q.h).translate(q.u+ox,RAILY+4.6,-(q.v+oy)))}
  const sm=new THREE.Mesh(mergeGeometries(st),mat('#d8d4cc'));sm.castShadow=true;scene.add(sm)}
-const trainTex=canvasTex(256,64,(g,w,h)=>{g.fillStyle='#d4d8dc';g.fillRect(0,0,w,h);g.fillStyle='#1d2730';for(let x=10;x<w-10;x+=22)g.fillRect(x,14,16,14);g.fillStyle='#c8102e';g.fillRect(0,34,w,5);g.fillStyle='#1f4e9c';g.fillRect(0,41,w,5);g.fillStyle='#9aa0a6';g.fillRect(0,h-6,w,6)});
-const carGeo=new THREE.BoxGeometry(25,3.9,3.2).translate(0,RAILY+2.2,0);
-const trainMat=new THREE.MeshStandardMaterial({map:trainTex,roughness:.35,metalness:.55});
+/* ---------- SEPTA Silverliners: each car built from the real class's size, doors, windows, roof and paint ----------
+   Silverliner IV (GE, 1974-76): 25.9 m long, 3.04 m wide, 4.39 m tall; ribbed stainless sides, small windows set in a
+   band of blue piers over a red stripe, doors at the ends only, a windowed plug where centre doors were planned, a
+   roof hump over the brake grids, and a flat cab with the blue and red band, the S logo and SEPTA across it.
+   Silverliner V (Hyundai Rotem, 2010-13): 25.9 m long, 3.2 m wide, 4.47 m tall; smooth stainless, big windows, doors
+   at the quarter points plus one beside, a blue over red block at the cab end with the white S chevron, sweeping up
+   into thin blue and red lines over the windows, and the same blue over red band across the cab. */
+const TRK={IV:{L:25.9,W:3.04,H:2.95},V:{L:25.9,W:3.2,H:3.02}};
+const TBL='#1f4ea3',TRD='#d32330',TSS='#c4c9ce';
+function sChev(g,x,y,s,col){/* SEPTA's S, drawn as its angular stroke */g.save();g.translate(x,y);g.scale(s,s);g.strokeStyle=col;g.lineWidth=.2;g.lineJoin='miter';g.beginPath();g.moveTo(.42,-.5);g.lineTo(-.32,-.5);g.lineTo(.32,.02);g.lineTo(-.42,.5);g.stroke();g.restore()}
+function trainSide(cls,cabRight,lit){const K=TRK[cls],PX=40,w=Math.round(K.L*PX),h=Math.round(K.H*PX);
+ return canvasTex(w,h,(g)=>{const X=m=>(cabRight?K.L-m:m)*PX,Y=m=>(K.H-m)*PX,R=(a,b,y0,y1)=>{const x0=X(a),x1=X(b);g.fillRect(Math.min(x0,x1),Y(y1),Math.abs(x1-x0),Y(y0)-Y(y1))};
+  /* a and b are metres from the cab end, y0 and y1 metres up from the bottom of the side */
+  g.fillStyle=lit?'#000':TSS;g.fillRect(0,0,w,h);
+  const win=lit?'#ffe9b0':'#1c242c';
+  if(cls==='IV'){
+   if(!lit){for(let x=0;x<w;x+=5){g.fillStyle=x%10?'rgba(255,255,255,.18)':'rgba(0,0,0,.14)';g.fillRect(x,Y(1.25),2,Y(.12)-Y(1.25));g.fillRect(x,Y(2.85),2,Y(2.36)-Y(2.85))}
+    g.fillStyle=TRD;R(2.4,K.L-1.9,1.28,1.46);g.fillStyle=TBL;R(2.4,K.L-1.9,1.46,2.27);g.fillStyle='rgba(255,255,255,.85)';R(2.4,K.L-1.9,1.255,1.28);R(2.4,K.L-1.9,2.27,2.295);
+    /* doors at both ends, the cab window, the windowed plug in the middle */
+    g.fillStyle='#9aa1a8';R(1.05,2.25,.08,2.62);R(K.L-1.65,K.L-.45,.08,2.62);g.fillStyle=TSS;R(1.1,2.2,.12,2.58);R(K.L-1.6,K.L-.5,.12,2.58);
+    g.strokeStyle='#8a9198';g.lineWidth=1.5;const c0=K.L/2-1.5;g.strokeRect(Math.min(X(c0),X(c0+3)),Y(2.6),Math.abs(X(c0+3)-X(c0)),Y(.15)-Y(2.6));
+}
+   g.fillStyle=win;for(let m=2.65;m<K.L-2.3;m+=1.62)R(m,m+1.08,1.53,2.2);
+   R(.2,.9,1.5,2.25);R(1.3,2.0,1.6,2.3);R(K.L-1.4,K.L-.7,1.6,2.3);
+   if(!lit){g.fillStyle=TBL;R(4.0,4.75,.62,1.0);sChev(g,X(4.375),Y(.81),PX*.32,'#fff')}
+  }else{
+   if(!lit){g.fillStyle='rgba(0,0,0,.08)';for(let m=2;m<K.L;m+=2.6)R(m,m+.03,.1,2.9);
+    /* doors: quarter points, and one more beside the far one */
+    for(const d of[K.L*.25,K.L*.75,K.L*.75+1.55]){g.fillStyle='#8f969d';R(d-.68,d+.68,.05,2.75);g.fillStyle='#b9bfc5';R(d-.64,d-.02,.08,2.7);R(d+.02,d+.64,.08,2.7)}
+    /* the cab-end block, the sweep, and the thin lines over the windows */
+    g.fillStyle=TRD;R(0,3.2,.45,.95);g.fillStyle=TBL;R(0,3.2,.95,1.32);
+    g.beginPath();g.moveTo(X(3.2),Y(.45));g.lineTo(X(4.4),Y(.45));g.lineTo(X(6.4),Y(2.55));g.lineTo(X(K.L),Y(2.55));g.lineTo(X(K.L),Y(2.66));g.lineTo(X(5.9),Y(2.66));g.lineTo(X(3.2),Y(.95));g.closePath();g.fillStyle=TRD;g.fill();
+    g.beginPath();g.moveTo(X(3.2),Y(.95));g.lineTo(X(5.9),Y(2.66));g.lineTo(X(K.L),Y(2.66));g.lineTo(X(K.L),Y(2.78));g.lineTo(X(5.6),Y(2.78));g.lineTo(X(3.2),Y(1.32));g.closePath();g.fillStyle=TBL;g.fill();
+    sChev(g,X(2.3),Y(.88),PX*.55,'#fff');g.fillStyle='#3a5a8c';g.font='700 '+(PX*.42)+'px sans-serif';g.textAlign='center';g.fillText('SEPTA',X(5.6),Y(.62))}
+   g.fillStyle=win;const ww=[];for(let m=2.4;m<K.L-.6;m+=2.05){const a=m,b=m+1.55;if([K.L*.25,K.L*.75,K.L*.75+1.55].some(d=>b>d-.8&&a<d+.8))continue;ww.push([a,b])}
+   for(const[a,b]of ww)R(a,b,1.42,2.42);R(.25,1.35,1.5,2.45);
+  }});}
+function trainFront(cls,lit){const K=TRK[cls],PX=80,w=Math.round(K.W*PX),h=Math.round(K.H*PX);
+ return canvasTex(w,h,(g)=>{const R=(x0,x1,y0,y1)=>g.fillRect(x0*PX,(K.H-y1)*PX,(x1-x0)*PX,(y1-y0)*PX),Wd=K.W;
+  g.fillStyle=lit?'#000':TSS;g.fillRect(0,0,w,h);const win=lit?'#ffe9b0':'#1a2128';
+  if(!lit){g.fillStyle='#4a4f55';R(0,Wd,0,.28);g.fillStyle='#9ba2a9';R(Wd/2-.38,Wd/2+.38,.3,2.62);g.fillStyle=TSS;R(Wd/2-.34,Wd/2+.34,.34,2.58)}
+  if(cls==='IV'){
+   if(!lit){g.fillStyle=TRD;R(.08,Wd/2-.42,1.22,1.34);R(Wd/2+.42,Wd-.08,1.22,1.34);g.fillStyle=TBL;R(.08,Wd/2-.42,1.34,1.6);R(Wd/2+.42,Wd-.08,1.34,1.6);
+    sChev(g,.62*PX,(K.H-1.47)*PX,PX*.2,'#fff');g.fillStyle='#fff';g.font='700 '+(PX*.17)+'px sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText('SEPTA',(Wd-.62)*PX,(K.H-1.47)*PX);
+    g.fillStyle='#14181c';R(Wd/2-.45,Wd/2+.45,2.66,2.86)}
+   g.fillStyle=win;R(.22,.95,1.72,2.4);R(Wd/2-.26,Wd/2+.26,1.72,2.45);R(Wd-.95,Wd-.22,1.72,2.4);
+   g.fillStyle=lit?'#fff':'#f4f1e2';for(const x of[.55,Wd-.55]){g.beginPath();g.arc(x*PX,(K.H-1.0)*PX,.12*PX,0,7);g.fill()}
+   g.fillStyle=lit?'#ff6a5a':'#b8322c';for(const x of[.2,Wd-.2]){g.beginPath();g.arc(x*PX,(K.H-2.7)*PX,.06*PX,0,7);g.fill()}
+   if(lit){g.fillStyle='#ffb347';R(Wd/2-.4,Wd/2+.4,2.7,2.82)}
+  }else{
+   if(!lit){g.fillStyle=TRD;R(0,Wd,.5,.98);g.fillStyle=TBL;R(0,Wd,.98,1.34);g.fillStyle=TSS;R(Wd/2-.34,Wd/2+.34,.5,1.34);sChev(g,.65*PX,(K.H-.92)*PX,PX*.36,'#fff');
+    g.fillStyle='#14181c';R(.3,1.0,2.66,2.9)}
+   g.fillStyle=win;R(.15,1.05,1.55,2.58);R(Wd/2-.26,Wd/2+.26,1.6,2.5);R(Wd-1.05,Wd-.15,1.55,2.58);
+   g.fillStyle=lit?'#fff':'#f4f1e2';for(const x of[.42,Wd-.42]){g.beginPath();g.arc(x*PX,(K.H-.3)*PX,.1*PX,0,7);g.fill()}
+   if(lit){g.fillStyle='#ffb347';R(.34,.96,2.7,2.86)}
+  }});}
+const TMAT={};
+function trainMats(cls){if(TMAT[cls])return TMAT[cls];const m=(map,em)=>new THREE.MeshStandardMaterial({map,roughness:.32,metalness:.5,emissive:'#ffffff',emissiveMap:em,emissiveIntensity:0});
+ return TMAT[cls]={sideR:m(trainSide(cls,true),trainSide(cls,true,true)),sideL:m(trainSide(cls,false),trainSide(cls,false,true)),front:m(trainFront(cls),trainFront(cls,true)),
+  roof:new THREE.MeshStandardMaterial({color:cls==='IV'?'#a9afb5':'#b4babf',roughness:.45,metalness:.5}),dark:new THREE.MeshStandardMaterial({color:'#2d3135',roughness:.8,metalness:.3})}}
+const trainTpl={};
+/* one car, cab end toward +x; pan marks the car of a pair that carries the pantograph */
+function trainCar(cls,pan){const key=cls+(pan?'p':'');if(trainTpl[key])return trainTpl[key].clone();const K=TRK[cls],M=trainMats(cls),L=K.L,W=K.W,H=K.H,y0=RAILY+1.05,top=y0+H,g=new THREE.Group();
+ const add=(geo,mat)=>{const o=new THREE.Mesh(geo,mat);o.castShadow=true;g.add(o)};
+ add(new THREE.PlaneGeometry(L,H).translate(0,y0+H/2,W/2),M.sideR);
+ add(new THREE.PlaneGeometry(L,H).rotateY(Math.PI).translate(0,y0+H/2,-W/2),M.sideL);
+ add(mergeGeometries([new THREE.PlaneGeometry(W,H).rotateY(Math.PI/2).translate(L/2,y0+H/2,0),new THREE.PlaneGeometry(W,H).rotateY(-Math.PI/2).translate(-L/2,y0+H/2,0)]),M.front);
+ const rf=[new THREE.CylinderGeometry(W/2,W/2,L-.02,18).rotateZ(Math.PI/2).scale(1,.24,1).translate(0,top,0)];
+ if(cls==='IV')rf.push(boxAt(7.2,.34,2.1,L/2-4.6,top+.26,0));else rf.push(boxAt(2.8,.34,1.9,-L/2+7,top+.3,0),boxAt(2.8,.34,1.9,L/2-7.5,top+.3,0));
+ add(mergeGeometries(rf),M.roof);
+ const dk=[boxAt(L-.1,.12,W-.04,0,y0+.04,0),boxAt(L-7.5,.75,W-.7,0,y0-.38,0),boxAt(3,.8,2.5,L/2-3.1,RAILY+.5,0),boxAt(3,.8,2.5,-L/2+3.1,RAILY+.5,0)];
+ if(pan){const px=-L/2+5,py=top+.36;dk.push(boxAt(1.6,.14,1.3,px,py,0));
+  for(const s of[-1,1]){const a=boxAt(1.5,.06,.06,0,0,0);a.rotateZ(.55);a.translate(px+.6,py+.42,s*.45);dk.push(a);const b=boxAt(1.5,.06,.06,0,0,0);b.rotateZ(-.55);b.translate(px+.6,py+1.2,s*.45);dk.push(b)}
+  dk.push(boxAt(.12,.06,1.7,px,py+1.6,0))}
+ add(mergeGeometries(dk),M.dark);
+ trainTpl[key]=g;return g.clone()}
 const trainPool=[];
-function trainMesh(i){if(trainPool[i])return trainPool[i];const g=new THREE.Group();for(let k=0;k<3;k++){const m=new THREE.Mesh(carGeo,trainMat);m.castShadow=true;g.add(m)}scene.add(g);trainPool[i]=g;return g}
+/* a train's cars, rebuilt only when its class or length changes */
+function trainMesh(i,t){const k=trainKind(t.n),sig=k.cls+k.cars;let g=trainPool[i];if(g&&g.userData.sig===sig)return g;if(g)scene.remove(g);
+ g=new THREE.Group();g.userData.sig=sig;for(let c=0;c<k.cars;c++){/* pairs: the second car of each pair carries the pantograph */g.add(trainCar(k.cls,c%2===1||(c===k.cars-1&&k.cars%2===1)))}scene.add(g);trainPool[i]=g;return g}
+function trainNight(n){for(const k in TMAT){const M=TMAT[k];M.sideR.emissiveIntensity=M.sideL.emissiveIntensity=M.front.emissiveIntensity=n*.9}}
 
 /* ---------- aircraft: a model per type, painted in its airline's colours ---------- */
 /* Shapes come from each ICAO type's real length, span and fuselage width (TYPES and SH), with the
@@ -838,7 +914,7 @@ function updateSky(){const s=sunAt(new Date(Date.now()+T_SHIFT)),altD=s.alt/R;co
  const vis=Math.min(WX.vis,20000);scene.fog.density=Math.max(.00002,1.1/vis)*(WX.precip?1.5:1);scene.fog.color.copy(hor).lerp(C('#9aa5ae'),Math.min(1,ovc+(WX.vis<5000?.6:0)));
  renderer.toneMappingExposure=1.05+NIGHT*.35;
  const n=clamp((NIGHT-.25)/.6,0,1);
- for(const L of[twLights,apLights,homeLights,streetLights,alsLights])L.material.opacity=n;rwLayers.forEach((L,i)=>{L.edge.material.opacity=L.green.material.opacity=L.red.material.opacity=n*rwOpen[i]});lastNight=n;bldgWin.emissiveIntensity=n*.9;if(typeof signMat!=='undefined')signMat.emissiveIntensity=n*.35;
+ for(const L of[twLights,apLights,homeLights,streetLights,alsLights])L.material.opacity=n;rwLayers.forEach((L,i)=>{L.edge.material.opacity=L.green.material.opacity=L.red.material.opacity=n*rwOpen[i]});lastNight=n;bldgWin.emissiveIntensity=n*.9;trainNight(n);if(typeof signMat!=='undefined')signMat.emissiveIntensity=n*.35;
  for(const k in wallMats)wallMats[k].emissiveIntensity=n*.85;TOWER.group.children[3].material.emissiveIntensity=n*.8;
  for(const c of cloudGroup.children)c.material.color.copy(C('#3a4458').lerp(C('#ffffff'),day).lerp(C('#ffc9a0'),golden*.5));
  waterMat.color.copy(C('#0f2233').lerp(C('#2f6585'),day));
@@ -885,7 +961,7 @@ const ft=m=>Math.round(m*3.281/10)*10,kt=ms=>Math.round(ms*1.944);
 function showSel(){
  if(!sel){selEl.innerHTML='<p class="h">Selected</p><p class="empty">Tap a plane or a train to see what it is and where it is going, then press Follow to ride along.</p>';return}
  if(sel.train){const t=TRV.find(x=>x.n===sel.n);if(!t){sel=null;return showSel()}
-  selEl.innerHTML='<p class="h">Selected</p><div class="flt"><span class="tag">'+esc(t.n)+'</span><span class="air">SEPTA Airport Line<br>Silverliner train</span></div><p class="status">'+esc(t.label)+'</p><dl><dt>Toward</dt><dd>'+esc(t.dest)+'</dd><dt>Position</dt><dd>Estimated from the timetable</dd></dl><div class="acts"><button class="btn" id="fol">Follow</button><button class="btn" id="unsel">Close</button></div>';return}
+  selEl.innerHTML='<p class="h">Selected</p><div class="flt"><span class="tag">'+esc(t.n)+'</span><span class="air">SEPTA Airport Line<br>'+esc(trainDesc(t.n))+'</span></div><p class="status">'+esc(t.label)+'</p><dl><dt>Toward</dt><dd>'+esc(t.dest)+'</dd><dt>Position</dt><dd>Estimated from the timetable</dd></dl><div class="acts"><button class="btn" id="fol">Follow</button><button class="btn" id="unsel">Close</button></div>';return}
  const p=sel,ty=TYPES[p.type]||TYPES.A320;
  const rows=p.live?[['Registration',p.reg||'Not broadcast'],['Aircraft',p.desc],['Operator',p.op||p.al.name||'Not broadcast'],['Age',p.year?(new Date().getFullYear()-p.year)+' years (built '+p.year+')':'Not known'],['Altitude',p.alt>1?ft(p.alt)+' ft':'On the ground'],['Speed',kt(p.spd)+' kt']]
   :[[p.kind==='arr'?'From':p.kind==='dep'?'To':'Next to',p.city],['Gate area',p.gate?p.gate.pier.name:'Off the gate'],['Altitude',p.alt>1?ft(p.alt)+' ft':'On the ground'],['Speed',kt(p.spd)+' kt']];
@@ -965,7 +1041,7 @@ function frame(now){
  if(follow&&!planes.includes(follow)&&!follow.train){const gh=ghosts.find(g=>planeObj.get(follow)===g.o);if(!gh)setCam('overview')}
  /* trains */
  if((trS+=dt)>.25){trS=0;sampleTrains()}
- TRV.forEach((t,i)=>{const st=trState.get(t.n),s=st?st.s0+st.v*(now-st.at)/1000:t.s;const g=trainMesh(i);g.visible=true;g.children.forEach((c,k)=>{const q=railAt(s+(t.d?-1:1)*k*26);c.position.set(q.u,0,-q.v);c.rotation.y=q.h})});
+ TRV.forEach((t,i)=>{const st=trState.get(t.n),s=st?st.s0+st.v*(now-st.at)/1000:t.s;const g=trainMesh(i,t);g.visible=true;const nc=g.children.length;g.children.forEach((c,k)=>{const q=railAt(s+(t.d?-1:1)*k*26);c.position.set(q.u,0,-q.v);/* the lead car's cab looks the way the train runs; the cars behind it face back, so a pair meets at its plain ends and the last cab looks out the back */c.rotation.y=q.h+(t.d?0:Math.PI)+(k>0?Math.PI:0)})});
  for(let i=TRV.length;i<trainPool.length;i++)trainPool[i].visible=false;
  /* cars */
  {const M=new THREE.Matrix4(),q=new THREE.Quaternion(),S=new THREE.Vector3(1,1,1),T=new THREE.Vector3();CARS.forEach(c=>{c.s+=c.spd*dt;const p=carPos(c);T.set(p[0],0,-p[1]);q.setFromAxisAngle(up,p[2]+(c.spd<0?Math.PI:0));M.compose(T,q,S);(c.truck?truckMeshes:carMeshes).body.setMatrixAt(c.k,M)});carMeshes.body.instanceMatrix.needsUpdate=true;truckMeshes.body.instanceMatrix.needsUpdate=true}
@@ -1007,7 +1083,7 @@ function frame(now){
 }
 updateSky();showSel();updateList();
 requestAnimationFrame(t=>{last=t;document.getElementById('loading').style.opacity=0;setTimeout(()=>document.getElementById('loading').remove(),700);frame(t)});
-window.__tiny3d={buildPlane,rw:()=>RW.map(r=>({le:r.le,he:r.he,a:r.a,b:r.b})),cars:()=>CARS.map(c=>[...carPos(c),c.truck,c.spd]),planes:()=>planes,scene,camera,renderer,controls,setCam,trains:()=>TRV,sel:()=>sel,pickAt,look:(a,b)=>{camMode='free';tween=null;camera.position.copy(P3(...a));controls.target.copy(P3(...b));controls.update()}};
+window.__tiny3d={buildPlane,rw:()=>RW.map(r=>({le:r.le,he:r.he,a:r.a,b:r.b})),cars:()=>CARS.map(c=>[...carPos(c),c.truck,c.spd]),planes:()=>planes,scene,camera,renderer,controls,setCam,trains:()=>TRV,trainCars:()=>trainPool.map(g=>g.visible?g.children.map(c=>[c.position.x,c.position.z,c.rotation.y]):[]),sel:()=>sel,pickAt,look:(a,b)=>{camMode='free';tween=null;camera.position.copy(P3(...a));controls.target.copy(P3(...b));controls.update()}};
 </script>
 </body>
 </html>
