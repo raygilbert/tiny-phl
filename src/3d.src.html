@@ -580,8 +580,8 @@ function buildPhan(){const M=phanMats(),root=new THREE.Group(),bob=new THREE.Gro
  const jg=lathe(jPts,48);jg.scale(1,1,.9);const jersey=new THREE.Mesh(jg,M.jersey);jersey.castShadow=true;bob.add(jersey);
  for(const [y,t] of[[.61,.022],[1.37,.02]]){const r=bodyR(y)+.097;const ring=new THREE.Mesh(new THREE.TorusGeometry(r,t,8,48),M.trim);ring.rotation.x=Math.PI/2;ring.scale.set(1,.9,1);ring.position.y=y;bob.add(ring)}
  /* a white placket and buttons down the front, and a big white number on the back */
- const plk=new THREE.Mesh(new THREE.BoxGeometry(.012,.62,.07),M.trim);plk.position.set(bodyR(1.02)+.105,1.02,0);plk.rotation.z=.05;bob.add(plk);
- for(let i=0;i<4;i++){const b=new THREE.Mesh(new THREE.SphereGeometry(.014,8,6),M.trim);b.position.set(bodyR(.8+i*.15)+.11,.8+i*.15,.05);bob.add(b)}
+ for(let y=.64;y<1.34;y+=.035){const y2=y+.035,x1=bodyR(y)+.1,x2=bodyR(y2)+.1,seg=new THREE.Mesh(new THREE.BoxGeometry(.014,Math.hypot(x2-x1,.035)+.004,.07),M.trim);seg.position.set((x1+x2)/2,y+.0175,0);seg.rotation.z=-Math.atan2(x2-x1,.035);bob.add(seg)}
+ for(let i=0;i<4;i++){const b=new THREE.Mesh(new THREE.SphereGeometry(.014,8,6),M.trim);b.position.set(bodyR(.8+i*.15)+.108,.8+i*.15,.048);bob.add(b)}
  const numCv=document.createElement('canvas');numCv.width=128;numCv.height=128;const nc=numCv.getContext('2d');nc.fillStyle='#fff';nc.font='bold 104px Barlow, Arial, sans-serif';nc.textAlign='center';nc.textBaseline='middle';nc.strokeStyle='#1d2a7a';nc.lineWidth=6;nc.strokeText('1',64,68);nc.fillText('1',64,68);
  const numT=new THREE.CanvasTexture(numCv);numT.colorSpace=THREE.SRGBColorSpace;const num=new THREE.Mesh(new THREE.PlaneGeometry(.36,.36),new THREE.MeshStandardMaterial({map:numT,transparent:true,roughness:.7}));num.position.set(-bodyR(1.02)-.105,1.02,0);num.rotation.y=-Math.PI/2;bob.add(num);
  /* snout: a long curved horn of fur that flares at the end, with a dark mouth and a tongue */
