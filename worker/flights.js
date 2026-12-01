@@ -19,6 +19,9 @@
 // general-purpose proxy, and it only answers pages on the origins listed in
 // ALLOWED_ORIGINS and pages run locally. Open the Worker's address with ?check on the end to see how
 // each feed answers and how old the stored set is.
+//
+// PHL's ATIS: ?atis hands back PHL's digital ATIS from atis.info (runways in use,
+// closures and weather), kept for a minute so every visitor shares one request.
 
 const LAT = 39.8721, LON = -75.2411, NM = 12;
 
@@ -124,9 +127,13 @@ export default {
       return new Response("Only GET is supported.", { status: 405, headers: cors });
     }
 
-    if (new URL(request.url).searchParams.has("check")) {
+    const params = new URL(request.url).searchParams;
+    if (params.has("atis")) return atis(cors);
+
+    if (params.has("check")) {
       const report = {};
       for (const up of UPSTREAMS) report[up.name] = (await tryFeed(up)).status;
+      report.atis = (await fetchAtis()).status;
       if (!env || !env.PLANES) report.stored = "no KV namespace bound as PLANES";
       else {
         const st = await readStored(env);
@@ -159,6 +166,41 @@ export default {
 
 const FRESH_MS = 6000, STALE_MS = 90000;
 let last = null;
+
+// ---------- PHL's ATIS from atis.info ----------
+const ATIS_URL = "https://atis.info/api/KPHL", ATIS_FRESH_MS = 60000, ATIS_STALE_MS = 30 * 60000;
+let lastAtis = null;
+
+async function fetchAtis() {
+  try {
+    const r = await fetch(ATIS_URL, { headers: { "User-Agent": "tiny-phl", Accept: "application/json" }, signal: AbortSignal.timeout(6000) });
+    if (!r.ok) return { status: "HTTP " + r.status };
+    const j = await r.json();
+    if (!Array.isArray(j) || !j.length) return { status: "no ATIS in the answer" };
+    return { status: "ok, " + j.map(a => a.type + " " + a.code).join(", "), body: JSON.stringify(j) };
+  } catch (e) {
+    return { status: String(e && e.name === "TimeoutError" ? "timed out" : e && e.message || e) };
+  }
+}
+
+async function atis(cors) {
+  const now = Date.now();
+  if (lastAtis && now - lastAtis.at < ATIS_FRESH_MS) return atisReply(lastAtis.body, cors);
+  const got = await fetchAtis();
+  if (got.body) {
+    lastAtis = { at: now, body: got.body };
+    return atisReply(got.body, cors);
+  }
+  if (lastAtis && now - lastAtis.at < ATIS_STALE_MS) return atisReply(lastAtis.body, cors);
+  return json({ error: "atis.info did not answer.", status: got.status }, 502, cors);
+}
+
+function atisReply(body, cors) {
+  return new Response(body, {
+    status: 200,
+    headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "public, max-age=60" },
+  });
+}
 
 function reply(body, cors) {
   return new Response(body, {

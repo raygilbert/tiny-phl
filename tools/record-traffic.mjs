@@ -34,10 +34,16 @@ async function metar() {
   return null;
 }
 
+async function atis() {
+  try { const j = await get("https://atis.info/api/KPHL"); if (Array.isArray(j) && j.length) return j; }
+  catch (e) { console.log("atis.info", e.message); }
+  return null;
+}
+
 const r5 = x => x == null ? null : Math.round(x * 1e5) / 1e5, r1 = x => x == null ? null : Math.round(x * 10) / 10;
 const info = {}, frames = [], srcs = new Set();
 const start = Date.now(), end = start + minutes * 60e3;
-const wx = await metar();
+const wx = await metar(), atisNow = await atis();
 while (Date.now() < end) {
   const tick = Date.now(), got = await poll();
   if (got) {
@@ -57,7 +63,7 @@ while (Date.now() < end) {
 if (frames.length < 3) { console.error("Too few frames recorded; not saving."); process.exit(1); }
 const out = {
   about: "Recorded PHL traffic for Tiny PHL's replay mode. Positions from free ADS-B feeds; not for navigation.",
-  recorded: new Date(start).toISOString(), src: [...srcs].join(", "), interval: every, metar: wx,
+  recorded: new Date(start).toISOString(), src: [...srcs].join(", "), interval: every, metar: wx, atis: atisNow,
   fields: ["hex", "flight", "lat", "lon", "alt_baro", "gs", "track", "baro_rate"],
   infoFields: ["t", "r", "desc", "ownOp", "year"], info, frames,
 };

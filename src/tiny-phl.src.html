@@ -82,6 +82,17 @@ a.chip.sw{color:var(--muted);text-decoration:none;background:transparent}a.chip.
  .brand{font-size:26px}
 }
 @media(prefers-reduced-motion:reduce){.chip{transition:none}}
+
+button.chip.attr{cursor:pointer;color:var(--muted);background:transparent}button.chip.attr:hover{color:var(--ink);border-color:var(--ink)}
+dialog.attr{max-width:min(560px,calc(100vw - 32px));max-height:calc(100vh - 48px);overflow:auto;background:#15181b;color:var(--ink);border:1px solid #3d4246;border-radius:8px;padding:18px 20px 16px;font:14px/1.5 var(--sans)}
+dialog.attr::backdrop{background:rgba(0,0,0,.55)}
+dialog.attr h2{margin:0 0 10px;font:700 18px/1.2 var(--cond);letter-spacing:.02em}
+dialog.attr dl{margin:0;display:grid;grid-template-columns:max-content 1fr;gap:8px 14px}
+dialog.attr dt{font:600 13px/1.5 var(--cond);color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+dialog.attr dd{margin:0}
+dialog.attr .note{margin:14px 0 0;color:var(--muted);font-size:13px}
+dialog.attr .x{position:absolute;top:10px;right:10px;font:600 14px/1 var(--cond);background:#000;color:var(--ink);border:1px solid #3d4246;border-radius:4px;padding:7px 10px;cursor:pointer}
+@media(max-width:480px){dialog.attr dl{grid-template-columns:1fr;gap:2px}dialog.attr dd{margin-bottom:8px}}
 </style>
 
 <header class="top">
@@ -93,6 +104,7 @@ a.chip.sw{color:var(--muted);text-decoration:none;background:transparent}a.chip.
   <span class="chip" id="flow">Flow</span>
   <span class="chip sim" id="mode">Simulated planes</span>
   <a class="chip sw" id="srcsw" href="?replay">Play recording</a>
+  <button class="chip attr" id="attrBtn" aria-haspopup="dialog">Attribution</button>
  </div>
 </header>
 
@@ -107,6 +119,7 @@ a.chip.sw{color:var(--muted);text-decoration:none;background:transparent}a.chip.
   <section class="card"><p class="h">Right now</p><div class="counts" id="counts"></div></section>
   <section class="card"><p class="h">Moving</p><ul class="list" id="list"></ul></section>
   <section class="card wx" id="wx"><p class="h">KPHL weather</p></section>
+  <section class="card wx" id="atis" hidden></section>
  </aside>
 </main>
 
@@ -114,10 +127,27 @@ a.chip.sw{color:var(--muted);text-decoration:none;background:transparent}a.chip.
  <strong>3D:</strong> <a href="../">Back to the 3D model</a>. <strong>Idea:</strong> inspired by <a href="https://tinysfo.com/">Tiny SFO</a> by Eliot Hertenstein; this is an independent PHL version with its own code and drawings.
  <strong>Map:</strong> terminals and aprons © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL); runway ends from <a href="https://ourairports.com/data/">OurAirports</a> (FAA-derived, public domain).
  <strong>Trains:</strong> SEPTA Airport Line positions estimated from SEPTA's published GTFS timetable.
+ <strong>ATIS:</strong> runways in use from <a href="https://atis.info/">atis.info</a>.
  <strong>Weather:</strong> KPHL METAR from <a href="https://www.weather.gov/">weather.gov</a> and <a href="https://aviationweather.gov/">aviationweather.gov</a> (NOAA).
  <strong>Planes:</strong> live ADS-B from <a href="https://adsb.lol/">adsb.lol</a>, <a href="https://airplanes.live/">airplanes.live</a>, <a href="https://adsb.fi/">adsb.fi</a> or <a href="https://opensky-network.org/">The OpenSky Network</a>, whichever answers our small relay, otherwise simulated from typical PHL airlines and runway use.
 </footer>
 
+<dialog class="attr" id="attr" aria-labelledby="attrH">
+ <button class="x" id="attrX" aria-label="Close">Close</button>
+ <h2 id="attrH">Attribution</h2>
+ <dl>
+  <dt>Aircraft</dt><dd>Live ADS-B positions from <a href="https://adsb.lol/">adsb.lol</a>, <a href="https://airplanes.live/">airplanes.live</a>, <a href="https://adsb.fi/">adsb.fi</a> and <a href="https://opensky-network.org/">The OpenSky Network</a>, whichever answers our small relay. When none answer, the planes are simulated.</dd>
+  <dt>ATIS</dt><dd>Runways in use, closures and weather from PHL's digital ATIS via <a href="https://atis.info/">atis.info</a>.</dd>
+  <dt>Weather</dt><dd>KPHL METAR from NOAA's <a href="https://www.weather.gov/">weather.gov</a> and <a href="https://aviationweather.gov/">aviationweather.gov</a>.</dd>
+  <dt>Map</dt><dd>Terminals, taxiways, buildings, roads and woods © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL).</dd>
+  <dt>Runways</dt><dd>Runway ends from <a href="https://ourairports.com/data/">OurAirports</a> (public domain).</dd>
+  <dt>Trains</dt><dd>SEPTA Airport Line positions estimated from <a href="https://www.septa.org/">SEPTA</a>'s published GTFS timetable.</dd>
+  <dt>3D</dt><dd><a href="https://threejs.org/">three.js</a> (MIT).</dd>
+  <dt>Fonts</dt><dd>Barlow and Barlow Semi Condensed via <a href="https://fonts.google.com/">Google Fonts</a> (OFL).</dd>
+  <dt>Idea</dt><dd>Inspired by <a href="https://tinysfo.com/">Tiny SFO</a> by Eliot Hertenstein. Tiny PHL is an independent version with its own code and models.</dd>
+ </dl>
+ <p class="note">For fun and curiosity only. Do not use for real-world flight planning or navigation.</p>
+</dialog>
 <script id="data" type="application/json">__DATA__</script>
 <script>
 {
@@ -246,20 +276,42 @@ const pierOk=(al,g)=>usable[al.use].includes(g.pier.use)||(al.use==='aa'&&g.pier
 let planes=[],nextId=1,simT=0,lastTakeoff=-999,lastArrSpawn=-999,nextArr=20;
 const TH27R=R1.b,TH27L=R2.b;
 const crossU=TH27L[0]-260;
+/* Runway flow. RWY describes the four ends the simulation can use: centreline v, direction of travel
+   along u (-1 heading west for the 27s, +1 heading east for the 9s), and the u of the end planes
+   land on and take off from. FLOW says which ones are in use, from PHL's ATIS when it can be read,
+   otherwise from the wind. */
+const RWY={'27R':{rw:R1,V:V1,d:-1,T:R1.b[0]},'9L':{rw:R1,V:V1,d:1,T:R1.a[0]},'27L':{rw:R2,V:V2,d:-1,T:R2.b[0]},'9R':{rw:R2,V:V2,d:1,T:R2.a[0],disp:R2.disp}};
+for(const[k,o]of Object.entries(RWY))o.name=k;
+let FLOW={arr:['27R'],dep:['27L'],closed:[],atis:null};
+const rwClosed=name=>FLOW.closed.includes(name);
+function defaultFlow(){const d=+wdir,east=wdir!=='VRB'&&wspd>=5&&d>=10&&d<=170;
+ const arr=east?['9R','9L']:['27R','27L'],dep=east?['9L','9R']:['27L','27R'];
+ return{arr:[arr.find(r=>!rwClosed(r))||arr[0]],dep:[dep.find(r=>!rwClosed(r))||dep[0]]}}
+function arrRw(){const r=FLOW.arr.find(x=>RWY[x]&&!rwClosed(x));return RWY[r||defaultFlow().arr[0]]}
+function depRw(){const r=FLOW.dep.find(x=>RWY[x]&&!rwClosed(x));return RWY[r||defaultFlow().dep[0]]}
+const otherEnd=n=>({'27R':'9L','9L':'27R','27L':'9R','9R':'27L'})[n];
 const smooth=pts=>{let p=pts;for(let k=0;k<2;k++){const q=[p[0]];for(let i=0;i<p.length-1;i++){const a=p[i],b=p[i+1];q.push([a[0]*.75+b[0]*.25,a[1]*.75+b[1]*.25],[a[0]*.25+b[0]*.75,a[1]*.25+b[1]*.75])}q.push(p[p.length-1]);p=q}return p};
 const leg=(pts,o)=>{const L=[0];for(let i=1;i<pts.length;i++)L.push(L[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));return Object.assign({pts,L,len:L[L.length-1]},o)};
 const legPos=(lg,s)=>{s=clamp(s,0,lg.len);let i=1;while(i<lg.L.length-1&&lg.L[i]<s)i++;const t=(s-lg.L[i-1])/((lg.L[i]-lg.L[i-1])||1),a=lg.pts[i-1],b=lg.pts[i];return[lerp(a[0],b[0],t),lerp(a[1],b[1],t),Math.atan2(b[1]-a[1],b[0]-a[0])]};
 
 const tname=g=>g.pier.name;
 function arrLegs(p){
- const g=p.gate,th=TH27R,td=[th[0]-380,V1];
- let ex=clamp(g.u+180,th[0]-2350,th[0]-1450);
+ const g=p.gate,A=arrRw(),d=A.d,T=A.T+d*(A.disp||0),Vr=A.V,td=[T+d*380,Vr],n=A.name;
+ const ex=T+d*clamp(d*(g.u-d*180-T),1450,2350);
  const legs=[];
- legs.push(leg([[th[0]+9500,V1],td],{v:72,vEnd:66,acc:.6,air:true,glide:true,label:'On approach to 27R'}));
- legs.push(leg([td,[ex,V1]],{v:14,acc:2.4,label:'Landing on 27R',rwy:1}));
+ legs.push(leg([[T-d*9500,Vr],td],{v:72,vEnd:66,acc:.6,air:true,glide:A,label:'On approach to '+n}));
+ legs.push(leg([td,[ex,Vr]],{v:14,acc:2.4,label:'Landing on '+n,roll:A}));
  let taxi;
- if(g.u<ex-200)taxi=[[ex,V1],[ex-170,VN],[g.u,VN]];
- else taxi=[[ex,V1],[ex-25,V1+40],[ex-25,VN],[g.u,VN]];
+ if(Vr===V1){
+  if(d*(g.u-ex)>200)taxi=[[ex,V1],[ex+d*170,VN],[g.u,VN]];
+  else taxi=[[ex,V1],[ex+d*25,V1+40],[ex+d*25,VN],[g.u,VN]];
+ }else{
+  /* the south runway: turn off, then cross the north runway to reach the terminals */
+  const xu=ex+d*170,X=RWY[d<0?'27R':'9L'];
+  legs.push(leg(smooth([[ex,V2],[xu,V2+60],[xu,V1-70]]),{v:9,acc:1.2,label:'Taxiing off '+n,taxi:true,stop:true}));
+  legs.push(leg(smooth([[xu,V1-70],[xu,V1],[xu,VN]]),{v:8,acc:1.2,label:'Crossing '+X.name,taxi:true,cross:R1,cu:xu,hold:()=>rwBusy(R1,xu),wait:'Holding short of '+X.name}));
+  taxi=[[xu,VN],[g.u,VN]];
+ }
  const out=g.out.slice().reverse();
  taxi.push(...out.slice(0,out.length-1).slice(1));
  legs.push(leg(smooth([...taxi,g.Q]),{v:9,acc:1.2,label:'Taxiing to '+tname(g),taxi:true}));
@@ -268,25 +320,39 @@ function arrLegs(p){
 }
 function parkPos(p){const g=p.gate,ty=TYPES[p.type];return[g.P[0]+g.ns[0]*(ty[1]/2+12),g.P[1]+g.ns[1]*(ty[1]/2+12)]}
 function depLegs(p){
- const g=p.gate,legs=[],E=TH27L;
+ const g=p.gate,legs=[],D_=depRw(),d=D_.d,T=D_.T,Vr=D_.V,n=D_.name,hu=T+d*150,lu=T+d*170;
  legs.push(leg([parkPos(p),g.Q],{v:1.4,acc:.4,label:'Pushing back',rev:true,taxi:true,stop:true,after:7}));
- const route=[...g.out,[crossU,VL],[crossU,V1+70]];
- legs.push(leg(smooth(route),{v:9,acc:1.2,label:'Taxiing to runway 27L',taxi:true,stop:true}));
- legs.push(leg(smooth([[crossU,V1+70],[crossU,V1],[crossU,VM],[E[0]-150,VM],[E[0]-150,V2+75]]),{v:8,acc:1.2,label:'Crossing 27R',taxi:true,stop:true,hold:crossBusy,wait:'Holding short of 27R'}));
- legs.push(leg(smooth([[E[0]-150,V2+75],[E[0]-110,V2+20],[E[0]-170,V2]]),{v:4,acc:1,label:'Lining up on 27L',taxi:true,hold:depBusy,wait:'Holding short of 27L',onStart:()=>{lastTakeoff=simT}}));
- legs.push(leg([[E[0]-170,V2],[E[0]-170-12000,V2-1600]],{v:150,acc:2.3,label:'Taking off from 27L',takeoff:true,air:true}));
+ let hold;
+ if(Vr===V1){
+  legs.push(leg(smooth([...g.out,[hu,VL],[hu,V1+75]]),{v:9,acc:1.2,label:'Taxiing to runway '+n,taxi:true,stop:true}));
+  hold=[hu,V1+75];
+ }else{
+  const cu=T+d*260,X=RWY[d<0?'27R':'9L'],need=cu>R1.a[0]-40&&cu<R1.b[0]+40;
+  legs.push(leg(smooth([...g.out,[cu,VL],[cu,V1+70]]),{v:9,acc:1.2,label:'Taxiing to runway '+n,taxi:true,stop:true}));
+  legs.push(leg(smooth([[cu,V1+70],[cu,V1],[cu,VM],[hu,VM],[hu,V2+75]]),need?{v:8,acc:1.2,label:'Crossing '+X.name,taxi:true,stop:true,cross:R1,cu,hold:()=>rwBusy(R1,cu),wait:'Holding short of '+X.name}:{v:8,acc:1.2,label:'Taxiing to runway '+n,taxi:true,stop:true}));
+  hold=[hu,V2+75];
+ }
+ legs.push(leg(smooth([hold,[T+d*110,Vr+20],[lu,Vr]]),{v:4,acc:1,label:'Lining up on '+n,taxi:true,hold:()=>depBusy(D_),wait:'Holding short of '+n,onStart:()=>{lastTakeoff=simT}}));
+ legs.push(leg([[lu,Vr],[lu+d*12000,Vr-(d<0?1600:900)]],{v:150,acc:2.3,label:'Taking off from '+n,takeoff:D_,air:true,dirTxt:d<0?'Departing west':'Departing east'}));
  return legs;
 }
-function crossBusy(){
- for(const q of planes){if(q.kind!=='arr')continue;const lg=q.legs[q.li];if(!lg)continue;
-  if(lg.glide&&(q.u-TH27R[0])<3200)return true;
-  if(lg.rwy&&q.u>crossU-80)return true}
- for(const q of planes){const lg=q.legs[q.li];if(lg&&lg.label==='Crossing 27R'&&q.s>1&&q.u>crossU-30&&q.v>V2+90&&q.v<V1+60)return true}
+/* Is anything using runway rw near u: a plane on short final to it, landing or taking off on it
+   and not yet past u, or another plane crossing it? */
+function rwBusy(rw,u){
+ for(const q of planes){if(q.live)continue;const lg=q.legs&&q.legs[q.li];if(!lg)continue;
+  if(lg.glide&&lg.glide.rw===rw&&lg.glide.d*(lg.glide.T-q.u)<3200)return true;
+  if(lg.roll&&lg.roll.rw===rw&&lg.roll.d*(u-q.u)>-80)return true;
+  if(lg.takeoff&&lg.takeoff.rw===rw&&q.alt<40&&lg.takeoff.d*(u-q.u)>-80)return true;
+  if(lg.cross===rw&&q.begun&&q.s>1&&Math.abs(q.v-(rw===R1?V1:V2))<70)return true}
  return false;
 }
-function depBusy(){
+function depBusy(D_){
  if(simT-lastTakeoff<55)return true;
- for(const q of planes){const lg=q.legs[q.li];if(lg&&lg.takeoff&&q.alt<40)return true}
+ for(const q of planes){if(q.live)continue;const lg=q.legs&&q.legs[q.li];if(!lg)continue;
+  /* the next departure may line up once the one ahead is well down the runway */
+  if(lg.takeoff&&lg.takeoff.rw===D_.rw&&q.alt<40&&D_.d*(q.u-D_.T)<1100)return true;
+  if(lg.glide&&lg.glide.rw===D_.rw&&lg.glide.d*(lg.glide.T-q.u)<3200)return true;
+  if(lg.roll&&lg.roll.rw===D_.rw)return true}
  return false;
 }
 const freeGate=al=>{const c=GATES.filter(g=>!g.occ&&pierOk(al,g));return c.length?pick(c):null};
@@ -306,13 +372,13 @@ function startDeparture(p){p.kind='dep';p.city=pick(CITIES[p.al.use]);p.legs=dep
 
 function initTraffic(){
  const order=GATES.slice().sort(()=>Math.random()-.5);
- for(const g of order){if(Math.random()<.62){let al;for(let k=0;k<12;k++){al=pickAirline();if(pierOk(al,g))break}if(!pierOk(al,g))continue;const p=mkPlane(al,g,'gate');p.type=pick(al.types);parkPlane(p);p.dwell=20+Math.random()*540;planes.push(p)}}
+ for(const g of order){if(Math.random()<.62){let al;for(let k=0;k<12;k++){al=pickAirline();if(pierOk(al,g))break}if(!pierOk(al,g))continue;const p=mkPlane(al,g,'gate');p.type=pick(al.types);parkPlane(p);p.dwell=30+Math.random()*1800;planes.push(p)}}
  spawnArrival(1500);spawnArrival(6000);
 }
 
 function step(dt){
  simT+=dt;
- if(simT-lastArrSpawn>nextArr){lastArrSpawn=simT;nextArr=65+Math.random()*60;spawnArrival(null)}
+ if(simT-lastArrSpawn>nextArr){lastArrSpawn=simT;nextArr=arrRw().rw===depRw().rw?120+Math.random()*70:65+Math.random()*60;/* one runway for both: fewer arrivals so departures get gaps */spawnArrival(null)}
  for(const p of planes){
   if(p.kind==='gate'){p.dwell-=dt;if(p.dwell<=0)startDeparture(p);continue}
   const lg=p.legs[p.li];if(!lg){p.dead=true;continue}
@@ -359,7 +425,7 @@ const status=p=>{
  if(p.kind==='gate')return'At the gate, '+p.gate.pier.name;
  const lg=p.legs[p.li];if(!lg)return'';
  if(p.waiting)return p.waiting;
- if(lg.takeoff&&p.alt>60)return'Departing west';
+ if(lg.takeoff&&p.alt>60)return lg.dirTxt||'Departing';
  return lg.label;
 };
 
@@ -404,14 +470,15 @@ function setWx(M){
  const sky=/ (CLR|SKC)/.test(M)?'clear skies':ceil?({BKN:'broken',OVC:'overcast',VV:'obscured'}[ceil[1]])+' clouds at '+(+ceil[2]*100).toLocaleString('en-US')+' ft':cl.length?'scattered clouds':'';
  const vis=mv?('Visibility '+mv[1]+' mile'+(mv[1]==='1'?'':'s')):'';
  const d=+wdir,east=wdir!=='VRB'&&wspd>=5&&d>=10&&d<=170;
- const flowTxt=east?'An east wind means PHL is probably landing toward the east right now; this model always shows the west flow (land 27R, depart 27L).':wspd<5?'Light winds: PHL usually keeps the west flow, landing on 27R and departing on 27L.':'A westerly wind means a west flow: arrivals land on 27R from over the Delaware, departures roll west on 27L.';
+ const flowTxt=FLOW.atis?'':east?'An east wind usually means an east flow: arrivals land on 9R and departures roll east on 9L.':wspd<5?'Light winds: PHL usually keeps the west flow, landing on 27R and departing on 27L.':'A westerly wind means a west flow: arrivals land on 27R from over the Delaware, departures roll west on 27L.';
  document.getElementById('wind').innerHTML='Wind <b>'+esc(wdir)+(wdir==='VRB'?'':'°')+'</b> '+wspd+(wg?'–'+wg:'')+' kt';
  const wx=document.getElementById('wx');wx.innerHTML='<p class="h">KPHL weather</p><p style="margin:0">Wind from '+esc(wdir)+(wdir==='VRB'?' (variable)':'°')+' at '+wspd+' knots'+(wg?', gusting '+wg:'')+'. '+(tC!=null?Math.round(tC*9/5+32)+'°F ('+tC+'°C). ':'')+esc([vis,sky].filter(Boolean).join(', '))+(vis||sky?'.':'')+'</p><p style="margin:8px 0 0;color:var(--muted)">Observed '+esc(obsTxt)+(wxLive?' (live, refreshed every 10 minutes)':wxRec?' (recorded with the replay)':' (saved with this page)')+'. '+esc(flowTxt)+'</p><p style="margin:8px 0 0"><code>'+esc(M)+'</code></p>';
  try{dirty=true}catch(e){}
+ if(!FLOW.atis){const was=arrRw().name+'/'+depRw().name;FLOW=Object.assign(FLOW,defaultFlow());if(arrRw().name+'/'+depRw().name!==was&&typeof replanSim==='function')replanSim();showFlow()}
  if(window.__onWx)window.__onWx(M);
 }
 setWx(D.metar);
-document.getElementById('flow').innerHTML='Landing <b>27R</b> · Departing <b>27L</b>';
+showFlow();
 async function getMetar(u,pick){const ac=new AbortController();const to=setTimeout(()=>ac.abort(),9000);try{const r=await fetch(u,{signal:ac.signal});if(!r.ok)throw 0;const t=(await pick(r)).trim().split('\n')[0];if(!/^(METAR |SPECI )?KPHL \d{6}Z/.test(t))throw 0;return /^(METAR|SPECI) /.test(t)?t:'METAR '+t}finally{clearTimeout(to)}}
 async function tryMetar(){let t=null;
  if(REPLAY){try{const r=await loadRec();if(r.metar){wxRec=true;setWx(r.metar)}}catch(e){}return}
@@ -444,6 +511,53 @@ const PROXY='https://tiny-phl-flights.ray-538.workers.dev/';
    so the page reads them through the Worker alone and keeps asking while it is unreachable. */
 const SRC=PROXY?[{n:'adsb',u:PROXY,ms:8000,proxy:true,p:j=>j.aircraft||j.ac}]:[];
 let src=null,srcAt=0,fails=0,liveT=0,lastFix=0;
+/* ---------- PHL's ATIS from atis.info: runways in use, closures and weather ----------
+   atis.info republishes the FAA's digital ATIS. The page asks the Worker first (it adds the CORS
+   header and shares one answer between visitors), then atis.info itself. Not for real-world use. */
+let atisWx=null;
+function parseAtis(list){
+ const out={arr:[],dep:[],closed:[],code:{},time:'',at:'',text:[]};
+ const RN='(?:0?[1-9]|[12]\\d|3[0-6])[LRC]?',rnG=new RegExp('\\b'+RN+'\\b','g'),norm=x=>x.replace(/^0/,'');
+ for(const a of list||[]){const t=String(a.datis||'').toUpperCase().replace(/\s+/g,' ');if(!t)continue;out.text.push([a.type,t]);out.code[a.type]=a.code;out.time=a.time||out.time;out.at=a.updatedAt||out.at;
+  const main=t.split(/\bNOTAMS?\b/)[0];
+  for(const sent of main.split(/\.\s/)){
+   const useArr=a.type!=='dep'&&/\b(APCH|APCHS|APPROACH|APPROACHES|LDG|LNDG|LANDING|ARRIVALS?|ARRS)\b/.test(sent),useDep=a.type!=='arr'&&/\b(DEP|DEPS|DEPG|DEPTG|DEPARTING|DEPARTURES?)\b/.test(sent);
+   if(!useArr&&!useDep)continue;if(/\b\d{5}(G\d+)?KT\b|\bSM\b/.test(sent))continue;
+   const rws=(sent.match(rnG)||[]).map(norm);
+   for(const r of rws){if(useArr&&!out.arr.includes(r))out.arr.push(r);if(useDep&&!out.dep.includes(r))out.dep.push(r)}}
+  const cre=new RegExp('((?:\\b(?:RWY|RY|RUNWAY)S?\\s*'+RN+'(?:\\s*/\\s*'+RN+')?[\\s,]*(?:AND\\s+)?)+)(?:CLSD|CLOSED)\\b','g');
+  for(const m of t.matchAll(cre))for(const r of(m[1].match(rnG)||[]).map(norm))if(!out.closed.includes(r))out.closed.push(r);
+  if(!out.wx){const w=t.match(/\b(\d{4})Z\.\s*((?:\d{3}|VRB)\d{2,3}(?:G\d{2,3})?KT[^.]*?)(?:\(|\.\s)/);if(w){const day=(a.updatedAt||'').slice(8,10)||String(new Date().getUTCDate()).padStart(2,'0');out.wx='METAR KPHL '+day+w[1]+'Z '+w[2].trim()}}}
+ /* a closed runway is closed at both ends */
+ for(const r of out.closed.slice()){const o=otherEnd(r)||({'17':'35','35':'17','8':'26','26':'8'})[r];if(o&&!out.closed.includes(o))out.closed.push(o)}
+ return out}
+function rwLabel(list){return list.map(r=>'<b>'+esc(r)+'</b>').join(' & ')}
+function showFlow(){const f=document.getElementById('flow');if(!f)return;const a=FLOW.atis?FLOW.atis.arr:FLOW.arr,d=FLOW.atis?FLOW.atis.dep:FLOW.dep;
+ f.innerHTML='Landing '+(a.length?rwLabel(a):'—')+' · Departing '+(d.length?rwLabel(d):'—');
+ f.title=FLOW.atis?'Runways in use from PHL\u2019s ATIS (information '+[FLOW.atis.code.arr,FLOW.atis.code.dep,FLOW.atis.code.combined].filter(Boolean).join(' and ')+')':'No ATIS just now, so the runways are guessed from the wind.';
+ const el=document.getElementById('atis');if(!el)return;
+ if(!FLOW.atis){el.hidden=true;return}
+ const A=FLOW.atis,cl=[];for(const r of A.closed){const o=otherEnd(r)||({'17':'35','35':'17','8':'26','26':'8'})[r];const k=o?[r,o].sort((x,y)=>parseInt(x)-parseInt(y)).join('/'):r;if(!cl.includes(k))cl.push(k)}
+ const when=A.at?new Date(A.at).toLocaleString('en-US',{timeZone:'America/New_York',weekday:'short',hour:'numeric',minute:'2-digit'}):'';
+ el.hidden=false;el.innerHTML='<p class="h">PHL ATIS</p><p style="margin:0">Landing '+(A.arr.length?rwLabel(A.arr):'not stated')+'; departing '+(A.dep.length?rwLabel(A.dep):'not stated')+'.'+(cl.length?' Closed: '+cl.map(esc).join(', ')+'.':'')+'</p><p style="margin:8px 0 0;color:var(--muted)">'+esc(['Arrival information '+(A.code.arr||''),'departure information '+(A.code.dep||'')].filter(x=>!/ $/.test(x)).join(', ')||'Information '+(A.code.combined||''))+(when?', updated '+esc(when):'')+(FLOW.rec?' (recorded with the replay)':'')+'. From <a href="https://atis.info/">atis.info</a>; not for real-world flight planning or navigation.</p><details style="margin-top:8px"><summary>Full text</summary>'+A.text.map(([k,t])=>'<p style="margin:6px 0 0"><code>'+esc(t)+'</code></p>').join('')+'</details>'}
+function setAtis(list,recd){const A=parseAtis(list);if(!A.text.length)return false;
+ const was=arrRw().name+'/'+depRw().name;
+ FLOW={arr:A.arr.filter(r=>RWY[r]),dep:A.dep.filter(r=>RWY[r]),closed:A.closed,atis:A,rec:!!recd};
+ if(A.wx&&!wxLive&&!wxRec){atisWx=A.wx;setWx(A.wx)}
+ if(arrRw().name+'/'+depRw().name!==was)replanSim();
+ showFlow();try{dirty=true}catch(e){}if(window.__onFlow)window.__onFlow(FLOW);return true}
+/* when the runways change, start the simulated traffic over so every plane uses the new ones */
+function replanSim(){if(mode!=='sim')return;planes=[];for(const g of GATES)g.occ=null;initTraffic();for(let i=0;i<1200;i++)step(.25)}
+const ATIS_URLS=PROXY?[PROXY+'?atis','https://atis.info/api/KPHL']:['https://atis.info/api/KPHL'];
+async function tryAtis(){let ok=false;
+ if(REPLAY){try{const r=await loadRec();if(r.atis)setAtis(r.atis,true)}catch(e){}return}
+ for(const u of ATIS_URLS){const ac=new AbortController();const to=setTimeout(()=>ac.abort(),9000);
+  try{const r=await fetch(u,{signal:ac.signal,cache:'no-store'});if(!r.ok)throw 0;const j=await r.json();if(Array.isArray(j)&&setAtis(j)){ok=true;break}}catch(e){}finally{clearTimeout(to)}}
+ setTimeout(tryAtis,ok?3e5:12e4)}
+window.__flow={set:(l)=>setAtis(l),get:()=>FLOW,parse:parseAtis};
+/* attribution menu */
+{const d=document.getElementById('attr'),b=document.getElementById('attrBtn');if(d&&b){b.onclick=()=>{if(d.showModal)d.showModal();else d.setAttribute('open','')};document.getElementById('attrX').onclick=()=>{if(d.close)d.close();else d.removeAttribute('open')};d.addEventListener('click',e=>{if(e.target===d&&d.close)d.close()})}}
+
 /* How often live planes refresh: chosen on the page, remembered in this browser. */
 const REFRESH=[[15,'15 s'],[30,'30 s'],[60,'1 min'],[120,'2 min'],[300,'5 min'],[600,'10 min'],[1800,'30 min']];
 let refreshS=30;try{const k=+localStorage.getItem('tinyphl.refresh');if(REFRESH.some(r=>r[0]===k))refreshS=k}catch(e){}
@@ -463,7 +577,7 @@ async function tryLive(){
   again(Math.max(15000,Math.min(refreshS*1000,60000)));return}
  const lbl=REPLAY?'Replay · '+recWhen():'Live · '+src.n;
  if(mode==='live'){const m=document.getElementById('mode');if(m.textContent!==lbl)m.textContent=lbl}
- if(mode!=='live'){mode='live';document.body.classList.add('is-live');planes=[];for(const g of GATES)g.occ=null;const m=document.getElementById('mode');m.textContent=lbl;m.className='chip '+(REPLAY?'rec':'live');document.getElementById('flow').textContent=REPLAY?'Recorded traffic':'Live traffic'}
+ if(mode!=='live'){mode='live';document.body.classList.add('is-live');planes=[];for(const g of GATES)g.occ=null;const m=document.getElementById('mode');m.textContent=lbl;m.className='chip '+(REPLAY?'rec':'live');}
  const seen=new Set();
  for(const a of list){
   if(a.lat==null||a.lon==null||a.alt_baro==null)continue;seen.add(a.hex);
@@ -547,7 +661,11 @@ function drawStatic(){
    const hx=ux*dir,hy=uy*dir,p=[end[0]+hx*80,end[1]+hy*80];
    c.save();const z=cam.z;c.setTransform(DPR*(hy)*z,DPR*(hx)*z*K,DPR*(-hx)*z,DPR*(hy)*z*K,DPR*sx(p[0]),DPR*sy(p[1]));
    c.font='700 26px "Barlow Semi Condensed",sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText(lab,0,0);c.restore();c.setTransform(DPR,0,0,DPR,0,0);
-  }}
+  }
+  /* yellow crosses on a runway PHL's ATIS says is closed */
+  if(rwShut(r)){c.strokeStyle='#f2c200';c.lineCap='butt';c.lineWidth=Math.max(1.5,r.w*.14*cam.z);const xl=Math.min(r.w*1.3,70)/2;
+   for(const s_ of[260,L/2,L-260]){const m=[r.a[0]+ux*s_,r.a[1]+uy*s_];for(const sd of[1,-1]){line(c,[[m[0]-ux*xl+uy*xl*sd,m[1]-uy*xl-ux*xl*sd],[m[0]+ux*xl-uy*xl*sd,m[1]+uy*xl+ux*xl*sd]]);c.stroke()}}}
+ }
  // terminals (extruded)
  const th=16;
  for(const t of TERM){const big=/^(A-West|A-East|B|C|D|E|F)$/.test(t.k);
@@ -563,6 +681,8 @@ function drawStatic(){
  // runway signs
  sign(c,sx(TH27R[0]-120),sy(V1+60,6),'27R','rwy');sign(c,sx(TH27L[0]-120),sy(V2+60,6),'27L','rwy');sign(c,sx(R1.a[0]+120),sy(V1+60,6),'9L','rwy');sign(c,sx(R2.a[0]+120),sy(V2+60,6),'9R','rwy');
  sign(c,sx(RW[3].a[0]),sy(RW[3].a[1]+60,6),'17','rwy');sign(c,sx(RW[0].b[0]-60),sy(RW[0].b[1]+60,6),'26','rwy');
+ // the runways in use, from PHL's ATIS
+ for(const T of rwTags2D())flowTag(c,sx(T.at[0]),sy(T.at[1],6),T.t,T.k);
  // text labels
  c.font='600 13px Barlow,sans-serif';c.fillStyle='rgba(255,255,255,.85)';c.textAlign='left';c.fillText('Delaware River',sx(-600),sy(V2-560));
  c.fillStyle='rgba(30,30,30,.75)';c.fillText('Southwest Philadelphia',sx(-1700),sy(TOPV(-1700)+650));c.fillText('Tinicum marsh',sx(-3500),sy(V1+200));
@@ -577,7 +697,7 @@ function drawStatic(){
  c.fillStyle='#ff7a1a';c.beginPath();c.moveTo(sx(ws[0]),sy(ws[1],10)-2);c.lineTo(sx(ws[0])+wx*12,sy(ws[1],10)-wy*12*K);c.lineTo(sx(ws[0]),sy(ws[1],10)+2);c.fill();
  // night lights layer
  const l=lc;l.setTransform(DPR,0,0,DPR,0,0);l.clearRect(0,0,W,H);
- for(const r of RW){const dx=r.b[0]-r.a[0],dy=r.b[1]-r.a[1],L=Math.hypot(dx,dy);for(let s=0;s<=L;s+=60){for(const side of[1,-1]){const u=r.a[0]+dx*s/L-dy/L*r.w/2*side,v=r.a[1]+dy*s/L+dx/L*r.w/2*side;glow(l,sx(u),sy(v),'255,246,214',1.6)}}
+ for(const r of RW){if(rwShut(r))continue;const dx=r.b[0]-r.a[0],dy=r.b[1]-r.a[1],L=Math.hypot(dx,dy);for(let s=0;s<=L;s+=60){for(const side of[1,-1]){const u=r.a[0]+dx*s/L-dy/L*r.w/2*side,v=r.a[1]+dy*s/L+dx/L*r.w/2*side;glow(l,sx(u),sy(v),'255,246,214',1.6)}}
   for(const e of[r.a,r.b])for(let k=-3;k<=3;k++)glow(l,sx(e[0]-dy/L*k*8),sy(e[1]+dx/L*k*8),'90,255,120',1.6)}
  for(const v of[VN,VM])for(let u=-2400;u<TH27R[0]-60;u+=55){glow(l,sx(u),sy(v+12),'70,120,255',1.2);glow(l,sx(u),sy(v-12),'70,120,255',1.2)}
  for(const t of TERM){for(let i=0;i<t.p.length;i++){const a=t.p[i],b=t.p[(i+1)%t.p.length],L=Math.hypot(b[0]-a[0],b[1]-a[1]);for(let s=6;s<L;s+=9){const u=lerp(a[0],b[0],s/L),v=lerp(a[1],b[1],s/L);glow(l,sx(u),sy(v,8),'255,200,120',1.3)}}}
@@ -585,6 +705,16 @@ function drawStatic(){
  dirty=false;
 }
 function glow(c,x,y,rgb,r){if(x<-5||x>W+5||y<-5||y>H+5)return;c.fillStyle='rgba('+rgb+',.95)';c.beginPath();c.arc(x,y,r,0,7);c.fill();c.fillStyle='rgba('+rgb+',.18)';c.beginPath();c.arc(x,y,r*3.2,0,7);c.fill()}
+const rwShut=r=>[r.le,r.he].some(x=>FLOW.closed.includes(String(x).replace(/^0/,'')));
+function rwTags2D(){const src=FLOW.atis||FLOW,tags={},out=[];
+ for(const[list,w]of[[src.arr,'Landing'],[src.dep,'Departing']])for(const n of list){for(const r of RW){const[a,b]=[r.le,r.he].map(x=>String(x).replace(/^0/,''));if(n!==a&&n!==b)continue;
+  const at=n===a?r.a:r.b,far=n===a?r.b:r.a,L=Math.hypot(far[0]-at[0],far[1]-at[1]);(tags[n]=tags[n]||{at:[at[0]-(far[0]-at[0])/L*150,at[1]-(far[1]-at[1])/L*150],w:[]}).w.push(w)}}
+ for(const[n,T]of Object.entries(tags))out.push({at:T.at,t:T.w.join(' & ')+' '+n,k:T.w.length>1?'both':T.w[0]==='Landing'?'arr':'dep'});
+ for(const r of RW)if(rwShut(r)){out.push({at:[(r.a[0]+r.b[0])/2,(r.a[1]+r.b[1])/2+r.w*.9],t:[r.le,r.he].map(x=>String(x).replace(/^0/,'')).join('/')+' closed',k:'closed'})}
+ return out}
+function flowTag(c,x,y,t,k){c.save();c.font='700 11px "Barlow Semi Condensed",sans-serif';t=t.toUpperCase();const w=c.measureText(t).width+12;c.textAlign='center';c.textBaseline='middle';
+ const col={arr:['rgba(20,110,60,.92)','#5dff8a','#fff'],dep:['rgba(150,90,0,.92)','#ffb347','#fff'],both:['rgba(20,80,130,.92)','#8fd0ff','#fff'],closed:['rgba(60,50,0,.9)','#f2c200','#f2c200']}[k];
+ c.fillStyle=col[0];c.fillRect(x-w/2,y-9,w,18);c.strokeStyle=col[1];c.lineWidth=1;c.strokeRect(x-w/2+.5,y-8.5,w-1,17);c.fillStyle=col[2];c.fillText(t,x,y+.5);c.restore()}
 function sign(c,x,y,t,kind){c.save();c.font=kind==='loc'?'700 11px "Barlow Semi Condensed",sans-serif':'700 13px "Barlow Semi Condensed",sans-serif';const w=c.measureText(t).width+10;
  c.textAlign='center';c.textBaseline='middle';
  if(kind==='rwy'){c.fillStyle='#c8102e';c.fillRect(x-w/2,y-9,w,18);c.fillStyle='#fff';c.fillText(t,x,y+.5)}
@@ -676,7 +806,7 @@ cv.addEventListener('pointerup',e=>{field.classList.remove('drag');if(drag&&!dra
 /* ---------- loop ---------- */
 initTraffic();
 for(let i=0;i<1200;i++)step(.25);
-tryLive();tryMetar();
+tryLive();tryMetar();tryAtis();
 let last=performance.now(),acc=0,uiT=0;
 function frame(now){
  const dt=Math.min(.1,(now-last)/1000);last=now;

@@ -18,6 +18,11 @@ a{color:var(--sign)}
 .lab.on{background:var(--sign);color:#000;border-color:var(--sign)}
 .lab small{font-weight:600;color:var(--muted);margin-left:4px}
 .lab.on small{color:#333}
+.lab.rwy{font-size:11px;letter-spacing:.06em;text-transform:uppercase;border-color:rgba(255,255,255,.35)}
+.lab.rwy[data-k=arr]{background:rgba(20,110,60,.85);border-color:#5dff8a}
+.lab.rwy[data-k=dep]{background:rgba(150,90,0,.85);border-color:#ffb347}
+.lab.rwy[data-k=both]{background:rgba(20,80,130,.88);border-color:#8fd0ff}
+.lab.rwy[data-k=closed]{background:rgba(60,50,0,.85);color:#f2c200;border-color:#f2c200}
 .top{position:fixed;left:0;right:0;top:0;display:flex;flex-wrap:wrap;align-items:flex-start;gap:10px 16px;padding:14px max(18px,env(safe-area-inset-right)) 28px max(18px,env(safe-area-inset-left));background:linear-gradient(rgba(8,10,12,.72),rgba(8,10,12,0));pointer-events:none}
 .top>*{pointer-events:auto}
 .brand{display:flex;align-items:stretch;font:700 28px/1 var(--cond);letter-spacing:.01em;text-decoration:none}
@@ -86,6 +91,17 @@ code{font-size:11.5px;color:#cfd3d6;word-break:break-all}
  .seg button{padding:8px 8px;font-size:13px}
  #hint{bottom:auto;top:76px}
 }
+
+button.chip.attr{cursor:pointer;color:var(--muted);background:rgba(0,0,0,.45)}button.chip.attr:hover{color:var(--ink);border-color:var(--ink)}
+dialog.attr{max-width:min(560px,calc(100vw - 32px));max-height:calc(100vh - 48px);overflow:auto;background:#15181b;color:var(--ink);border:1px solid #3d4246;border-radius:8px;padding:18px 20px 16px;font:14px/1.5 var(--sans)}
+dialog.attr::backdrop{background:rgba(0,0,0,.55)}
+dialog.attr h2{margin:0 0 10px;font:700 18px/1.2 var(--cond);letter-spacing:.02em}
+dialog.attr dl{margin:0;display:grid;grid-template-columns:max-content 1fr;gap:8px 14px}
+dialog.attr dt{font:600 13px/1.5 var(--cond);color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+dialog.attr dd{margin:0}
+dialog.attr .note{margin:14px 0 0;color:var(--muted);font-size:13px}
+dialog.attr .x{position:absolute;top:10px;right:10px;font:600 14px/1 var(--cond);background:#000;color:var(--ink);border:1px solid #3d4246;border-radius:4px;padding:7px 10px;cursor:pointer}
+@media(max-width:480px){dialog.attr dl{grid-template-columns:1fr;gap:2px}dialog.attr dd{margin-bottom:8px}}
 </style>
 </head>
 <body>
@@ -97,9 +113,10 @@ code{font-size:11.5px;color:#cfd3d6;word-break:break-all}
  <div class="chips">
   <span class="chip" id="clock">PHL time</span>
   <span class="chip" id="wind">Wind</span>
-  <span class="chip" id="flow">Landing 27R · Departing 27L</span>
+  <span class="chip" id="flow">Runways</span>
   <span class="chip sim" id="mode">Simulated planes</span>
   <a class="chip sw" id="srcsw" href="?replay">Play recording</a>
+  <button class="chip attr" id="attrBtn" aria-haspopup="dialog">Attribution</button>
  </div>
 </header>
 <aside class="panel" id="panel">
@@ -109,16 +126,34 @@ code{font-size:11.5px;color:#cfd3d6;word-break:break-all}
   <section class="card"><p class="h">Right now</p><div class="counts" id="counts"></div></section>
   <section class="card"><p class="h">Moving</p><ul class="list" id="list"></ul></section>
   <section class="card wx" id="wx"><p class="h">KPHL weather</p></section>
+  <section class="card wx" id="atis" hidden></section>
   <div class="credits">
    <strong>Idea:</strong> inspired by <a href="https://tinysfo.com/">Tiny SFO</a> by Eliot Hertenstein; Tiny PHL is an independent version with its own code and models.
    <strong>Map:</strong> terminals, taxiways, buildings, roads and woods © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL); runways from <a href="https://ourairports.com/data/">OurAirports</a>.
    <strong>Trains:</strong> estimated from SEPTA's published timetable.
+   <strong>ATIS:</strong> runways in use from <a href="https://atis.info/">atis.info</a>.
    <strong>Weather:</strong> KPHL METAR from <a href="https://www.weather.gov/">weather.gov</a> (NOAA).
    <strong>Planes:</strong> live from <a href="https://adsb.lol/">adsb.lol</a>, <a href="https://airplanes.live/">airplanes.live</a>, <a href="https://adsb.fi/">adsb.fi</a> or <a href="https://opensky-network.org/">OpenSky</a>, whichever answers, otherwise simulated.
    <strong>3D:</strong> <a href="https://threejs.org/">three.js</a>. Prefer the flat map? <a href="2d/">Open the 2D version</a>.
   </div>
  </div>
 </aside>
+<dialog class="attr" id="attr" aria-labelledby="attrH">
+ <button class="x" id="attrX" aria-label="Close">Close</button>
+ <h2 id="attrH">Attribution</h2>
+ <dl>
+  <dt>Aircraft</dt><dd>Live ADS-B positions from <a href="https://adsb.lol/">adsb.lol</a>, <a href="https://airplanes.live/">airplanes.live</a>, <a href="https://adsb.fi/">adsb.fi</a> and <a href="https://opensky-network.org/">The OpenSky Network</a>, whichever answers our small relay. When none answer, the planes are simulated.</dd>
+  <dt>ATIS</dt><dd>Runways in use, closures and weather from PHL's digital ATIS via <a href="https://atis.info/">atis.info</a>.</dd>
+  <dt>Weather</dt><dd>KPHL METAR from NOAA's <a href="https://www.weather.gov/">weather.gov</a> and <a href="https://aviationweather.gov/">aviationweather.gov</a>.</dd>
+  <dt>Map</dt><dd>Terminals, taxiways, buildings, roads and woods © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL).</dd>
+  <dt>Runways</dt><dd>Runway ends from <a href="https://ourairports.com/data/">OurAirports</a> (public domain).</dd>
+  <dt>Trains</dt><dd>SEPTA Airport Line positions estimated from <a href="https://www.septa.org/">SEPTA</a>'s published GTFS timetable.</dd>
+  <dt>3D</dt><dd><a href="https://threejs.org/">three.js</a> (MIT).</dd>
+  <dt>Fonts</dt><dd>Barlow and Barlow Semi Condensed via <a href="https://fonts.google.com/">Google Fonts</a> (OFL).</dd>
+  <dt>Idea</dt><dd>Inspired by <a href="https://tinysfo.com/">Tiny SFO</a> by Eliot Hertenstein. Tiny PHL is an independent version with its own code and models.</dd>
+ </dl>
+ <p class="note">For fun and curiosity only. Do not use for real-world flight planning or navigation.</p>
+</dialog>
 <nav class="dock" aria-label="View controls">
  <div class="seg" role="group" aria-label="Camera">
   <span>View</span>
@@ -255,8 +290,8 @@ const TAXI=DET.taxi.map(t=>({lane:t[0],ref:t[1],p:dq(t[2]),w:t[0]?15:23}));
 /* ---------- runways with real markings ---------- */
 const numTex={};
 function runwayNumber(txt){if(numTex[txt])return numTex[txt];const t=canvasTex(256,512,(g,w,h)=>{g.clearRect(0,0,w,h);g.fillStyle='#f6f4ee';const m=txt.match(/^(\d+)([LRC]?)$/);g.font='700 230px "Barlow Semi Condensed","Arial Narrow",sans-serif';g.textAlign='center';g.textBaseline='alphabetic';g.fillText(m[1],w/2,h*.52);if(m[2]){g.font='700 210px "Barlow Semi Condensed","Arial Narrow",sans-serif';g.fillText(m[2],w/2,h*.97)}});numTex[txt]=t;return t}
-const RWLIGHTS=[],RWEND=[];
-for(const r of RW){
+const RWL=RW.map(()=>[]),RWE=RW.map(()=>[[],[]]),RWX=[];
+for(const r of RW){const ri=RW.indexOf(r);
  const dx=r.b[0]-r.a[0],dy=r.b[1]-r.a[1],L=Math.hypot(dx,dy),ux=dx/L,uy=dy/L,nx=-uy,ny=ux,w=r.w;
  const P=(s,o)=>[r.a[0]+ux*s+nx*o,r.a[1]+uy*s+ny*o];
  const surf=new THREE.Mesh(ribbonGeo([P(-60,0),P(L+60,0)],w,.32),asphaltMat);surf.receiveShadow=true;scene.add(surf);
@@ -271,9 +306,14 @@ for(const r of RW){
  }
  scene.add(new THREE.Mesh(mergeGeometries(marks),whiteMat));
  for(const[e,dir,lab]of[[0,1,r.le],[L,-1,r.he]]){const t=runwayNumber(lab.replace(/^0/,''));const pl=new THREE.Mesh(new THREE.PlaneGeometry(w*.42,w*.84),new THREE.MeshStandardMaterial({map:t,transparent:true,roughness:.7,depthWrite:false}));pl.rotation.x=-Math.PI/2;pl.rotation.z=Math.atan2(uy,ux)*(1)+(dir>0?-Math.PI/2:Math.PI/2);const c=P(e+dir*(60+w*.45),0);pl.position.set(c[0],.4,-c[1]);scene.add(pl)}
- for(let s=0;s<=L;s+=60)for(const sd of[1,-1]){const q=P(s,sd*(w/2+2));RWLIGHTS.push(q[0],1,-q[1])}
- for(const[e,dir]of[[0,1],[L,-1]])for(let k=-6;k<=6;k++){const q=P(e-dir*2,k*w/13);RWEND.push(q[0],1,-q[1],dir)}
+ for(let s=0;s<=L;s+=60)for(const sd of[1,-1]){const q=P(s,sd*(w/2+2));RWL[ri].push(q[0],1,-q[1])}
+ for(const[e,dir]of[[0,1],[L,-1]])for(let k=-6;k<=6;k++){const q=P(e-dir*2,k*w/13);RWE[ri][dir>0?0:1].push(q[0],1,-q[1])}
+ /* yellow crosses, shown only while PHL's ATIS says this runway is closed */
+ {const xs=[],xl=Math.min(w*1.3,70),xw=Math.max(5,w*.12);for(const s of[260,L/2,L-260])for(const sd of[1,-1])xs.push(ribbonGeo([P(s-xl/2,-sd*xl/2),P(s+xl/2,sd*xl/2)],xw,.46));
+  const xm=new THREE.Mesh(mergeGeometries(xs),new THREE.MeshStandardMaterial({color:'#f2c200',roughness:.6,emissive:'#f2c200',emissiveIntensity:.15}));xm.visible=false;scene.add(xm);RWX[ri]=xm}
 }
+const rwNames=r=>[r.le,r.he].map(x=>String(x).replace(/^0/,''));
+function rwEnd(name){for(const r of RW){const[a,b]=rwNames(r);if(a===name)return{r,at:r.a,far:r.b};if(b===name)return{r,at:r.b,far:r.a}}return null}
 
 /* ---------- terminals: glass and steel, extruded from OpenStreetMap ---------- */
 function facadeTex(lit){return canvasTex(256,256,(g,w,h)=>{g.fillStyle=lit?'#000':'#d8dcdf';g.fillRect(0,0,w,h);
@@ -745,9 +785,11 @@ function buildPlane(p){
 
 /* ---------- lights that only matter at night ---------- */
 function pointsLayer(arr,color,size,extra={}){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(arr,3));const m=new THREE.PointsMaterial(Object.assign({color,size,map:glowTex,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,opacity:0,sizeAttenuation:true,fog:true},extra));const p=new THREE.Points(g,m);p.frustumCulled=false;scene.add(p);return p}
-const rwLights=pointsLayer(RWLIGHTS,'#fff1cc',9);
-const greenEnds=[],redEnds=[];for(let i=0;i<RWEND.length;i+=4){(RWEND[i+3]>0?greenEnds:redEnds).push(RWEND[i],RWEND[i+1],RWEND[i+2])}
-const rwGreen=pointsLayer(greenEnds,'#5dff8a',10),rwRed=pointsLayer(redEnds,'#ff4a3a',10);
+/* each runway gets its own edge and end lights so a closed one can go dark */
+const rwLayers=RW.map((r,i)=>({r,edge:pointsLayer(RWL[i],'#fff1cc',9),green:pointsLayer(RWE[i][0],'#5dff8a',10),red:pointsLayer(RWE[i][1],'#ff4a3a',10)}));
+let rwOpen=RW.map(()=>1);
+function applyFlow(){const F=typeof FLOW!=='undefined'?FLOW:{closed:[]};rwOpen=RW.map((r,i)=>{const shut=rwNames(r).some(n=>F.closed.includes(n));RWX[i].visible=shut;return shut?0:1});lastNight=-1}
+let lastNight=-1;
 {const tw=[];for(const T_ of TAXI){if(T_.lane)continue;const t=T_.p,o=T_.w/2+1;for(let i=1;i<t.length;i++){const a=t[i-1],b=t[i],l=Math.hypot(b[0]-a[0],b[1]-a[1]),nx=-(b[1]-a[1])/l,ny=(b[0]-a[0])/l;for(let s=0;s<l;s+=40)for(const sd of[1,-1])tw.push(a[0]+(b[0]-a[0])*s/l+nx*o*sd,.8,-(a[1]+(b[1]-a[1])*s/l+ny*o*sd))}}var twLights=pointsLayer(tw,'#4f7dff',7)}
 {const ap=[];for(const a of APR){let cx=0,cy=0;for(const p of a){cx+=p[0];cy+=p[1]}cx/=a.length;cy/=a.length;for(let i=0;i<a.length;i+=Math.max(1,Math.floor(a.length/10))){const p=a[i];ap.push(lerp(p[0],cx,.18),26,-lerp(p[1],cy,.18))}}var apLights=pointsLayer(ap,'#ffd9a0',38)}
 {const hl=[];for(const h of HOMES)hl.push(h[0],h[2]*.5,-h[1]);var homeLights=pointsLayer(hl,'#ffbf6e',6)}
@@ -774,6 +816,7 @@ function applyWeather(M){Object.assign(WX,parseMetar(M));cloudGroup.clear();cons
  precip.visible=!!WX.precip;precip.material.size=WX.precip==='snow'?2.2:1.2;precip.material.opacity=WX.precip==='snow'?.9:.55}
 let precip;{const N=9000,a=new Float32Array(N*3);for(let i=0;i<N;i++){a[i*3]=(Math.random()-.5)*1400;a[i*3+1]=Math.random()*700;a[i*3+2]=(Math.random()-.5)*1400}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(a,3));precip=new THREE.Points(g,new THREE.PointsMaterial({color:'#dfe7ee',size:1.2,transparent:true,opacity:.55,depthWrite:false,sizeAttenuation:true}));precip.frustumCulled=false;precip.visible=false;scene.add(precip)}
 let curMetar=D.metar;window.__onWx=M=>{curMetar=M;applyWeather(M)};applyWeather(curMetar);
+window.__onFlow=()=>{applyFlow();try{skyT=99}catch(e){}};
 
 /* ---------- sun and moon from the real time ---------- */
 function sunAt(d){const J=d.getTime()/864e5+2440587.5-2451545,g=(357.529+.98560028*J)*R,q=280.459+.98564736*J,Lm=(q+1.915*Math.sin(g)+.02*Math.sin(2*g))*R,e=23.439*R,dec=Math.asin(Math.sin(e)*Math.sin(Lm)),ra=Math.atan2(Math.cos(e)*Math.sin(Lm),Math.cos(Lm)),gmst=(18.697374558+24.06570982441908*J)%24,ha=(gmst*15-75.24)*R-ra,lat=39.87*R;
@@ -795,7 +838,7 @@ function updateSky(){const s=sunAt(new Date(Date.now()+T_SHIFT)),altD=s.alt/R;co
  const vis=Math.min(WX.vis,20000);scene.fog.density=Math.max(.00002,1.1/vis)*(WX.precip?1.5:1);scene.fog.color.copy(hor).lerp(C('#9aa5ae'),Math.min(1,ovc+(WX.vis<5000?.6:0)));
  renderer.toneMappingExposure=1.05+NIGHT*.35;
  const n=clamp((NIGHT-.25)/.6,0,1);
- for(const L of[rwLights,rwGreen,rwRed,twLights,apLights,homeLights,streetLights,alsLights])L.material.opacity=n;bldgWin.emissiveIntensity=n*.9;if(typeof signMat!=='undefined')signMat.emissiveIntensity=n*.35;
+ for(const L of[twLights,apLights,homeLights,streetLights,alsLights])L.material.opacity=n;rwLayers.forEach((L,i)=>{L.edge.material.opacity=L.green.material.opacity=L.red.material.opacity=n*rwOpen[i]});lastNight=n;bldgWin.emissiveIntensity=n*.9;if(typeof signMat!=='undefined')signMat.emissiveIntensity=n*.35;
  for(const k in wallMats)wallMats[k].emissiveIntensity=n*.85;TOWER.group.children[3].material.emissiveIntensity=n*.8;
  for(const c of cloudGroup.children)c.material.color.copy(C('#3a4458').lerp(C('#ffffff'),day).lerp(C('#ffc9a0'),golden*.5));
  waterMat.color.copy(C('#0f2233').lerp(C('#2f6585'),day));
@@ -871,8 +914,19 @@ function updateLabels(){let n=0;const dist=camera.position.distanceTo(controls.t
  for(const p of show){const o=planeObj.get(p);if(!o)continue;tmpV.copy(o.position);tmpV.y+=(o.userData.g.lift)+o.userData.g.r*2.2;tmpV.project(camera);if(tmpV.z>1||Math.abs(tmpV.x)>1.1||Math.abs(tmpV.y)>1.1)continue;
   let el=labPool[n];if(!el){el=document.createElement('div');el.className='lab';labelsEl.appendChild(el);labPool[n]=el}
   const txt=p.num+(p.alt>2?' ·'+Math.round(ft(p.alt)/100)*100:'');if(el._t!==txt){el.textContent=p.num;if(p.alt>2){const s=document.createElement('small');s.textContent=ft(p.alt).toLocaleString('en-US')+' ft';el.appendChild(s)}el._t=txt}
-  el.classList.toggle('on',p===sel);el.style.display='';el.style.transform='translate('+((tmpV.x+1)/2*innerWidth).toFixed(1)+'px,'+((1-tmpV.y)/2*innerHeight).toFixed(1)+'px) translate(-50%,-130%)';n++}
+  el.classList.toggle('on',p===sel);el.classList.remove('rwy');delete el.dataset.k;el.style.display='';el.style.transform='translate('+((tmpV.x+1)/2*innerWidth).toFixed(1)+'px,'+((1-tmpV.y)/2*innerHeight).toFixed(1)+'px) translate(-50%,-130%)';n++}
+ for(const R of rwTags()){tmpV.set(R.x,4,R.z).project(camera);if(tmpV.z>1||Math.abs(tmpV.x)>1.05||Math.abs(tmpV.y)>1.05||dist>16000)continue;
+  let el=labPool[n];if(!el){el=document.createElement('div');el.className='lab';labelsEl.appendChild(el);labPool[n]=el}
+  if(el._t!==R.t){el.textContent=R.t;el._t=R.t}el.classList.remove('on');el.classList.add('rwy');el.dataset.k=R.k;el.style.display='';el.style.transform='translate('+((tmpV.x+1)/2*innerWidth).toFixed(1)+'px,'+((1-tmpV.y)/2*innerHeight).toFixed(1)+'px) translate(-50%,-50%)';n++}
  for(let i=n;i<labPool.length;i++)labPool[i].style.display='none'}
+/* where the runways in use start, from PHL's ATIS (or the wind when there is none) */
+let rwTagCache=null,rwTagKey='';
+function rwTags(){const F=FLOW,src=F.atis?F.atis:F,key=JSON.stringify([src.arr,src.dep,F.closed]);if(key===rwTagKey)return rwTagCache;rwTagKey=key;const out=[],tags={};
+ const add=(name,what)=>{const E=rwEnd(name);if(!E)return;(tags[name]=tags[name]||{E,w:[]}).w.push(what)};
+ for(const r of src.arr)add(r,'Landing');for(const r of src.dep)add(r,'Departing');
+ for(const[name,{E,w}]of Object.entries(tags)){const dx=E.far[0]-E.at[0],dy=E.far[1]-E.at[1],L=Math.hypot(dx,dy);const q=[E.at[0]-dx/L*140,E.at[1]-dy/L*140];out.push({x:q[0],z:-q[1],t:w.join(' & ')+' '+name,k:w.length>1?'both':w[0]==='Landing'?'arr':'dep'})}
+ for(const r of RW){const nm=rwNames(r);if(nm.some(x=>F.closed.includes(x))){const m=[(r.a[0]+r.b[0])/2,(r.a[1]+r.b[1])/2];out.push({x:m[0],z:-m[1],t:nm.join('/')+' closed',k:'closed'})}}
+ return rwTagCache=out}
 
 /* ---------- trains: sample the timetable a few times a second, glide between samples ---------- */
 let TRV=[],trS=0;const trState=new Map();
@@ -883,7 +937,7 @@ const ghosts=[];
 
 /* ---------- main loop ---------- */
 initTraffic();for(let i=0;i<1200;i++)step(.25);
-tryLive();tryMetar();sampleTrains();
+tryLive();tryMetar();tryAtis();sampleTrains();
 function resize(){const w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
 addEventListener('resize',resize);resize();
 let last=performance.now(),uiT=0,skyT=99,slow=0,elapsed=0;
@@ -953,7 +1007,7 @@ function frame(now){
 }
 updateSky();showSel();updateList();
 requestAnimationFrame(t=>{last=t;document.getElementById('loading').style.opacity=0;setTimeout(()=>document.getElementById('loading').remove(),700);frame(t)});
-window.__tiny3d={buildPlane,cars:()=>CARS.map(c=>[...carPos(c),c.truck,c.spd]),planes:()=>planes,scene,camera,renderer,controls,setCam,trains:()=>TRV,sel:()=>sel,pickAt,look:(a,b)=>{camMode='free';tween=null;camera.position.copy(P3(...a));controls.target.copy(P3(...b));controls.update()}};
+window.__tiny3d={buildPlane,rw:()=>RW.map(r=>({le:r.le,he:r.he,a:r.a,b:r.b})),cars:()=>CARS.map(c=>[...carPos(c),c.truck,c.spd]),planes:()=>planes,scene,camera,renderer,controls,setCam,trains:()=>TRV,sel:()=>sel,pickAt,look:(a,b)=>{camMode='free';tween=null;camera.position.copy(P3(...a));controls.target.copy(P3(...b));controls.update()}};
 </script>
 </body>
 </html>
