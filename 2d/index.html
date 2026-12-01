@@ -600,18 +600,51 @@ async function tryLive(){
   const[u,v]=uv(a.lon,a.lat),gnd=a.alt_baro==='ground',alt=gnd?0:Math.max(0,(+a.alt_baro||0)*.3048-12);
   const cs=(a.flight||'').trim(),al=AL.find(x=>cs.startsWith(x.c))||{name:a.ownOp||'',iata:'',tail:'#8a949c',stripe:'#555',body:'#e6e8ea',use:'low'};
   const type=TYPES[a.t]?a.t:guessType(a,AL.find(x=>cs.startsWith(x.c)),cs);
-  if(!p){p={live:true,hex:a.hex,id:nextId++,u,v,alt,h:0};planes.push(p)}
-  Object.assign(p,{al,type,tknown:!!TYPES[a.t],tu:u,tv:v,ta:alt,vs:gnd?0:(+a.baro_rate||0)*.00508,h:((90-(a.track??a.true_heading??0))*R),spd:(a.gs||0)*.5144,num:cs||a.r||a.hex,reg:a.r||'',desc:a.desc||(a.t?TYPES[type][0]:'Type not broadcast'),year:a.year,op:a.ownOp||'',kind:gnd?'gnd':'air',upd:performance.now(),
+  const hRep=(90-(a.track??a.true_heading??0))*R,now=performance.now();
+  if(!p){p={live:true,hex:a.hex,id:nextId++,u,v,alt,h:hRep};planes.push(p)}
+  if(gnd)groundFix(p,u,v,hRep,now);else{p.gp=null;p.gt=now}
+  Object.assign(p,{al,type,tknown:!!TYPES[a.t],tu:u,tv:v,ta:alt,vs:gnd?0:(+a.baro_rate||0)*.00508,hRep,h:gnd?p.h:hRep,spd:(a.gs||0)*.5144,num:cs||a.r||a.hex,reg:a.r||'',desc:a.desc||(a.t?TYPES[type][0]:'Type not broadcast'),year:a.year,op:a.ownOp||'',kind:gnd?'gnd':'air',upd:performance.now(),
    status:gnd?((a.gs||0)>4?'Taxiing':'On the ground'):(a.baro_rate<-300?'Descending':a.baro_rate>300?'Climbing':'Flying')+' at '+Math.round((+a.alt_baro||0)/100)*100+' ft'});
  }
  planes=planes.filter(p=>seen.has(p.hex));
  lastFix=Date.now();stamp();
  again(refreshS*1000);
 }
-/* Between updates each plane carries on along its last track, speed and climb rate (on the ground
-   for up to 15 s), then eases onto the next reported position over about a second. */
-function liveMove(dt){const k=1-Math.exp(-dt/.45);
- for(const p of planes){const age=(performance.now()-p.upd)/1000;
+/* In the air, between updates each plane carries on along its last track, speed and climb rate, then
+   eases onto the next reported position over about a second.
+   On the ground a plane is drawn one update behind its reports instead: it glides from where it is drawn
+   to its newest report along a path that stays on the pavement (the 3D view routes it along the taxiway
+   centrelines; elsewhere it follows a curve that leaves along its heading and arrives along its reported
+   track). Carrying on straight ahead sends a plane out across the grass whenever the taxiway turns, and a
+   report that only repeats the last one (the feeds do this) would have it run on and then snap back. */
+let routeGround=null;
+const angTo=(a,b,k)=>{let d=b-a;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;return a+d*k};
+function groundCurve(a,ha,b,hb){const dx=b[0]-a[0],dy=b[1]-a[1],d=Math.hypot(dx,dy),m=d*.45;
+ /* leave along the drawn heading and arrive along the reported track, unless either points backwards (a pushback) */
+ let t0=[Math.cos(ha),Math.sin(ha)],t1=[Math.cos(hb),Math.sin(hb)];
+ if(t0[0]*dx+t0[1]*dy<.2*d)t0=[dx/d,dy/d];if(t1[0]*dx+t1[1]*dy<.2*d)t1=[dx/d,dy/d];
+ const c1=[a[0]+t0[0]*m,a[1]+t0[1]*m],c2=[b[0]-t1[0]*m,b[1]-t1[1]*m],out=[];
+ for(let i=0;i<=16;i++){const t=i/16,s=1-t;out.push([s*s*s*a[0]+3*s*s*t*c1[0]+3*s*t*t*c2[0]+t*t*t*b[0],s*s*s*a[1]+3*s*s*t*c1[1]+3*s*t*t*c2[1]+t*t*t*b[1]])}return out}
+function groundFix(p,u,v,h,now){
+ if(p.gb&&Math.hypot(u-p.gb[0],v-p.gb[1])<.5&&p.kind==='gnd')return;// the same report again: finish the glide and wait there
+ const a=[p.u,p.v],b=[u,v],d=Math.hypot(b[0]-a[0],b[1]-a[1]);
+ const gap=p.gt?clamp((now-p.gt)/1000,4,35):REPLAY?(rec&&rec.interval)||10:clamp(refreshS,4,35);
+ p.gt=now;p.gb=b;
+ if(p.kind!=='gnd'&&p.kind!=='air'||d>1500){p.u=u;p.v=v;p.gp=null;p.h=h;return}// first sighting, or the replay looped
+ let path=d<1.5?[a,b]:null;if(!path&&routeGround)path=routeGround(a,b);if(!path)path=groundCurve(a,p.h,b,h);
+ const L=[0];for(let i=1;i<path.length;i++)L.push(L[i-1]+Math.hypot(path[i][0]-path[i-1][0],path[i][1]-path[i-1][1]));
+ p.gp=path;p.gL=L;p.g0=now;p.gd=gap;
+ /* backing out: the reported track points the other way from where the plane is being drawn to */
+ p.grev=d>3&&Math.cos(h-Math.atan2(b[1]-a[1],b[0]-a[0]))<-.5}
+function groundAt(p,s){const P=p.gp,L=p.gL;let i=1;while(i<P.length-1&&L[i]<s)i++;const l=L[i]-L[i-1]||1,f=clamp((s-L[i-1])/l,0,1);
+ return[P[i-1][0]+(P[i][0]-P[i-1][0])*f,P[i-1][1]+(P[i][1]-P[i-1][1])*f]}
+function liveMove(dt){const k=1-Math.exp(-dt/.45),now=performance.now();
+ for(const p of planes){
+  if(p.kind==='gnd'&&p.gp){const L=p.gL[p.gL.length-1],f=clamp((now-p.g0)/1000/p.gd,0,1),s=f*L,q=groundAt(p,s);
+   if(L>3&&f<1){const r=groundAt(p,Math.min(L,s+8)),bk=groundAt(p,Math.max(0,s-8));let hh=Math.atan2(r[1]-bk[1],r[0]-bk[0]);if(p.grev)hh+=Math.PI;p.h=angTo(p.h,hh,1-Math.exp(-dt/.35))}
+   else p.h=angTo(p.h,p.hRep??p.h,1-Math.exp(-dt/1.5));
+   p.u=q[0];p.v=q[1];p.alt=lerp(p.alt??0,0,k);continue}
+  const age=(now-p.upd)/1000;
   if(p.kind==='air'||age<15){p.tu+=Math.cos(p.h)*p.spd*dt;p.tv+=Math.sin(p.h)*p.spd*dt}
   if(p.kind==='air'){p.ta=Math.max(0,p.ta+p.vs*dt)}
   p.u=lerp(p.u,p.tu,k);p.v=lerp(p.v,p.tv,k);p.alt=lerp(p.alt??p.ta,p.ta,k)}

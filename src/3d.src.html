@@ -276,6 +276,43 @@ const yellowMat=new THREE.MeshStandardMaterial({color:'#f2c230',roughness:.7,emi
 const whiteMat=new THREE.MeshStandardMaterial({color:'#f6f4ee',roughness:.7});
 /* real taxiways, taxilanes and stand lead-in lines from OpenStreetMap */
 const TAXI=DET.taxi.map(t=>({lane:t[0],ref:t[1],p:dq(t[2]),w:t[0]?15:23}));
+/* The taxiway network as a graph, so a plane on the ground can be drawn following the centrelines from one report to
+   the next instead of cutting across the grass. OpenStreetMap taxiways meet at shared points; each runway centreline
+   is joined to every taxiway point that lies on it. */
+routeGround=(()=>{const P=[],E=[],key=new Map(),id=q=>{const k=q[0]+','+q[1];let i=key.get(k);if(i===undefined){i=P.length;P.push(q);E.push([]);key.set(k,i)}return i};
+ const seg=[],link=(i,j,w)=>{if(i===j)return;const l=Math.hypot(P[j][0]-P[i][0],P[j][1]-P[i][1])*w;E[i].push([j,l]);E[j].push([i,l]);seg.push([i,j])};
+ for(const t of TAXI)for(let i=1;i<t.p.length;i++)link(id(t.p[i-1]),id(t.p[i]),t.lane?1.15:1);
+ const n0=P.length;
+ for(const r of RW){const du=r.b[0]-r.a[0],dv=r.b[1]-r.a[1],L=Math.hypot(du,dv),ux=du/L,uy=dv/L,on=[[0,id(r.a)],[L,id(r.b)]];
+  for(let i=0;i<n0;i++){const x=P[i][0]-r.a[0],y=P[i][1]-r.a[1],s=x*ux+y*uy,o=Math.abs(-x*uy+y*ux);
+   if(s>0&&s<L&&o<r.w/2+4){const j=id([r.a[0]+ux*s,r.a[1]+uy*s]);on.push([s,j]);link(i,j,1)}}
+  on.sort((a,b)=>a[0]-b[0]);for(let k=1;k<on.length;k++)link(on[k-1][1],on[k][1],1)}
+ /* a coarse grid of segments for finding the nearest one quickly */
+ const G=new Map(),C=120,gk=(x,y)=>Math.floor(x/C)+','+Math.floor(y/C);
+ for(const sg of seg){const a=P[sg[0]],b=P[sg[1]],n=Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/(C/2))+1,seen=new Set();
+  for(let k=0;k<=n;k++){const g=gk(a[0]+(b[0]-a[0])*k/n,a[1]+(b[1]-a[1])*k/n);if(seen.has(g))continue;seen.add(g);if(!G.has(g))G.set(g,[]);G.get(g).push(sg)}}
+ const snap=q=>{let best=null;const cx=Math.floor(q[0]/C),cy=Math.floor(q[1]/C);
+  for(let x=cx-1;x<=cx+1;x++)for(let y=cy-1;y<=cy+1;y++)for(const sg of G.get(x+','+y)||[]){const a=P[sg[0]],b=P[sg[1]],dx=b[0]-a[0],dy=b[1]-a[1],l2=dx*dx+dy*dy||1,
+   t=clamp(((q[0]-a[0])*dx+(q[1]-a[1])*dy)/l2,0,1),px=a[0]+dx*t,py=a[1]+dy*t,d=Math.hypot(q[0]-px,q[1]-py);if(!best||d<best.d)best={d,i:sg[0],j:sg[1],t,p:[px,py],l:Math.sqrt(l2)}}
+  return best&&best.d<40?best:null};
+ return(a,b)=>{const sa=snap(a),sb=snap(b);if(!sa||!sb)return null;const d=Math.hypot(b[0]-a[0],b[1]-a[1]);
+  let path;
+  if((sa.i===sb.i&&sa.j===sb.j)||(sa.i===sb.j&&sa.j===sb.i))path=[a,sa.p,sb.p,b];
+  else{/* shortest way through the network, from the snapped point on a's segment to the one on b's */
+   const dist=new Map(),prev=new Map(),T=-1,H=[];const push=(n,dd,f)=>{if(dd<(dist.get(n)??1e18)){dist.set(n,dd);prev.set(n,f);H.push([dd,n]);let c=H.length-1;while(c){const q=(c-1)>>1;if(H[q][0]<=H[c][0])break;[H[q],H[c]]=[H[c],H[q]];c=q}}};
+   const pop=()=>{const top=H[0],last=H.pop();if(H.length){H[0]=last;let c=0;for(;;){const l=2*c+1,r=l+1;let m=c;if(l<H.length&&H[l][0]<H[m][0])m=l;if(r<H.length&&H[r][0]<H[m][0])m=r;if(m===c)break;[H[m],H[c]]=[H[c],H[m]];c=m}}return top};
+   push(sa.i,sa.t*sa.l,-2);push(sa.j,(1-sa.t)*sa.l,-2);
+   const endW=new Map([[sb.i,sb.t*sb.l],[sb.j,(1-sb.t)*sb.l]]);let bestT=1e18,via=-1;
+   while(H.length){const[dd,n]=pop();if(dd>(dist.get(n)??1e18)||dd>=bestT)continue;if(endW.has(n)&&dd+endW.get(n)<bestT){bestT=dd+endW.get(n);via=n}
+    if(dd>d*1.8+150)break;for(const[m,l]of E[n])push(m,dd+l,n)}
+   if(via<0)return null;const ns=[];for(let n=via;n>=0;n=prev.get(n))ns.push(P[n]);ns.reverse();path=[a,sa.p,...ns,sb.p,b]}
+  /* a route far longer than the hop itself means the plane is somewhere the network does not cover, like an apron */
+  let L=0;for(let i=1;i<path.length;i++)L+=Math.hypot(path[i][0]-path[i-1][0],path[i][1]-path[i-1][1]);
+  if(L>d*1.6+60)return null;
+  /* straighten out the little jogs where taxiways meet a runway, taking a short cut only where it stays near a centreline */
+  const ok=(p,q)=>{const l=Math.hypot(q[0]-p[0],q[1]-p[1]),n=Math.ceil(l/4);for(let k=1;k<n;k++){const s_=snap([p[0]+(q[0]-p[0])*k/n,p[1]+(q[1]-p[1])*k/n]);if(!s_||s_.d>8)return false}return true};
+  const out=[path[0]];for(let i=0;i<path.length-1;){let j=path.length-1;while(j>i+1&&!ok(path[i],path[j]))j--;out.push(path[j]);i=j}
+  return out}})();
 {const tg=[],cl=[],pads=[];for(const t of TAXI){if(t.p.length<2)continue;cl.push(ribbonGeo(t.p,.45,t.lane?.24:.26));if(t.lane)continue;tg.push(ribbonGeo(t.p,t.w,.2))
   for(const e of[t.p[0],t.p[t.p.length-1]])pads.push(new THREE.CircleGeometry(t.w*.62,14).rotateX(-Math.PI/2).translate(e[0],.19,-e[1]))}
  const tm=new THREE.Mesh(mergeGeometries([...tg.map(g=>g.toNonIndexed()),...pads.map(g=>g.toNonIndexed())]),asphaltMat);tm.receiveShadow=true;scene.add(tm);scene.add(new THREE.Mesh(mergeGeometries(cl),yellowMat));
