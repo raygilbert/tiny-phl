@@ -33,6 +33,7 @@ a.chip.sw{color:var(--muted);text-decoration:none;background:transparent}a.chip.
 .ctl{position:absolute;right:12px;bottom:12px;display:flex;flex-direction:column;gap:6px}
 .ctl button,.speed button{font:700 16px/1 var(--cond);background:#000;color:var(--sign);border:1px solid #444;border-radius:4px;min-width:40px;height:40px;cursor:pointer}
 .ctl button:hover,.speed button:hover{border-color:var(--sign)}
+.ctl .egg{display:grid;place-items:center;padding:0}
 .speed{position:absolute;left:12px;bottom:12px;display:flex;gap:0;background:#000;border-radius:5px;padding:3px;align-items:center}
 .speed span{font:600 13px/1 var(--cond);color:var(--muted);padding:0 8px}
 .speed button{border:0;height:32px;min-width:38px;color:var(--ink);background:transparent}
@@ -112,7 +113,7 @@ dialog.attr .x{position:absolute;top:10px;right:10px;font:600 14px/1 var(--cond)
  <div class="field" id="field">
   <canvas id="cv" aria-label="Illustrated model of Philadelphia International Airport with moving aircraft and SEPTA trains"></canvas>
   <div class="speed" role="group" aria-label="Plane speed"><span class="sp">Planes</span><button data-s="1" aria-pressed="true">1×</button><button data-s="4" aria-pressed="false">4×</button><button data-s="12" aria-pressed="false">12×</button><label class="rf"><span>Update every</span><select id="refresh" aria-label="How often live planes update"></select></label></div>
-  <div class="ctl"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button><button id="zfit" aria-label="Fit airport">⤢</button></div>
+  <div class="ctl"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button><button id="zfit" aria-label="Fit airport">⤢</button><button id="phanBtn" class="egg" title="Easter egg: send the big green fan across a runway" aria-label="Easter egg: send the big green fan across a runway"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="10" cy="13" r="8" fill="#4fb83f"/><path d="M14 12.5q5-1 8-3.2q1.4 2.3 0 4.6q-3 .9-8 2.1z" fill="#3f9e35"/><circle cx="9" cy="10.5" r="2.7" fill="#fff"/><circle cx="9.9" cy="10.8" r="1.15" fill="#111"/><path d="M6.3 10a2.7 2.7 0 0 1 5.4 0z" fill="#4a86e8"/><path d="M4.5 19.5h11" stroke="#c8102e" stroke-width="3"/></svg></button></div>
  </div>
  <aside class="panel">
   <section class="card sel" id="sel"><p class="h">Selected</p><p class="empty">Tap a plane or a train to see what it is and where it is going.</p></section>
@@ -608,6 +609,33 @@ function liveMove(dt){const k=1-Math.exp(-dt/.45);
   p.u=lerp(p.u,p.tu,k);p.v=lerp(p.v,p.tv,k);p.alt=lerp(p.alt??p.ta,p.ta,k)}
  planes=planes.filter(p=>p.kind!=='air'||Math.hypot(p.u,p.v)<40000)}
 
+/* ---------- easter egg: a big green furry fan makes a dash across a runway ----------
+   Press the mascot button (or call phanGo()) and he runs from a random spot on one side of a random
+   runway to a random spot on the other side, celebrates, and heads home. He can be picked and
+   followed like a plane. An original tribute to Philly's favourite furry fan, not the official character. */
+let PHAN=null,phanN=0;
+const rwName=r=>r.le.replace(/^0/,'')+'/'+r.he.replace(/^0/,'');
+function phanGo(){const r=RW[Math.floor(Math.random()*RW.length)];
+ const du=r.b[0]-r.a[0],dv=r.b[1]-r.a[1],len=Math.hypot(du,dv),tu=du/len,tv=dv/len,nu=-tv,nv=tu;
+ const f=.15+Math.random()*.7,cu=r.a[0]+du*f,cv=r.a[1]+dv*f,side=Math.random()<.5?1:-1;
+ const o1=r.w/2+90+Math.random()*170,o2=r.w/2+90+Math.random()*170,a1=(Math.random()-.5)*300,a2=(Math.random()-.5)*300;
+ const A=[cu+nu*side*o1+tu*a1,cv+nv*side*o1+tv*a1],B=[cu-nu*side*o2+tu*a2,cv-nv*side*o2+tv*a2];
+ PHAN={id:'phan'+(++phanN),phan:true,rw:r,name:rwName(r),A,B,L:Math.hypot(B[0]-A[0],B[1]-A[1]),s:0,u:A[0],v:A[1],h:Math.atan2(B[1]-A[1],B[0]-A[0]),
+  spd:0,top:7+Math.random()*1.5,t:0,stage:'run',party:0,nu,nv,cu,cv,side};return PHAN}
+/* signed distance from the runway centreline, + on the side he started from */
+const phanOff=P=>((P.u-P.cu)*P.nu+(P.v-P.cv)*P.nv)*P.side;
+function phanStep(dt){const P=PHAN;if(!P)return;P.t+=dt;
+ if(P.stage==='run'){P.spd=Math.min(P.top,P.spd+4*dt);P.s=Math.min(P.L,P.s+P.spd*dt);const k=P.s/P.L;
+  const wig=Math.sin(P.s/11)*6*Math.sin(Math.PI*k);// a happy zig-zag, none at the ends
+  const du=(P.B[0]-P.A[0])/P.L,dv=(P.B[1]-P.A[1])/P.L;P.u=P.A[0]+du*P.s-dv*wig;P.v=P.A[1]+dv*P.s+du*wig;
+  P.h=Math.atan2(dv,du)+Math.atan(Math.cos(P.s/11)*6/11*Math.sin(Math.PI*k))*.9;
+  if(P.s>=P.L){P.stage='party';P.spd=0;P.party=0}}
+ else if(P.stage==='party'){P.party+=dt;P.h+=dt*2.2;if(P.party>9){P.stage='gone'}}
+ if(P.stage==='gone')PHAN=null}
+const phanCard=(P,fol)=>'<p class="h">Selected</p><div class="flt"><span class="tag">FAN</span><span class="air">Big green furry fan<br>Easter egg</span></div><p class="status" id="selst">'+esc(phanStatus(P))+'</p><dl><dt>Runway</dt><dd>'+esc(P.name)+'</dd><dt>Speed</dt><dd id="selspd">'+Math.round(P.spd*2.237)+' mph</dd></dl><p class="note">A made-up tribute to Philly\u2019s favourite furry fan, not an official mascot. Press the green button to send him again.</p><div class="acts"><button class="btn" id="fol" aria-pressed="'+fol+'">Follow</button><button class="btn" id="unsel">Close</button></div>';
+const phanStatus=P=>{if(P.stage==='party')return'Celebrating a clean getaway past runway '+P.name;const o=phanOff(P),hw=P.rw.w/2;
+ if(o>hw+15)return'Sprinting toward runway '+P.name;if(o>-hw-15)return'Crossing runway '+P.name+'!';return'Safely across runway '+P.name};
+
 /* ---------- camera and render ---------- */
 const cv=document.getElementById('cv'),ctx=cv.getContext('2d'),field=document.getElementById('field');
 let W=0,H=0,DPR=1,cam={u:0,v:0,z:.2},sel=null,follow=false,speed=1;
@@ -635,6 +663,72 @@ function drawCar2D(cls,f,pan){const c=ctx,L=25.9,W=cls==='IV'?3.04:3.2,hl=L/2,hw
  c.fillStyle=f>0?'#1f4ea3':'#d32330';c.fillRect(f>0?hl-.35:-hl,-hw,.35,W);c.fillStyle=f>0?'#d32330':'#1f4ea3';c.fillRect(f>0?hl-.6:-hl+.35,-hw,.25,W);
  c.fillStyle='#1b2228';c.fillRect(f>0?hl-.95:-hl+.6,-hw+.4,.25,W-.8);
  if(pan){const x=-f*(hl-5);c.strokeStyle='#2d3135';c.lineWidth=.22;c.beginPath();c.moveTo(x-.8,-.7);c.lineTo(x+.8,0);c.lineTo(x-.8,.7);c.moveTo(x+.8,-.85);c.lineTo(x+.8,.85);c.stroke()}}
+
+/* the big green furry fan, drawn as a little standing figure (feet at 0,0, 100 units tall, facing +x) */
+const PH2={};{let s=3;const r=()=>(s=s*16807%2147483647)/2147483647;
+ /* furry outline of the pear-shaped body and head: half-width by height, with tufts sticking out */
+ const half=y=>{const t=(-y-14)/86;return t<0?0:t<.08?22*Math.sqrt(t/.08):t<.4?22+9*Math.sin((t-.08)/.32*Math.PI/2):t<.8?31-13*((t-.4)/.4)**1.1:18*Math.sqrt(Math.max(0,1-(t-.8)/.2))};
+ const pts=[];for(let i=0;i<=72;i++){const y=-14-i*86/72,w=half(y);pts.push([w+(i%2?3.2:0)*r()+1,y])}
+ for(let i=72;i>=0;i--){const y=-14-i*86/72,w=half(y);pts.push([-(w+(i%2?3.2:0)*r()+1),y])}
+ PH2.body=pts;PH2.half=half;
+ PH2.strokes=[];for(let i=0;i<260;i++){const y=-16-r()*82,w=half(y)*.95,x=(r()*2-1)*w;PH2.strokes.push([x,y,(r()-.5)*.9,3+r()*4,r()])}}
+function phanFurPath(c,pts){c.beginPath();c.moveTo(pts[0][0],pts[0][1]);for(let i=1;i<pts.length;i++)c.lineTo(pts[i][0],pts[i][1]);c.closePath()}
+function phanTuft(c,x,y,len,ang,w,col){c.strokeStyle=col;c.lineWidth=w;c.beginPath();c.moveTo(x,y);c.lineTo(x+Math.cos(ang)*len,y+Math.sin(ang)*len);c.stroke()}
+function phanLimb(c,x0,y0,ang,len,wid,dark){/* a furry limb from (x0,y0) pointing along ang */
+ c.save();c.translate(x0,y0);c.rotate(ang);const g=c.createLinearGradient(0,-wid,0,wid);g.addColorStop(0,dark?'#2f8a28':'#5cb844');g.addColorStop(1,dark?'#1f5e1b':'#2f8a28');
+ c.fillStyle=g;c.beginPath();c.moveTo(0,-wid/2);for(let i=0;i<=8;i++){const t=i/8;c.lineTo(t*len,-wid/2-(i%2?1.6:0))}c.arc(len,0,wid/2,-Math.PI/2,Math.PI/2);for(let i=8;i>=0;i--){const t=i/8;c.lineTo(t*len,wid/2+(i%2?1.6:0))}c.closePath();c.fill();
+ c.restore()}
+function phanShoe(c,x,y,ang,dark){c.save();c.translate(x,y);c.rotate(ang);
+ c.fillStyle=dark?'#c9c9c9':'#f6f6f6';c.beginPath();c.ellipse(4,1,13,4,0,0,7);c.fill();
+ c.fillStyle=dark?'#1b3c8c':'#2a5bd0';c.beginPath();c.ellipse(3,-3,12,6.5,0,Math.PI,2*Math.PI);c.lineTo(15,-1);c.lineTo(-9,-1);c.closePath();c.fill();
+ c.fillStyle=dark?'#c9c9c9':'#ffffff';c.beginPath();c.ellipse(12,-1.6,5,3.2,0,Math.PI,2*Math.PI);c.fill();
+ c.strokeStyle='#fff';c.lineWidth=1;for(let k=0;k<3;k++){c.beginPath();c.moveTo(1+k*3,-8+k*.6);c.lineTo(3+k*3,-6+k*.6);c.stroke()}
+ c.restore()}
+/* ph: stride phase; party: seconds into the celebration (or -1 while running) */
+function drawPhan2D(c,ph,party){const run=party<0,sw=Math.sin(ph),hop=run?Math.abs(sw)*3:Math.abs(Math.sin(party*5.5))*14;
+ c.save();
+ /* shadow */
+ c.fillStyle='rgba(0,0,0,.28)';c.beginPath();c.ellipse(0,0,22-hop*.5,5,0,0,7);c.fill();
+ c.translate(0,-hop);if(run)c.rotate(.1);
+ const legA=run?sw*.75:Math.sin(party*5.5)*.35,armA=run?-sw*.95:0;
+ /* far leg and arm */
+ phanLimb(c,-5,-20,Math.PI/2-legA,13,10,true);phanShoe(c,-5+Math.cos(Math.PI/2-legA)*14,-20+Math.sin(Math.PI/2-legA)*14+4,0,true);
+ if(run)phanLimb(c,-5,-60,Math.PI/2+armA,20,9,true);else phanLimb(c,-5,-60,-Math.PI/2+.35+Math.sin(party*11)*.25,20,9,true);
+ /* body: green fur with a soft light from the upper left */
+ phanFurPath(c,PH2.body);const g=c.createRadialGradient(-10,-70,6,0,-50,62);g.addColorStop(0,'#7fd35a');g.addColorStop(.55,'#45a83a');g.addColorStop(1,'#226b1e');c.fillStyle=g;c.fill();
+ c.save();c.clip();c.lineCap='round';
+ for(const[x,y,a,l,v]of PH2.strokes)phanTuft(c,x,y,l,Math.PI/2+a,1,v<.5?'rgba(25,90,25,.55)':v<.85?'rgba(140,215,95,.5)':'rgba(205,245,150,.45)');
+ /* jersey: red shirt across the middle with white trim and a placket */
+ c.fillStyle='#c8102e';c.beginPath();c.moveTo(-60,-27);c.quadraticCurveTo(0,-22,60,-27);c.lineTo(60,-62);c.quadraticCurveTo(0,-57,-60,-62);c.closePath();c.fill();
+ const jg=c.createLinearGradient(-45,0,45,0);jg.addColorStop(0,'rgba(0,0,0,.28)');jg.addColorStop(.45,'rgba(255,255,255,.08)');jg.addColorStop(1,'rgba(0,0,0,.3)');c.fillStyle=jg;c.fillRect(-60,-64,120,40);
+ c.strokeStyle='#fff';c.lineWidth=2.4;c.beginPath();c.moveTo(-60,-28);c.quadraticCurveTo(0,-23,60,-28);c.stroke();c.beginPath();c.moveTo(-60,-61);c.quadraticCurveTo(0,-56,60,-61);c.stroke();
+ c.lineWidth=1.4;c.beginPath();c.moveTo(24,-59);c.lineTo(26,-26);c.stroke();c.fillStyle='#fff';for(let k=0;k<3;k++){c.beginPath();c.arc(28,-52+k*9,1.3,0,7);c.fill()}
+ c.restore();
+ /* fur fringe peeking out below and above the shirt, darker on the shadow side */
+ c.lineCap='round';for(let k=-26;k<=26;k+=4)phanTuft(c,k,-25,3.5,Math.PI/2+(k%8?.3:-.3),1.4,'#2f8a28');
+ /* snout: a long curved horn of fur, flared at the end, with a dark mouth */
+ c.save();c.translate(10,-70);c.rotate(-.12+(run?Math.sin(ph*2)*.03:Math.sin(party*5.5)*.08));
+ const sn=c.createLinearGradient(0,-10,0,10);sn.addColorStop(0,'#78cc55');sn.addColorStop(1,'#2a7a24');c.fillStyle=sn;
+ c.beginPath();c.moveTo(-4,-10);c.bezierCurveTo(10,-9,20,-5,28,-5);c.bezierCurveTo(33,-5,36,-9,40,-8);c.quadraticCurveTo(46,-.5,40,7);c.bezierCurveTo(36,7,33,4,28,4);c.bezierCurveTo(20,5,10,10,-4,11);c.closePath();c.fill();
+ c.save();c.clip();for(let k=0;k<30;k++){const x=-2+k*1.45,y=((k*7)%17)-8;phanTuft(c,x,y,3,Math.PI/2+.4,.8,k%3?'rgba(25,90,25,.45)':'rgba(170,230,120,.45)')}c.restore();
+ c.fillStyle='#1a0d0d';c.beginPath();c.ellipse(42,-.5,3,6.3,0,0,7);c.fill();
+ /* tongue, flapping as he runs */
+ const tf=run?Math.sin(ph*1.3)*6:Math.sin(party*9)*7;c.strokeStyle='#d93a78';c.lineWidth=4.5;c.lineCap='round';c.beginPath();c.moveTo(41,3);c.quadraticCurveTo(50+tf*.4,8,48+tf,18);c.stroke();
+ c.strokeStyle='rgba(255,255,255,.35)';c.lineWidth=1;c.beginPath();c.moveTo(43,3);c.quadraticCurveTo(50+tf*.4,7,48.5+tf,15);c.stroke();
+ c.restore();
+ /* eye: a big glossy ball under a sleepy blue lid, with a blue brow */
+ c.fillStyle='#fff';c.strokeStyle='#1d2a2a';c.lineWidth=1.2;c.beginPath();c.arc(3,-86,8.5,0,7);c.fill();c.stroke();
+ c.fillStyle='#111';c.beginPath();c.arc(7.5,-84.5,3.3,0,7);c.fill();c.fillStyle='#fff';c.beginPath();c.arc(8.4,-85.6,1,0,7);c.fill();
+ c.fillStyle='#3b6fd6';c.beginPath();c.arc(3,-86,9.2,Math.PI*1.02,Math.PI*1.99);c.quadraticCurveTo(4,-87.6,-6,-86.6);c.closePath();c.fill();
+ c.strokeStyle='#1d2a7a';c.lineWidth=1.3;c.beginPath();c.moveTo(-6,-86.5);c.quadraticCurveTo(4,-88,12.4,-85.4);c.stroke();
+ c.strokeStyle='#2a56c8';c.lineWidth=3.2;c.beginPath();c.moveTo(-4,-98);c.quadraticCurveTo(4,-102,12,-96.5);c.stroke();
+ /* crest of tufts on top */
+ for(let k=-3;k<=3;k++)phanTuft(c,k*2.6-3,-99,4+Math.abs(k)%2*2,-Math.PI/2+k*.3,2,k%2?'#3a9a30':'#5cb844');
+ /* near leg and arm */
+ phanLimb(c,5,-20,Math.PI/2+legA,13,10,false);phanShoe(c,5+Math.cos(Math.PI/2+legA)*14,-20+Math.sin(Math.PI/2+legA)*14+4,0,false);
+ c.fillStyle='#c8102e';c.beginPath();c.ellipse(0,-58,7,5.5,0,0,7);c.fill();
+ if(run)phanLimb(c,0,-58,Math.PI/2-armA,20,9,false);else phanLimb(c,0,-58,-Math.PI/2-.6-Math.sin(party*11)*.25,20,9,false);
+ c.restore()}
 
 /* scenery generated once */
 seed=11;
@@ -773,6 +867,10 @@ function render(now){
   setT(ctx,p.u,p.v,p.alt,c,s,ps);planeShape(ctx,ty,al.body,'#c3c8cc',al.tail,al.stripe);
   if(sel===p){ctx.setTransform(1,0,0,1,0,0);const x=sx(p.u)*DPR,y=sy(p.v,p.alt)*DPR,r=Math.max(14,ty[1]*cam.z*ps*.75)*DPR;ctx.strokeStyle='#ffcc00';ctx.lineWidth=2*DPR;ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.stroke()}
  }
+ // the easter-egg fan, drawn standing up and big enough to spot at any zoom
+ if(PHAN){const P=PHAN,hpx=clamp(cam.z*60,38,120),k=hpx/100,face=Math.cos(P.h)>=0?1:-1,x=sx(P.u),y=sy(P.v,0);
+  if(sel===P){ctx.setTransform(1,0,0,1,0,0);ctx.strokeStyle='#ffcc00';ctx.lineWidth=2*DPR;ctx.beginPath();ctx.ellipse(x*DPR,y*DPR,hpx*.42*DPR,hpx*.13*DPR,0,0,7);ctx.stroke()}
+  ctx.setTransform(DPR*k*face,0,0,DPR*k,DPR*x,DPR*y);drawPhan2D(ctx,P.s/1.4*Math.PI,P.stage==='party'?P.party:-1)}
  ctx.setTransform(1,0,0,1,0,0);
  if(night>0){ctx.fillStyle='rgba(8,16,40,'+(.6*night)+')';ctx.fillRect(0,0,cv.width,cv.height);ctx.globalAlpha=night;ctx.globalCompositeOperation='lighter';ctx.drawImage(lights,0,0);ctx.globalCompositeOperation='source-over';
   ctx.setTransform(DPR,0,0,DPR,0,0);const blink=(now/1000)%1.2<.15;
@@ -792,6 +890,7 @@ const selEl=document.getElementById('sel'),listEl=document.getElementById('list'
 const ft=m=>Math.round(m*3.281/10)*10,kt=ms=>Math.round(ms*1.944);
 function showSel(){
  if(!sel){selEl.innerHTML='<p class="h">Selected</p><p class="empty">Tap a plane or a train to see what it is and where it is going.</p>';return}
+ if(sel.phan){if(sel!==PHAN){sel=null;return showSel()}selEl.innerHTML=phanCard(sel,follow);return}
  if(sel.train){const t=TR.find(x=>x.n===sel.n);if(!t){sel=null;return showSel()}
   selEl.innerHTML='<p class="h">Selected</p><div class="flt"><span class="tag">'+esc(t.n)+'</span><span class="air">SEPTA Airport Line<br>'+esc(trainDesc(t.n))+'</span></div><p class="status">'+esc(t.label)+'</p><dl><dt>Toward</dt><dd>'+esc(t.dest)+'</dd><dt>Position</dt><dd>Estimated from the timetable</dd></dl>';return}
  const p=sel,ty=TYPES[p.type]||TYPES.A320;
@@ -800,7 +899,7 @@ function showSel(){
  selEl.innerHTML='<p class="h">Selected</p><div class="flt"><span class="tag">'+esc(p.num)+'</span><span class="air">'+esc(p.al.name||'')+'<br>'+esc(p.live?p.desc:ty[0])+'</span></div><p class="status" id="selst">'+esc(status(p))+'</p><dl id="seldl">'+rows.map(r=>'<dt>'+esc(r[0])+'</dt><dd>'+esc(r[1])+'</dd>').join('')+'</dl>'+(p.live?'':'<p class="note">Simulated flight: the airline, type and runway use follow PHL patterns, but this particular flight is made up.</p>')+'<div class="acts"><button class="btn" id="fol" aria-pressed="'+follow+'">Follow</button><button class="btn" id="unsel">Close</button></div>';
 }
 selEl.addEventListener('click',e=>{if(e.target.id==='fol'){follow=!follow;e.target.setAttribute('aria-pressed',follow)}if(e.target.id==='unsel'){sel=null;follow=false;showSel()}});
-function updateSel(){if(!sel||sel.train)return showSel();if(!planes.includes(sel)){sel=null;follow=false;return showSel()}
+function updateSel(){if(!sel||sel.train)return showSel();if(sel.phan){if(sel!==PHAN){sel=null;follow=false;return showSel()}const st=document.getElementById('selst');if(st)st.textContent=phanStatus(sel);const sp=document.getElementById('selspd');if(sp)sp.textContent=Math.round(sel.spd*2.237)+' mph';return}if(!planes.includes(sel)){sel=null;follow=false;return showSel()}
  const st=document.getElementById('selst');if(!st)return showSel();st.textContent=status(sel);
  const dd=document.querySelectorAll('#seldl dd');const n=dd.length;if(n>=2){dd[n-2].textContent=sel.alt>1?ft(sel.alt)+' ft':'On the ground';dd[n-1].textContent=kt(sel.spd)+' kt'}}
 function updateList(){
@@ -808,12 +907,13 @@ function updateList(){
  countsEl.innerHTML=[[air,'In the air'],[move,'Rolling'],[gate,'Parked'],[TR.length,'Trains']].map(c=>'<div><b>'+c[0]+'</b><span>'+c[1]+'</span></div>').join('');
  const rank=p=>p.alt>2?0:p.spd>1||p.waiting?1:2;
  const mv=planes.filter(p=>rank(p)<2).sort((a,b)=>rank(a)-rank(b)||a.id-b.id).slice(0,14);
- listEl.innerHTML=mv.map(p=>'<li data-id="'+p.id+'"'+(sel===p?' class="on"':'')+'><span class="c">'+esc(p.num)+'</span><span class="t">'+esc(p.live&&!p.tknown?'—':p.type)+'</span><span class="s">'+esc(status(p))+'</span></li>').join('')+TR.map(t=>'<li data-tr="'+esc(t.n)+'"'+(sel&&sel.train&&sel.n===t.n?' class="on"':'')+'><span class="c">Train '+esc(t.n)+'</span><span class="t">SEPTA</span><span class="s">'+esc(t.label)+'</span></li>').join('')||'<li><span class="s">Quiet moment on the field.</span></li>';
+ listEl.innerHTML=(PHAN?'<li data-phan="1"'+(sel===PHAN?' class="on"':'')+'><span class="c">FAN</span><span class="t">Mascot</span><span class="s">'+esc(phanStatus(PHAN))+'</span></li>':'')+mv.map(p=>'<li data-id="'+p.id+'"'+(sel===p?' class="on"':'')+'><span class="c">'+esc(p.num)+'</span><span class="t">'+esc(p.live&&!p.tknown?'—':p.type)+'</span><span class="s">'+esc(status(p))+'</span></li>').join('')+TR.map(t=>'<li data-tr="'+esc(t.n)+'"'+(sel&&sel.train&&sel.n===t.n?' class="on"':'')+'><span class="c">Train '+esc(t.n)+'</span><span class="t">SEPTA</span><span class="s">'+esc(t.label)+'</span></li>').join('')||'<li><span class="s">Quiet moment on the field.</span></li>';
 }
-listEl.addEventListener('click',e=>{const li=e.target.closest('li');if(!li)return;if(li.dataset.tr){sel={train:true,n:li.dataset.tr}}else{const p=planes.find(q=>q.id==li.dataset.id);if(p)sel=p}showSel();updateList()});
+listEl.addEventListener('click',e=>{const li=e.target.closest('li');if(!li)return;if(li.dataset.phan){if(PHAN)sel=PHAN}else if(li.dataset.tr){sel={train:true,n:li.dataset.tr}}else{const p=planes.find(q=>q.id==li.dataset.id);if(p)sel=p}showSel();updateList()});
 document.querySelectorAll('.speed button').forEach(b=>b.addEventListener('click',()=>{speed=+b.dataset.s;document.querySelectorAll('.speed button').forEach(x=>x.setAttribute('aria-pressed',x===b))}));
 const zoomAt=(f,x=W/2,y=H/2)=>{const u0=cam.u+(x-W/2)/cam.z,v0=cam.v-(y-H/2)/(cam.z*K);cam.z=clamp(cam.z*f,.05,3);cam.u=u0-(x-W/2)/cam.z;cam.v=v0+(y-H/2)/(cam.z*K);dirty=true};
 document.getElementById('zin').onclick=()=>zoomAt(1.4);document.getElementById('zout').onclick=()=>zoomAt(1/1.4);document.getElementById('zfit').onclick=()=>{follow=false;fit()};
+document.getElementById('phanBtn').onclick=()=>{const P=phanGo();sel=P;follow=true;if(cam.z<.9){const f=.9/cam.z;cam.z=.9}cam.u=P.u;cam.v=P.v;dirty=true;showSel();updateList()};
 field.addEventListener('wheel',e=>{e.preventDefault();const r=cv.getBoundingClientRect();zoomAt(Math.exp(-e.deltaY*.0015),e.clientX-r.left,e.clientY-r.top)},{passive:false});
 let drag=null;
 cv.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,u:cam.u,v:cam.v,moved:false};cv.setPointerCapture(e.pointerId)});
@@ -821,6 +921,7 @@ cv.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x,
 cv.addEventListener('pointerup',e=>{field.classList.remove('drag');if(drag&&!drag.moved){const r=cv.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;let best=null,bd=22;
  for(const p of planes){const d=Math.hypot(sx(p.u)-x,sy(p.v,p.alt)-y);if(d<bd){bd=d;best=p}}
  for(const t of TR){const q=railAt(t.s);const d=Math.hypot(sx(q.u)-x,sy(q.v,10)-y);if(d<bd){bd=d;best={train:true,n:t.n}}}
+ if(PHAN){const hp=clamp(cam.z*60,38,120),d=Math.hypot(sx(PHAN.u)-x,sy(PHAN.v,0)-hp*.5-y);if(d<Math.max(bd,hp*.5)){bd=d;best=PHAN}}
  sel=best;if(!best)follow=false;showSel();updateList()}drag=null});
 
 /* ---------- loop ---------- */
@@ -831,7 +932,8 @@ let last=performance.now(),acc=0,uiT=0;
 function frame(now){
  const dt=Math.min(.1,(now-last)/1000);last=now;
  if(mode==='sim'){let t=dt*speed;while(t>0){const h=Math.min(.05,t);step(h);t-=h}}else liveMove(dt);
- if(follow&&sel&&!sel.train&&planes.includes(sel)){const nu=lerp(cam.u,sel.u,.08),nv=lerp(cam.v,sel.v,.08);if(Math.abs(nu-cam.u)>.3||Math.abs(nv-cam.v)>.3){cam.u=nu;cam.v=nv;dirty=true}}
+ phanStep(dt*speed);if(sel&&sel.phan&&sel!==PHAN){sel=null;follow=false;showSel()}
+ if(follow&&sel&&(sel===PHAN||!sel.train&&planes.includes(sel))){const nu=lerp(cam.u,sel.u,.08),nv=lerp(cam.v,sel.v,.08);if(Math.abs(nu-cam.u)>.3||Math.abs(nv-cam.v)>.3){cam.u=nu;cam.v=nv;dirty=true}}
  if(W&&H)render(now);
  if((uiT+=dt)>.5){uiT=0;updateSel();updateList();
   document.getElementById('clock').innerHTML='PHL <b>'+new Date().toLocaleTimeString('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit'})+'</b>'}

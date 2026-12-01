@@ -10,6 +10,10 @@ A little working model of Philadelphia International Airport (PHL), with planes,
 
 The main page is a three.js model built from `src/3d.src.html` with the same map, traffic, train, weather and live-feed code as the flat map. It runs in the browser with no server: real-time sun and sky, KPHL weather (cloud, rain, snow, fog), procedural aircraft per type with airline colors, SEPTA Silverliner IV and V trains in SEPTA paint on the viaduct, I-95 traffic, and Overview, Follow, Tower and Spotter cameras. Add `?t=21:30` to its address to see another time of day. The original flat map, built from `src/tiny-phl.src.html`, is at `2d/`. The old `3d/` address forwards to the main page.
 
+## Easter egg
+
+Press the little green face button (next to the camera buttons in 3D, under the zoom buttons on the flat map) and a big green furry fan in a red jersey sprints across a random runway from a random spot, then celebrates on the far side. You can tap him, see him in the Moving list and Follow him like a plane. He's an original drawing made for Tiny PHL, a playful nod to Philly's ballpark mascot tradition, not an official mascot or any team's artwork.
+
 ## Run locally
 
 To change the look without waiting for GitHub Pages, run it on your own computer. You need Python 3 and an internet connection (three.js and the live data come from the web).
