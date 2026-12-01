@@ -335,6 +335,21 @@ const leg=(pts,o)=>{const L=[0];for(let i=1;i<pts.length;i++)L.push(L[i-1]+Math.
 const legPos=(lg,s)=>{s=clamp(s,0,lg.len);let i=1;while(i<lg.L.length-1&&lg.L[i]<s)i++;const t=(s-lg.L[i-1])/((lg.L[i]-lg.L[i-1])||1),a=lg.pts[i-1],b=lg.pts[i];return[lerp(a[0],b[0],t),lerp(a[1],b[1],t),Math.atan2(b[1]-a[1],b[0]-a[0])]};
 
 const tname=g=>g.pier.name;
+/* The 3D view knows the real taxiways, so there routeTaxi re-draws each simulated taxi leg along them: the legs above
+   are laid out on the flat map's simplified taxiways, which in 3D would cut across the grass. Where a leg ends at a
+   gate or at a takeoff spot that point stays put; elsewhere it moves onto the nearest taxiway. Runway crossings and
+   holds are kept, at the spot where the new route actually crosses. */
+let routeTaxi=null;
+function fitTaxi(legs){if(!routeTaxi)return legs;
+ const fixed=lg=>!lg||!lg.taxi||lg.rev||/^Parking/.test(lg.label);
+ for(let i=0;i<legs.length;i++){const lg=legs[i];if(fixed(lg))continue;
+  const pv=legs[i-1],a=pv?pv.pts[pv.pts.length-1]:lg.pts[0],b=lg.pts[lg.pts.length-1],path=routeTaxi(a,b,!fixed(legs[i+1])&&!(legs[i+1]&&legs[i+1].air),lg);
+  if(!path){if(Math.hypot(lg.pts[0][0]-a[0],lg.pts[0][1]-a[1])>.5)lg.pts=[a,...lg.pts]}else lg.pts=path;
+  const L=[0];for(let k=1;k<lg.pts.length;k++)L.push(L[k-1]+Math.hypot(lg.pts[k][0]-lg.pts[k-1][0],lg.pts[k][1]-lg.pts[k-1][1]));lg.L=L;lg.len=L[L.length-1];
+  if(lg.cross){const r=lg.cross,du=r.b[0]-r.a[0],dv=r.b[1]-r.a[1],side=q=>du*(q[1]-r.a[1])-dv*(q[0]-r.a[0]);let cu=null;
+   for(let k=1;k<lg.pts.length&&cu===null;k++){const s0=side(lg.pts[k-1]),s1=side(lg.pts[k]);if(s0*s1<=0&&s0!==s1){const t=s0/(s0-s1);cu=lg.pts[k-1][0]+(lg.pts[k][0]-lg.pts[k-1][0])*t}}
+   if(cu===null){lg.cross=null;lg.hold=null}else{lg.cu=cu;lg.hold=()=>rwBusy(r,cu)}}}
+ return legs}
 function arrLegs(p){
  const g=p.gate,A=arrRw(),d=A.d,T=A.T+d*(A.disp||0),Vr=A.V,td=[T+d*380,Vr],n=A.name;
  const ex=T+d*clamp(d*(g.u-d*180-T),1450,2350);
@@ -356,7 +371,7 @@ function arrLegs(p){
  taxi.push(...out.slice(0,out.length-1).slice(1));
  legs.push(leg(smooth([...taxi,g.Q]),{v:9,acc:1.2,label:'Taxiing to '+tname(g),taxi:true}));
  legs.push(leg([g.Q,parkPos(p)],{v:3,acc:.8,label:'Parking at '+tname(g),taxi:true,stop:true}));
- return legs;
+ return fitTaxi(legs);
 }
 function parkPos(p){const g=p.gate,ty=TYPES[p.type];return[g.P[0]+g.ns[0]*(ty[1]/2+12),g.P[1]+g.ns[1]*(ty[1]/2+12)]}
 function depLegs(p){
@@ -374,7 +389,7 @@ function depLegs(p){
  }
  legs.push(leg(smooth([hold,[T+d*110,Vr+20],[lu,Vr]]),{v:4,acc:1,label:'Lining up on '+n,taxi:true,hold:()=>depBusy(D_),wait:'Holding short of '+n,onStart:()=>{lastTakeoff=simT}}));
  legs.push(leg([[lu,Vr],[lu+d*12000,Vr-(d<0?1600:900)]],{v:150,acc:2.3,label:'Taking off from '+n,takeoff:D_,air:true,dirTxt:d<0?'Departing west':'Departing east'}));
- return legs;
+ return fitTaxi(legs);
 }
 /* Is anything using runway rw near u: a plane on short final to it, landing or taking off on it
    and not yet past u, or another plane crossing it? */
@@ -870,40 +885,80 @@ const TAXI=DET.taxi.map(t=>({lane:t[0],ref:t[1],p:dq(t[2]),w:t[0]?15:23}));
 /* The taxiway network as a graph, so a plane on the ground can be drawn following the centrelines from one report to
    the next instead of cutting across the grass. OpenStreetMap taxiways meet at shared points; each runway centreline
    is joined to every taxiway point that lies on it. */
-routeGround=(()=>{const P=[],E=[],key=new Map(),id=q=>{const k=q[0]+','+q[1];let i=key.get(k);if(i===undefined){i=P.length;P.push(q);E.push([]);key.set(k,i)}return i};
- const seg=[],link=(i,j,w)=>{if(i===j)return;const l=Math.hypot(P[j][0]-P[i][0],P[j][1]-P[i][1])*w;E[i].push([j,l]);E[j].push([i,l]);seg.push([i,j])};
- for(const t of TAXI)for(let i=1;i<t.p.length;i++)link(id(t.p[i-1]),id(t.p[i]),t.lane?1.15:1);
+{const P=[],E=[],key=new Map(),id=q=>{const k=q[0]+','+q[1];let i=key.get(k);if(i===undefined){i=P.length;P.push(q);E.push([]);key.set(k,i)}return i};
+ const seg=[],link=(i,j,w,rw)=>{if(i===j)return;const l=Math.hypot(P[j][0]-P[i][0],P[j][1]-P[i][1])*w;E[i].push([j,l,rw]);E[j].push([i,l,rw]);seg.push([i,j])};
+ for(const t of TAXI)for(let i=1;i<t.p.length;i++)link(id(t.p[i-1]),id(t.p[i]),t.lane?1.15:1,0);
  const n0=P.length;
  for(const r of RW){const du=r.b[0]-r.a[0],dv=r.b[1]-r.a[1],L=Math.hypot(du,dv),ux=du/L,uy=dv/L,on=[[0,id(r.a)],[L,id(r.b)]];
   for(let i=0;i<n0;i++){const x=P[i][0]-r.a[0],y=P[i][1]-r.a[1],s=x*ux+y*uy,o=Math.abs(-x*uy+y*ux);
-   if(s>0&&s<L&&o<r.w/2+4){const j=id([r.a[0]+ux*s,r.a[1]+uy*s]);on.push([s,j]);link(i,j,1)}}
-  on.sort((a,b)=>a[0]-b[0]);for(let k=1;k<on.length;k++)link(on[k-1][1],on[k][1],1)}
+   if(s>0&&s<L&&o<r.w/2+4){const j=id([r.a[0]+ux*s,r.a[1]+uy*s]);on.push([s,j]);link(i,j,1,0)}}
+  /* taxiway segments that pass over the centreline without a point on it */
+  for(const t of TAXI)for(let k=1;k<t.p.length;k++){const p0=t.p[k-1],p1=t.p[k],o0=-(p0[0]-r.a[0])*uy+(p0[1]-r.a[1])*ux,o1=-(p1[0]-r.a[0])*uy+(p1[1]-r.a[1])*ux;
+   if(o0*o1>=0||Math.abs(o0)<r.w/2+4||Math.abs(o1)<r.w/2+4)continue;const f=o0/(o0-o1),x=[p0[0]+(p1[0]-p0[0])*f,p0[1]+(p1[1]-p0[1])*f],s=(x[0]-r.a[0])*ux+(x[1]-r.a[1])*uy;
+   if(s<=0||s>=L)continue;const j=id([r.a[0]+ux*s,r.a[1]+uy*s]);on.push([s,j]);link(id(p0),j,1,0);link(id(p1),j,1,0)}
+  on.sort((a,b)=>a[0]-b[0]);for(let k=1;k<on.length;k++)link(on[k-1][1],on[k][1],1,1)}
+ /* OpenStreetMap taxiways often stop a few metres short of the one they meet, or at a runway's edge; join each loose
+    end to the nearest other centreline close by */
+ {const loose=[];for(let i=0;i<P.length;i++)if(E[i].length===1)loose.push(i);const S=seg.slice();
+  for(const i of loose){const q=P[i],nb=E[i][0][0];let best=null;
+   for(const[a_,b_]of S){if(a_===i||b_===i||a_===nb&&b_===nb)continue;const a=P[a_],b=P[b_],dx=b[0]-a[0],dy=b[1]-a[1],l2=dx*dx+dy*dy||1,t=clamp(((q[0]-a[0])*dx+(q[1]-a[1])*dy)/l2,0,1),x=[a[0]+dx*t,a[1]+dy*t],d=Math.hypot(q[0]-x[0],q[1]-x[1]);
+    if(d<45&&(!best||d<best.d)&&!(a_===nb||b_===nb))best={d,a_,b_,x,t}}
+   if(!best)continue;const rw=E[best.a_].some(e=>e[0]===best.b_&&e[2]);
+   if(best.t<=0||best.t>=1){link(i,best.t<=0?best.a_:best.b_,1,0);continue}
+   const j=id(best.x);link(j,best.a_,1,rw);link(j,best.b_,1,rw);link(i,j,1,0)}}
  /* a coarse grid of segments for finding the nearest one quickly */
  const G=new Map(),C=120,gk=(x,y)=>Math.floor(x/C)+','+Math.floor(y/C);
  for(const sg of seg){const a=P[sg[0]],b=P[sg[1]],n=Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/(C/2))+1,seen=new Set();
   for(let k=0;k<=n;k++){const g=gk(a[0]+(b[0]-a[0])*k/n,a[1]+(b[1]-a[1])*k/n);if(seen.has(g))continue;seen.add(g);if(!G.has(g))G.set(g,[]);G.get(g).push(sg)}}
- const snap=q=>{let best=null;const cx=Math.floor(q[0]/C),cy=Math.floor(q[1]/C);
-  for(let x=cx-1;x<=cx+1;x++)for(let y=cy-1;y<=cy+1;y++)for(const sg of G.get(x+','+y)||[]){const a=P[sg[0]],b=P[sg[1]],dx=b[0]-a[0],dy=b[1]-a[1],l2=dx*dx+dy*dy||1,
+ const snap=(q,max=40)=>{let best=null;const cx=Math.floor(q[0]/C),cy=Math.floor(q[1]/C),R=Math.ceil(max/C);
+  for(let x=cx-R;x<=cx+R;x++)for(let y=cy-R;y<=cy+R;y++)for(const sg of G.get(x+','+y)||[]){const a=P[sg[0]],b=P[sg[1]],dx=b[0]-a[0],dy=b[1]-a[1],l2=dx*dx+dy*dy||1,
    t=clamp(((q[0]-a[0])*dx+(q[1]-a[1])*dy)/l2,0,1),px=a[0]+dx*t,py=a[1]+dy*t,d=Math.hypot(q[0]-px,q[1]-py);if(!best||d<best.d)best={d,i:sg[0],j:sg[1],t,p:[px,py],l:Math.sqrt(l2)}}
-  return best&&best.d<40?best:null};
- return(a,b)=>{const sa=snap(a),sb=snap(b);if(!sa||!sb)return null;const d=Math.hypot(b[0]-a[0],b[1]-a[1]);
-  let path;
-  if((sa.i===sb.i&&sa.j===sb.j)||(sa.i===sb.j&&sa.j===sb.i))path=[a,sa.p,sb.p,b];
-  else{/* shortest way through the network, from the snapped point on a's segment to the one on b's */
-   const dist=new Map(),prev=new Map(),T=-1,H=[];const push=(n,dd,f)=>{if(dd<(dist.get(n)??1e18)){dist.set(n,dd);prev.set(n,f);H.push([dd,n]);let c=H.length-1;while(c){const q=(c-1)>>1;if(H[q][0]<=H[c][0])break;[H[q],H[c]]=[H[c],H[q]];c=q}}};
-   const pop=()=>{const top=H[0],last=H.pop();if(H.length){H[0]=last;let c=0;for(;;){const l=2*c+1,r=l+1;let m=c;if(l<H.length&&H[l][0]<H[m][0])m=l;if(r<H.length&&H[r][0]<H[m][0])m=r;if(m===c)break;[H[m],H[c]]=[H[c],H[m]];c=m}}return top};
-   push(sa.i,sa.t*sa.l,-2);push(sa.j,(1-sa.t)*sa.l,-2);
-   const endW=new Map([[sb.i,sb.t*sb.l],[sb.j,(1-sb.t)*sb.l]]);let bestT=1e18,via=-1;
-   while(H.length){const[dd,n]=pop();if(dd>(dist.get(n)??1e18)||dd>=bestT)continue;if(endW.has(n)&&dd+endW.get(n)<bestT){bestT=dd+endW.get(n);via=n}
-    if(dd>d*1.8+150)break;for(const[m,l]of E[n])push(m,dd+l,n)}
-   if(via<0)return null;const ns=[];for(let n=via;n>=0;n=prev.get(n))ns.push(P[n]);ns.reverse();path=[a,sa.p,...ns,sb.p,b]}
+  return best&&best.d<max?best:null};
+ /* is a point on pavement: an apron, or within a taxiway or runway */
+ const PV=[...APR,...DET.apron.map(dq)].map(p=>{let a=1e9,b=1e9,c=-1e9,d=-1e9;for(const q of p){a=Math.min(a,q[0]);b=Math.min(b,q[1]);c=Math.max(c,q[0]);d=Math.max(d,q[1])}return{p,a,b,c,d}});
+ const inPoly=(q,P)=>{let c=false;for(let i=0,j=P.length-1;i<P.length;j=i++){const a=P[i],b=P[j];if((a[1]>q[1])!==(b[1]>q[1])&&q[0]<(b[0]-a[0])*(q[1]-a[1])/(b[1]-a[1])+a[0])c=!c}return c};
+ const onPave=q=>{const s_=snap(q,12);if(s_&&s_.d<10)return true;for(const o of PV)if(q[0]>=o.a&&q[0]<=o.c&&q[1]>=o.b&&q[1]<=o.d&&inPoly(q,o.p))return true;return false};
+ const clear=(p,q)=>{const n=Math.ceil(Math.hypot(q[0]-p[0],q[1]-p[1])/5);for(let k=1;k<n;k++)if(!onPave([p[0]+(q[0]-p[0])*k/n,p[1]+(q[1]-p[1])*k/n]))return false;return true};
+ /* the nearest point on the network that a straight drive from q reaches without crossing grass (for gates) */
+ const snapClear=(q,max)=>{const cx=Math.floor(q[0]/C),cy=Math.floor(q[1]/C),R=Math.ceil(max/C),cand=[],seen=new Set();
+  for(let x=cx-R;x<=cx+R;x++)for(let y=cy-R;y<=cy+R;y++)for(const sg of G.get(x+','+y)||[]){if(seen.has(sg))continue;seen.add(sg);const a=P[sg[0]],b=P[sg[1]],dx=b[0]-a[0],dy=b[1]-a[1],l2=dx*dx+dy*dy||1,
+   t=clamp(((q[0]-a[0])*dx+(q[1]-a[1])*dy)/l2,0,1),px=a[0]+dx*t,py=a[1]+dy*t,d=Math.hypot(q[0]-px,q[1]-py);if(d<max)cand.push({d,i:sg[0],j:sg[1],t,p:[px,py],l:Math.sqrt(l2)})}
+  cand.sort((a,b)=>a.d-b.d);for(const c of cand.slice(0,40))if(c.d<2||clear(q,c.p))return c;return cand[0]||null};
+ const plen=p=>{let L=0;for(let i=1;i<p.length;i++)L+=Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]);return L};
+ /* shortest way through the network between two snapped points; rwW makes runway centrelines dearer to travel along */
+ const net=(sa,sb,rwW,cut)=>{
+  if((sa.i===sb.i&&sa.j===sb.j)||(sa.i===sb.j&&sa.j===sb.i))return[sa.p,sb.p];
+  const dist=new Map(),prev=new Map(),H=[];const push=(n,dd,f)=>{if(dd<(dist.get(n)??1e18)){dist.set(n,dd);prev.set(n,f);H.push([dd,n]);let c=H.length-1;while(c){const q=(c-1)>>1;if(H[q][0]<=H[c][0])break;[H[q],H[c]]=[H[c],H[q]];c=q}}};
+  const pop=()=>{const top=H[0],last=H.pop();if(H.length){H[0]=last;let c=0;for(;;){const l=2*c+1,r=l+1;let m=c;if(l<H.length&&H[l][0]<H[m][0])m=l;if(r<H.length&&H[r][0]<H[m][0])m=r;if(m===c)break;[H[m],H[c]]=[H[c],H[m]];c=m}}return top};
+  push(sa.i,sa.t*sa.l,-2);push(sa.j,(1-sa.t)*sa.l,-2);
+  const endW=new Map([[sb.i,sb.t*sb.l],[sb.j,(1-sb.t)*sb.l]]);let bestT=1e18,via=-1;
+  while(H.length){const[dd,n]=pop();if(dd>(dist.get(n)??1e18)||dd>=bestT)continue;if(endW.has(n)&&dd+endW.get(n)<bestT){bestT=dd+endW.get(n);via=n}
+   if(dd>cut)break;for(const[m,l,rw]of E[n])push(m,dd+l*(rw?rwW:1),n)}
+  if(via<0)return null;const ns=[];for(let n=via;n>=0;n=prev.get(n))ns.push(P[n]);ns.reverse();return[sa.p,...ns,sb.p]};
+ /* straighten out little jogs, taking a short cut only where it stays within tol of a centreline */
+ const pull=(path,tol)=>{const ok=(p,q)=>{const l=Math.hypot(q[0]-p[0],q[1]-p[1]),n=Math.ceil(l/4);for(let k=1;k<n;k++){const s_=snap([p[0]+(q[0]-p[0])*k/n,p[1]+(q[1]-p[1])*k/n],tol+1);if(!s_||s_.d>tol)return false}return true};
+  const out=[path[0]];for(let i=0;i<path.length-1;){let j=path.length-1;while(j>i+1&&!ok(path[i],path[j]))j--;out.push(path[j]);i=j}return out};
+ /* round each corner with a short curve that stays close to the centreline, so a plane turns rather than pivots */
+ const round=(path,r)=>{if(path.length<3)return path;const out=[path[0]];
+  for(let i=1;i<path.length-1;i++){const a=path[i-1],b=path[i],c=path[i+1],l1=Math.hypot(b[0]-a[0],b[1]-a[1]),l2=Math.hypot(c[0]-b[0],c[1]-b[1]),k=Math.min(r,l1*.45,l2*.45);
+   if(k<1){out.push(b);continue}const p=[b[0]+(a[0]-b[0])*k/l1,b[1]+(a[1]-b[1])*k/l1],q=[b[0]+(c[0]-b[0])*k/l2,b[1]+(c[1]-b[1])*k/l2];
+   for(let t=0;t<=1.001;t+=.25){const s=1-t;out.push([s*s*p[0]+2*s*t*b[0]+t*t*q[0],s*s*p[1]+2*s*t*b[1]+t*t*q[1]])}}
+  out.push(path[path.length-1]);return out};
+ /* live planes: from where one is drawn to its newest report (both normally on the pavement already) */
+ routeGround=(a,b)=>{const sa=snap(a),sb=snap(b);if(!sa||!sb)return null;const d=Math.hypot(b[0]-a[0],b[1]-a[1]);
+  const mid=net(sa,sb,1,d*1.8+150);if(!mid)return null;const path=[a,...mid,b];
   /* a route far longer than the hop itself means the plane is somewhere the network does not cover, like an apron */
-  let L=0;for(let i=1;i<path.length;i++)L+=Math.hypot(path[i][0]-path[i-1][0],path[i][1]-path[i-1][1]);
-  if(L>d*1.6+60)return null;
-  /* straighten out the little jogs where taxiways meet a runway, taking a short cut only where it stays near a centreline */
-  const ok=(p,q)=>{const l=Math.hypot(q[0]-p[0],q[1]-p[1]),n=Math.ceil(l/4);for(let k=1;k<n;k++){const s_=snap([p[0]+(q[0]-p[0])*k/n,p[1]+(q[1]-p[1])*k/n]);if(!s_||s_.d>8)return false}return true};
-  const out=[path[0]];for(let i=0;i<path.length-1;){let j=path.length-1;while(j>i+1&&!ok(path[i],path[j]))j--;out.push(path[j]);i=j}
-  return out}})();
+  if(plen(path)>d*1.6+60)return null;return pull(path,8)};
+ /* simulated planes: a whole taxi leg, from a gate, runway exit or hold to the next; runways are only crossed or used
+    to line up, not taxied along. snapEnd moves the far end onto the nearest taxiway. */
+ routeTaxi=(a,b,snapEnd,lg)=>{const sa=snapClear(a,400),sb=snapEnd?snap(b,400):snapClear(b,400);if(!sa||!sb)return null;
+  const lineUp=/^Lining up/.test(lg.label),mid=net(sa,sb,lineUp?1.5:8,1e9);if(!mid)return null;
+  const path=[a,...mid];if(!snapEnd)path.push(b);
+  const d=Math.hypot(b[0]-a[0],b[1]-a[1]);if(plen(path)>d*3+900)return null;
+  return round(pull(path,6),14)}
+ /* the planes already on the field when the page opened were laid out before this existed */
+ for(const p of planes)if(!p.live&&p.legs&&p.legs.length){fitTaxi(p.legs);const lg=p.legs[p.li];if(lg)p.s=Math.min(p.s,lg.len)}}
+
 {const tg=[],cl=[],pads=[];for(const t of TAXI){if(t.p.length<2)continue;cl.push(ribbonGeo(t.p,.45,t.lane?.24:.26));if(t.lane)continue;tg.push(ribbonGeo(t.p,t.w,.2))
   for(const e of[t.p[0],t.p[t.p.length-1]])pads.push(new THREE.CircleGeometry(t.w*.62,14).rotateX(-Math.PI/2).translate(e[0],.19,-e[1]))}
  const tm=new THREE.Mesh(mergeGeometries([...tg.map(g=>g.toNonIndexed()),...pads.map(g=>g.toNonIndexed())]),asphaltMat);tm.receiveShadow=true;scene.add(tm);scene.add(new THREE.Mesh(mergeGeometries(cl),yellowMat));

@@ -304,6 +304,21 @@ const leg=(pts,o)=>{const L=[0];for(let i=1;i<pts.length;i++)L.push(L[i-1]+Math.
 const legPos=(lg,s)=>{s=clamp(s,0,lg.len);let i=1;while(i<lg.L.length-1&&lg.L[i]<s)i++;const t=(s-lg.L[i-1])/((lg.L[i]-lg.L[i-1])||1),a=lg.pts[i-1],b=lg.pts[i];return[lerp(a[0],b[0],t),lerp(a[1],b[1],t),Math.atan2(b[1]-a[1],b[0]-a[0])]};
 
 const tname=g=>g.pier.name;
+/* The 3D view knows the real taxiways, so there routeTaxi re-draws each simulated taxi leg along them: the legs above
+   are laid out on the flat map's simplified taxiways, which in 3D would cut across the grass. Where a leg ends at a
+   gate or at a takeoff spot that point stays put; elsewhere it moves onto the nearest taxiway. Runway crossings and
+   holds are kept, at the spot where the new route actually crosses. */
+let routeTaxi=null;
+function fitTaxi(legs){if(!routeTaxi)return legs;
+ const fixed=lg=>!lg||!lg.taxi||lg.rev||/^Parking/.test(lg.label);
+ for(let i=0;i<legs.length;i++){const lg=legs[i];if(fixed(lg))continue;
+  const pv=legs[i-1],a=pv?pv.pts[pv.pts.length-1]:lg.pts[0],b=lg.pts[lg.pts.length-1],path=routeTaxi(a,b,!fixed(legs[i+1])&&!(legs[i+1]&&legs[i+1].air),lg);
+  if(!path){if(Math.hypot(lg.pts[0][0]-a[0],lg.pts[0][1]-a[1])>.5)lg.pts=[a,...lg.pts]}else lg.pts=path;
+  const L=[0];for(let k=1;k<lg.pts.length;k++)L.push(L[k-1]+Math.hypot(lg.pts[k][0]-lg.pts[k-1][0],lg.pts[k][1]-lg.pts[k-1][1]));lg.L=L;lg.len=L[L.length-1];
+  if(lg.cross){const r=lg.cross,du=r.b[0]-r.a[0],dv=r.b[1]-r.a[1],side=q=>du*(q[1]-r.a[1])-dv*(q[0]-r.a[0]);let cu=null;
+   for(let k=1;k<lg.pts.length&&cu===null;k++){const s0=side(lg.pts[k-1]),s1=side(lg.pts[k]);if(s0*s1<=0&&s0!==s1){const t=s0/(s0-s1);cu=lg.pts[k-1][0]+(lg.pts[k][0]-lg.pts[k-1][0])*t}}
+   if(cu===null){lg.cross=null;lg.hold=null}else{lg.cu=cu;lg.hold=()=>rwBusy(r,cu)}}}
+ return legs}
 function arrLegs(p){
  const g=p.gate,A=arrRw(),d=A.d,T=A.T+d*(A.disp||0),Vr=A.V,td=[T+d*380,Vr],n=A.name;
  const ex=T+d*clamp(d*(g.u-d*180-T),1450,2350);
@@ -325,7 +340,7 @@ function arrLegs(p){
  taxi.push(...out.slice(0,out.length-1).slice(1));
  legs.push(leg(smooth([...taxi,g.Q]),{v:9,acc:1.2,label:'Taxiing to '+tname(g),taxi:true}));
  legs.push(leg([g.Q,parkPos(p)],{v:3,acc:.8,label:'Parking at '+tname(g),taxi:true,stop:true}));
- return legs;
+ return fitTaxi(legs);
 }
 function parkPos(p){const g=p.gate,ty=TYPES[p.type];return[g.P[0]+g.ns[0]*(ty[1]/2+12),g.P[1]+g.ns[1]*(ty[1]/2+12)]}
 function depLegs(p){
@@ -343,7 +358,7 @@ function depLegs(p){
  }
  legs.push(leg(smooth([hold,[T+d*110,Vr+20],[lu,Vr]]),{v:4,acc:1,label:'Lining up on '+n,taxi:true,hold:()=>depBusy(D_),wait:'Holding short of '+n,onStart:()=>{lastTakeoff=simT}}));
  legs.push(leg([[lu,Vr],[lu+d*12000,Vr-(d<0?1600:900)]],{v:150,acc:2.3,label:'Taking off from '+n,takeoff:D_,air:true,dirTxt:d<0?'Departing west':'Departing east'}));
- return legs;
+ return fitTaxi(legs);
 }
 /* Is anything using runway rw near u: a plane on short final to it, landing or taking off on it
    and not yet past u, or another plane crossing it? */
