@@ -496,7 +496,8 @@ const ease=x=>{x=clamp(x,0,1);return x*x*(3-2*x)};
 
 /* ---------- weather ---------- */
 let wdir='—',wspd=0,wg=0,wxLive=false,wxRec=false;
-function setWx(M){
+let lastM='';
+function setWx(M){lastM=M;
  const mw=M.match(/ (\d{3}|VRB)(\d{2,3})(G(\d{2,3}))?KT/),mt=M.match(/ (M?\d{2})\/(M?\d{2}) /),mz=M.match(/KPHL (\d{2})(\d{2})(\d{2})Z/),mv=M.match(/ (\d{1,2}|\d\/\d|\d \d\/\d|M1\/4)SM/);
  wdir=mw?mw[1]:'—';wspd=mw?+mw[2]:0;wg=mw&&mw[4]?+mw[4]:0;
  const tC=mt?+mt[1].replace('M','-'):null;
@@ -579,7 +580,7 @@ function showFlow(){const f=document.getElementById('flow');if(!f)return;const a
 function setAtis(list,recd){const A=parseAtis(list);if(!A.text.length)return false;
  const was=arrRw().name+'/'+depRw().name;
  FLOW={arr:A.arr.filter(r=>RWY[r]),dep:A.dep.filter(r=>RWY[r]),closed:A.closed,atis:A,rec:!!recd};
- if(A.wx&&!wxLive&&!wxRec){atisWx=A.wx;setWx(A.wx)}
+ if(A.wx&&!wxLive&&!wxRec){atisWx=A.wx;setWx(A.wx)}else if(lastM)setWx(lastM);
  if(arrRw().name+'/'+depRw().name!==was)replanSim();
  showFlow();try{dirty=true}catch(e){}if(window.__onFlow)window.__onFlow(FLOW);return true}
 /* when the runways change, start the simulated traffic over so every plane uses the new ones */
