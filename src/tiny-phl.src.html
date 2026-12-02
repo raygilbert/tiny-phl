@@ -426,7 +426,11 @@ function depLegs(p){
  }
  const lu2=Vr===V1?lu:T+d*470;
  legs.push(leg(smooth(Vr===V1?[hold,[T+d*110,Vr+20],[lu,Vr]]:[hold,[lu2+d*20,Vr+25],[lu2,Vr]]),{v:4,acc:1,label:'Lining up on '+n,taxi:true,hold:()=>depBusy(D_),wait:'Holding short of '+n,onStart:()=>{lastTakeoff=simT}}));
- legs.push(leg([[lu2,Vr],[lu2+d*12000,Vr-(d<0?1600:900)]],{v:150,acc:2.3,label:'Taking off from '+n,takeoff:D_,air:true,dirTxt:d<0?'Departing west':'Departing east'}));
+ /* the takeoff roll runs straight down the runway centreline; the plane lifts off about 1.2 km along and holds
+    runway heading to 2.4 km before it eases into its turn out, so it never drifts sideways onto the grass */
+ const tkOff=-(d<0?1600:900),tkPts=[[lu2,Vr],[lu2+d*2400,Vr]];
+ for(let k=1;k<=10;k++){const t=k/10,x=(1-t)*(1-t)*2400+2*t*(1-t)*5200+t*t*12000,y=t*t*tkOff;tkPts.push([lu2+d*x,Vr+y])}
+ legs.push(leg(tkPts,{v:150,acc:2.3,label:'Taking off from '+n,takeoff:D_,air:true,dirTxt:d<0?'Departing west':'Departing east'}));
  for(const l of legs)l.kind='dep';
  fitTaxi(legs);
  /* end the line-up rolling a few metres down the runway, so the plane is pointing the way it will take off */
