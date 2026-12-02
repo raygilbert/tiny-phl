@@ -1248,6 +1248,22 @@ function buildPack(){const g=new THREE.Group(),metal=mat('#d9dee2',{metalness:.8
   fl.add(inner);flames.push(fl)}
  g.userData.flames=flames;return g}
 let phanObj=null,phanSeen=null,packObj=null;
+/* fireworks over Citizens Bank Park (simulated in FW by the shared code): soft round sparks with short trails,
+   drawn as one point cloud whose size is in metres, so they read at any distance, day or night */
+const FW_MAX=4800,fwPos=new Float32Array(FW_MAX*3),fwCol=new Float32Array(FW_MAX*3),fwA=new Float32Array(FW_MAX),fwS=new Float32Array(FW_MAX);
+const fwGeo=new THREE.BufferGeometry();fwGeo.setAttribute('position',new THREE.BufferAttribute(fwPos,3));fwGeo.setAttribute('color',new THREE.BufferAttribute(fwCol,3));
+fwGeo.setAttribute('a',new THREE.BufferAttribute(fwA,1));fwGeo.setAttribute('sz',new THREE.BufferAttribute(fwS,1));fwGeo.setDrawRange(0,0);
+const fwMat=new THREE.ShaderMaterial({uniforms:{uScale:{value:400}},vertexColors:true,transparent:true,depthWrite:false,
+ vertexShader:'#include <common>\n#include <logdepthbuf_pars_vertex>\nattribute float a;attribute float sz;varying float vA;varying vec3 vC;uniform float uScale;\nvoid main(){vA=a;vC=color;vec4 mv=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*mv;gl_PointSize=max(1.5,sz*uScale/-mv.z);\n#include <logdepthbuf_vertex>\n}',
+ fragmentShader:'#include <common>\n#include <logdepthbuf_pars_fragment>\nvarying float vA;varying vec3 vC;\nvoid main(){\n#include <logdepthbuf_fragment>\nfloat d=length(gl_PointCoord-.5);if(d>.5)discard;float core=smoothstep(.22,.0,d);gl_FragColor=vec4(mix(vC,vec3(1.),core*.6),vA*(core*.7+.3*smoothstep(.5,.15,d)));\n#include <colorspace_fragment>\n}'});
+const fwPts=new THREE.Points(fwGeo,fwMat);fwPts.frustumCulled=false;fwPts.renderOrder=5;scene.add(fwPts);
+const fwC=new THREE.Color();
+function fwUpdate(){let n=0;const put=(u,v,h,c,al,sz)=>{if(n>=FW_MAX)return;fwPos[n*3]=u;fwPos[n*3+1]=h;fwPos[n*3+2]=-v;fwC.set(c);fwCol[n*3]=fwC.r;fwCol[n*3+1]=fwC.g;fwCol[n*3+2]=fwC.b;fwA[n]=al;fwS[n]=sz;n++};
+ for(const S of FW){if(!S.parts){for(let k=0;k<4;k++)put(S.u-S.vu*k*.06,S.v-S.vv*k*.06,S.a-S.va*k*.06,'#ffd9a0',1-k*.22,3.2-k*.5);continue}
+  const f=fwFade(S);if(f<=0)continue;if(S.bt<.3)put(S.u,S.v,S.a,'#fffbe8',.8*(1-S.bt/.3),40*(.5+S.bt*2));
+  for(const q of S.parts)for(let k=0;k<3;k++)put(q.u-q.vu*k*.07,q.v-q.vv*k*.07,q.a-q.va*k*.07,q.c,f*(1-k*.3),4.6-k*1.1)}
+ fwGeo.setDrawRange(0,n);fwPts.visible=n>0;if(n){for(const at of ['position','color','a','sz'])fwGeo.attributes[at].needsUpdate=true;
+  fwMat.uniforms.uScale.value=renderer.domElement.height*.5/Math.tan(camera.fov*Math.PI/360)}}
 function phanUpdate(dt,night){const P=PHAN;
  if(!P){if(phanObj)phanObj.visible=false;if(packObj)packObj.visible=false;return}
  if(!phanObj){phanObj=buildPhan();scene.add(phanObj);const pk=buildPack();pk.position.set(-.68,1.02,0);phanObj.userData.bob.add(pk);phanObj.userData.pack=pk}
@@ -1501,6 +1517,9 @@ let eagleObj=null;const EG_QA=new THREE.Quaternion(),EG_QB=new THREE.Quaternion(
 function eagleUpdate(dt,night){const E=EAGLE;if(!E){if(eagleObj)eagleObj.visible=false;return}
  if(!eagleObj){eagleObj=buildEagle();scene.add(eagleObj)}
  const o=eagleObj;o.visible=true;o.position.set(E.u,E.alt,-E.v);o.rotation.y=E.h;eaglePose(o,E,night);
+ /* his jet pack, lying along his back with the nozzles toward his tail */
+ if(!o.userData.pack){const pk=buildPack();pk.scale.setScalar(.36);pk.rotation.z=-Math.PI/2;pk.position.set(-.04,.1,0);o.userData.body.add(pk);o.userData.pack=pk}
+ {const pk=o.userData.pack;pk.visible=!!E.worn;if(pk.visible)for(const f of pk.userData.flames){f.visible=E.flame>0;const k=E.flame*(.85+Math.random()*.3);f.scale.set(1,Math.max(.01,k),1)}}
  /* near the ground, stand him on his feet: find how far below his centre the feet are and lift him by that */
  if(E.alt<3){o.updateMatrixWorld(true);o.userData.legs[0].children[2].getWorldPosition(eagTmp);const k=1-E.alt/3;o.position.y=E.alt+(E.alt-eagTmp.y+.12)*k}
  /* far away the layered plumage is finer than a pixel: draw only its first layers then */
@@ -2011,7 +2030,7 @@ function frame(now){
  if(mode==='sim'&&speed>1)SIMLEAD+=dt*(speed-1)*1000;
  /* sdt is this frame in simulated time: in Simulated mode everything that moves runs at the chosen speed */
  const sdt=dt*(mode==='sim'?speed:1);SIMT+=sdt;
- phanStep(dt*speed);phanUpdate(sdt,lastNight>0?lastNight:0);
+ phanStep(dt*speed);phanUpdate(sdt,lastNight>0?lastNight:0);fwUpdate();
  eagleStep(dt*speed);eagleUpdate(dt*speed,lastNight>0?lastNight:0);
  if(sel&&sel.eagle&&sel!==EAGLE){sel=null;document.querySelector('[data-cam=follow]').disabled=true;if(camMode==='follow')setCam('overview');showSel();updateList()}
  if(sel&&sel.phan&&sel!==PHAN){sel=null;document.querySelector('[data-cam=follow]').disabled=true;if(camMode==='follow')setCam('overview');showSel();updateList()}
