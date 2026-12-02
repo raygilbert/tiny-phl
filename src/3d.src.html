@@ -1958,15 +1958,14 @@ function rwTags(){const F=FLOW,src=F.atis?F.atis:F,key=JSON.stringify([src.arr,s
  return rwTagCache=out}
 
 /* ---------- trains: sample the timetable a few times a second, glide between samples ---------- */
-let TRV=[],trS=0;const trState=new Map();
-function sampleTrains(){const now=performance.now(),list=trains();for(const t of list){const o=trState.get(t.n);if(o){const dt=(now-o.at)/1000;o.v=dt>0?clamp((t.s-o.s0)/dt,-40,40):0;o.s0=t.s;o.at=now;o.t=t}else trState.set(t.n,{s0:t.s,v:0,at:now,t})}for(const k of[...trState.keys()])if(!list.some(t=>t.n===k))trState.delete(k);TRV=list}
+let TRV=[];
 
 /* ---------- departing planes keep climbing out after the model lets them go ---------- */
 const ghosts=[];
 
 /* ---------- main loop ---------- */
 initTraffic();for(let i=0;i<1200;i++)step(.25);
-tryLive();tryMetar();tryAtis();sampleTrains();
+tryLive();tryMetar();tryAtis();TRV=trains();
 function resize(){const w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
 addEventListener('resize',resize);resize();
 let last=performance.now(),uiT=0,skyT=99,slow=0,elapsed=0;
@@ -1999,8 +1998,8 @@ function frame(now){
  if(follow&&follow.eagle&&follow!==EAGLE)setCam('overview');
  if(follow&&!planes.includes(follow)&&!follow.train&&!follow.phan&&!follow.eagle){const gh=ghosts.find(g=>planeObj.get(follow)===g.o);if(!gh)setCam('overview')}
  /* trains */
- if((trS+=dt)>.25){trS=0;sampleTrains()}
- TRV.forEach((t,i)=>{const st=trState.get(t.n),s=st?st.s0+st.v*(now-st.at)/1000:t.s;const g=trainMesh(i,t);g.visible=true;const nc=g.children.length;g.children.forEach((c,k)=>{const q=railAt(s+(t.d?-1:1)*k*26);c.position.set(q.u,0,-q.v);/* the lead car's cab looks the way the train runs; the cars behind it face back, so a pair meets at its plain ends and the last cab looks out the back */c.rotation.y=q.h+(t.d?0:Math.PI)+(k>0?Math.PI:0)})});
+ /* the trains, placed from the timetable every frame */TRV=trains();
+ TRV.forEach((t,i)=>{const s=t.s;const g=trainMesh(i,t);g.visible=true;const nc=g.children.length;g.children.forEach((c,k)=>{const q=railAt(s+(t.d?-1:1)*k*26);c.position.set(q.u,0,-q.v);/* the lead car's cab looks the way the train runs; the cars behind it face back, so a pair meets at its plain ends and the last cab looks out the back */c.rotation.y=q.h+(t.d?0:Math.PI)+(k>0?Math.PI:0)})});
  for(let i=TRV.length;i<trainPool.length;i++)trainPool[i].visible=false;
  /* cars */
  {const M=new THREE.Matrix4(),q=new THREE.Quaternion(),S=new THREE.Vector3(1,1,1),T=new THREE.Vector3();CARS.forEach(c=>{c.s+=c.spd*dt;const p=carPos(c);T.set(p[0],0,-p[1]);q.setFromAxisAngle(up,p[2]+(c.spd<0?Math.PI:0));M.compose(T,q,S);(c.truck?truckMeshes:carMeshes).body.setMatrixAt(c.k,M)});carMeshes.body.instanceMatrix.needsUpdate=true;truckMeshes.body.instanceMatrix.needsUpdate=true}

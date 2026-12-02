@@ -561,7 +561,10 @@ const status=p=>{
 };
 
 /* ---------- trains ---------- */
-const nyParts=()=>{const f=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hour12:false,weekday:'short',hour:'2-digit',minute:'2-digit',second:'2-digit'}).formatToParts(new Date());const o={};for(const x of f)o[x.type]=x.value;return{wd:o.weekday,min:(+o.hour%24)*60+ +o.minute+ +o.second/60}};
+/* Philadelphia's clock, down to the millisecond: the trains are placed from it every frame, so a clock that only
+   ticked whole seconds moved them in one-second hops */
+const NYF=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hour12:false,weekday:'short',hour:'2-digit',minute:'2-digit',second:'2-digit'});
+const nyParts=()=>{const d=new Date(),f=NYF.formatToParts(d);const o={};for(const x of f)o[x.type]=x.value;return{wd:o.weekday,min:(+o.hour%24)*60+ +o.minute+(+o.second+d.getMilliseconds()/1000)/60}};
 function trains(){
  const n=nyParts(),wk=!['Sat','Sun'].includes(n.wd),prevWk=!['Sun','Mon'].includes(n.wd);
  const out=[];
