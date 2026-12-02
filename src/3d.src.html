@@ -762,6 +762,85 @@ const RADARS=[];
  const add=(gs,m)=>{if(!gs.length)return;const me=new THREE.Mesh(mergeGeometries(gs.map(g=>g.index?g.toNonIndexed():g)),m);me.castShadow=true;scene.add(me)};
  add(lat,mat('#d8dadc',{metalness:.5,roughness:.4,side:THREE.DoubleSide}));add(red,mat('#d23a2a',{side:THREE.DoubleSide}));add(wt,mat('#e9ecee',{roughness:.5,metalness:.2}));add(crane,mat('#f2b31b'));add(flag,mat('#cfd3d6',{metalness:.6}))}
 const radarDish=[];for(const R_ of RADARS){const g=new THREE.Group();g.position.set(R_.x,R_.h,-R_.y);const d=new THREE.Mesh(new THREE.BoxGeometry(12,3.2,.5).translate(0,1.8,0),mat('#eef0f1',{metalness:.3}));d.castShadow=true;g.add(d);scene.add(g);radarDish.push(g)}
+/* ---------- Philadelphia's big sports venues: far off, but lit up after dark ----------
+   The South Philadelphia sports complex (the Linc, Citizens Bank Park and the arena) stands about 4.5 miles
+   east-northeast of the terminals across flat ground with nothing tall in between, and Subaru Park sits about
+   7.5 miles west-southwest on the Chester waterfront. Their lights carry that far on a clear night and fade in
+   haze, so the glow here dims with the same fog as everything else. Outlines from OpenStreetMap, baked by
+   tools/build-stadiums.py; heights are rough. */
+const STADIUMS=[];
+{const SD=D.stadiums||[];
+ /* where a ray from c at angle a leaves polygon P (the rings are near enough star-shaped from the field's centre) */
+ const rayHit=(P,c,a)=>{const dx=Math.cos(a),dy=Math.sin(a);let best=null;for(let i=0;i<P.length;i++){const p=P[i],q=P[(i+1)%P.length],ex=q[0]-p[0],ey=q[1]-p[1],den=dx*ey-dy*ex;if(Math.abs(den)<1e-9)continue;
+   const t=((p[0]-c[0])*ey-(p[1]-c[1])*ex)/den,s=((p[0]-c[0])*dy-(p[1]-c[1])*dx)/den;if(t>0&&s>=0&&s<=1&&(best===null||t>best))best=t}return best===null?null:[c[0]+dx*best,c[1]+dy*best]};
+ const cen=P=>{let x=0,y=0;for(const p of P){x+=p[0];y+=p[1]}return[x/P.length,y/P.length]};
+ const tri=(arr,a,b,c)=>arr.push(a[0],a[1],a[2],b[0],b[1],b[2],c[0],c[1],c[2]);
+ const quad=(arr,a,b,c,d)=>{tri(arr,a,b,c);tri(arr,a,c,d)};
+ const meshOf=(arr,m)=>{const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(arr,3));g.computeVertexNormals();const me=new THREE.Mesh(g,m);me.castShadow=true;me.receiveShadow=true;scene.add(me);return me};
+ const COL={football:{seat:'#1f4a3c',wall:'#b9bec2',roof:'#dfe3e6',band:'#2bd46a'},baseball:{seat:'#24453a',wall:'#a8694e',roof:'#d5d8da',band:'#ff5a4a'},
+  soccer:{seat:'#2d4f73',wall:'#8d6a58',roof:'#e4e6e8',band:'#ffd35c'},arena:{seat:'#30363c',wall:'#9aa3ab',roof:'#cfd4d8',band:'#6fb4ff'}};
+ const bankPts=[],bankSz=[],banks=[],poles=[];
+ const seatM={},wallM={},roofM={},bandM={};
+ for(const S of SD){const O=S.outer.map(p=>uv(p[0],p[1])),H=S.h,cl=COL[S.kind]||COL.football;
+  const F=S.field?S.field.map(p=>uv(p[0],p[1])):null,I=S.inner?S.inner.map(p=>uv(p[0],p[1])):F,c=cen(F||O);
+  let diag=0;for(const p of O)diag=Math.max(diag,Math.hypot(p[0]-c[0],p[1]-c[1]));
+  STADIUMS.push({name:S.name,kind:S.kind,u:c[0],v:c[1],h:H,r:diag});
+  const wall=wallM[S.kind]||(wallM[S.kind]=mat(cl.wall,{roughness:.8,emissive:'#ffe2b8',emissiveIntensity:0})),roof=roofM[S.kind]||(roofM[S.kind]=mat(cl.roof,{roughness:.5,metalness:.3,side:THREE.DoubleSide})),
+   seat=seatM[S.kind]||(seatM[S.kind]=mat(cl.seat,{roughness:.9,side:THREE.DoubleSide,emissive:'#fff3dc',emissiveIntensity:0})),band=bandM[S.kind]||(bandM[S.kind]=new THREE.MeshStandardMaterial({color:'#2a2d30',emissive:cl.band,emissiveIntensity:0}));
+  if(!wall.userData.night){wall.userData.night=1;NIGHTMATS.push([wall,.12],[seat,.18],[band,2.2])}
+  if(S.kind==='arena'){/* a closed drum with a lit band around the top */
+   const ex=new THREE.ExtrudeGeometry(shapeOf(O),{depth:H,bevelEnabled:false});ex.rotateX(-Math.PI/2);const m=new THREE.Mesh(ex,[roof,wall]);m.castShadow=true;scene.add(m);
+   const bp=[];for(let i=0;i<O.length;i++){const a=O[i],b=O[(i+1)%O.length],o=.6,n=Math.hypot(b[0]-a[0],b[1]-a[1])||1,nx=(b[1]-a[1])/n*o,ny=-(b[0]-a[0])/n*o,sg=1;
+    quad(bp,[a[0]+nx*sg,H-7,-(a[1]+ny*sg)],[b[0]+nx*sg,H-7,-(b[1]+ny*sg)],[b[0]+nx*sg,H-3,-(b[1]+ny*sg)],[a[0]+nx*sg,H-3,-(a[1]+ny*sg)])}
+   const bm=meshOf(bp,band);bm.material.side=THREE.DoubleSide;continue}
+  /* an open bowl: the outer wall, the seats sloping down to the field, a roof ring, and the lights on its inner lip */
+  const N=120,io=[],oo=[];for(let k=0;k<N;k++){const a=k/N*Math.PI*2,po=rayHit(O,c,a),pi=rayHit(I,c,a);if(!po||!pi){io.push(io[io.length-1]||c);oo.push(oo[oo.length-1]||c);continue}
+   const d=Math.hypot(po[0]-pi[0],po[1]-pi[1]);io.push(pi);oo.push(d<8?[pi[0]+(po[0]-pi[0])/(d||1)*8,pi[1]+(po[1]-pi[1])/(d||1)*8]:po)}
+  const top=H*.78,seats=[],walls=[],roofs=[],bands=[];
+  for(let k=0;k<N;k++){const j=(k+1)%N,a=io[k],b=io[j],A=oo[k],B=oo[j];
+   const P=(p,y)=>[p[0],y,-p[1]];
+   quad(seats,P(a,3),P(b,3),P(B,top),P(A,top));
+   quad(walls,P(A,0),P(B,0),P(B,top),P(A,top));
+   /* the roof ring reaches a third of the way in over the seats */
+   const ra=[lerp(A[0],a[0],.36),lerp(A[1],a[1],.36)],rb=[lerp(B[0],b[0],.36),lerp(B[1],b[1],.36)];
+   quad(roofs,P(A,H),P(B,H),P(rb,H-2),P(ra,H-2));quad(walls,P(A,top),P(B,top),P(B,H),P(A,H));
+   quad(bands,P(A,top+1.5),P(B,top+1.5),P(B,top+4),P(A,top+4));
+   /* light banks every few metres along the roof's inner lip, more of them along the sidelines */
+   const L=Math.hypot(rb[0]-ra[0],rb[1]-ra[1]),gap=S.kind==='baseball'?0:6;
+   if(gap)for(let s=0;s<L;s+=gap){const t=s/L,x=lerp(ra[0],rb[0],t),y=lerp(ra[1],rb[1],t);bankPts.push(x,H-3.5,-y);bankSz.push(1)}}
+  meshOf(seats,seat);meshOf(walls,wall);meshOf(roofs,roof);const bm=meshOf(bands,band);
+  if(S.kind==='baseball'){/* the ballpark's lights stand on poles above the upper deck, all round the bowl */
+   for(let k=0;k<8;k++){const a=(k+.5)/8*Math.PI*2,po=rayHit(O,c,a),pi=rayHit(I,c,a);if(!po||!pi)continue;const x=lerp(po[0],pi[0],.3),y=lerp(po[1],pi[1],.3),ph=H+16,hd=Math.atan2(c[1]-y,c[0]-x);
+    poles.push(new THREE.CylinderGeometry(.6,.9,ph,8).translate(x,ph/2,-y));const g=boxAt(16,7,1.2,0,0,0).rotateY(hd+Math.PI/2).translate(x,ph+3,-y);banks.push(g);
+    for(let i=0;i<4;i++)for(let j=0;j<2;j++){const ox=(i-1.5)*3.6,oy=(j-.5)*3,sn=Math.sin(hd),cs=Math.cos(hd);bankPts.push(x-sn*ox,ph+3+oy,-(y+cs*ox));bankSz.push(1.3)}}}
+  /* the playing field, lit at night */
+  if(F){const fg=new THREE.ShapeGeometry(shapeOf(F));fg.rotateX(-Math.PI/2);fg.translate(0,.35,0);
+   const fm=new THREE.MeshStandardMaterial({color:'#3f8f3a',roughness:.95,emissive:'#8fe07a',emissiveIntensity:0});NIGHTMATS.push([fm,.55]);const me=new THREE.Mesh(fg,fm);me.receiveShadow=true;scene.add(me)}
+  /* ground under the venue, and a pier of land out to the river at Chester, where the model's river runs wide */
+  let u0=1e9,u1=-1e9,v0=1e9,v1=-1e9;for(const p of O){u0=Math.min(u0,p[0]);u1=Math.max(u1,p[0]);v0=Math.min(v0,p[1]);v1=Math.max(v1,p[1])}
+  if(v0-120<V2-330)flat([[u0-260,v0-110],[u1+260,v0-110],[u1+260,V2-300],[u0-260,V2-300]],-.44,landMat)}
+ /* the surface lots around them, with tall light poles that come on after dark */
+ {const LOTS=(D.stadiumLots||[]).map(r=>r.map(p=>uv(p[0],p[1])));flatMerged(LOTS,-.12,lotMat);
+  const lp=[],lg=[];for(const P of LOTS){let A=0,cx=0,cy=0;for(let i=0;i<P.length;i++){const a=P[i],b=P[(i+1)%P.length],cr=a[0]*b[1]-b[0]*a[1];A+=cr;cx+=(a[0]+b[0])*cr;cy+=(a[1]+b[1])*cr}A/=2;if(Math.abs(A)<1500)continue;cx/=6*A;cy/=6*A;
+   let u0=1e9,u1=-1e9,v0=1e9,v1=-1e9;for(const p of P){u0=Math.min(u0,p[0]);u1=Math.max(u1,p[0]);v0=Math.min(v0,p[1]);v1=Math.max(v1,p[1])}
+   const inP=(x,y)=>{let c=false;for(let i=0,j=P.length-1;i<P.length;j=i++){const a=P[i],b=P[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])c=!c}return c};
+   for(let x=u0+30;x<u1;x+=60)for(let y=v0+30;y<v1;y+=60)if(inP(x,y)){lp.push(new THREE.CylinderGeometry(.25,.4,18,6).translate(x,9,-y));lg.push(x,18,-y)}}
+  if(lp.length){scene.add(new THREE.Mesh(mergeGeometries(lp),mat('#b0b4b8',{metalness:.5,roughness:.4})));var lotLights=pointsLayer(lg,'#ffd9a0',22)}}
+ if(poles.length){const pm=new THREE.Mesh(mergeGeometries(poles),mat('#c9ccce',{metalness:.5,roughness:.4}));pm.castShadow=true;scene.add(pm)}
+ if(banks.length){const hm=new THREE.MeshStandardMaterial({color:'#5d6166',emissive:'#fffaf0',emissiveIntensity:0});NIGHTMATS.push([hm,3]);scene.add(new THREE.Mesh(mergeGeometries(banks),hm))}
+ /* the lights themselves: glows that never shrink below a few pixels, so they still read from the airport,
+    and a soft dome of light over each field. Both fade with the haze. */
+ if(bankPts.length){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(bankPts,3));g.setAttribute('aSize',new THREE.Float32BufferAttribute(bankSz,1));
+  const U={uMap:{value:glowTex},uCol:{value:C('#fff6e4')},uOp:{value:0},uSize:{value:16},uMin:{value:2.4},uScale:{value:400},uDen:{value:0}};
+  const m=new THREE.ShaderMaterial({uniforms:U,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
+   vertexShader:'#include <common>\n#include <logdepthbuf_pars_vertex>\nattribute float aSize;uniform float uSize,uMin,uScale,uDen;varying float vFog;\nvoid main(){vec4 mv=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*mv;float d=-mv.z;gl_PointSize=min(64.,max(uMin,uSize*aSize*uScale/d));float f=d*uDen;vFog=exp(-f*f);\n#include <logdepthbuf_vertex>\n}',
+   fragmentShader:'#include <common>\n#include <logdepthbuf_pars_fragment>\nuniform sampler2D uMap;uniform vec3 uCol;uniform float uOp;varying float vFog;\nvoid main(){\n#include <logdepthbuf_fragment>\nvec4 t=texture2D(uMap,gl_PointCoord);gl_FragColor=vec4(uCol,t.a*uOp*vFog);}'});
+  const pts=new THREE.Points(g,m);pts.frustumCulled=false;pts.renderOrder=3;
+  pts.onBeforeRender=(r,s)=>{const n=Math.max(0,lastNight);U.uOp.value=n;U.uScale.value=r.domElement.height/2;U.uDen.value=s.fog?s.fog.density:0};scene.add(pts)}
+ const domeMat=new THREE.SpriteMaterial({map:glowTex,color:'#fff1d6',transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,fog:false,opacity:0});
+ for(const S of STADIUMS){if(S.kind==='arena')continue;const sp=new THREE.Sprite(domeMat.clone());sp.position.set(S.u,S.h*.9,-S.v);sp.scale.set(S.r*2.6,S.r*1.5,1);sp.renderOrder=2;
+  sp.onBeforeRender=(r,s,cam)=>{const n=Math.max(0,lastNight),d=cam.position.distanceTo(sp.position),f=d*(s.fog?s.fog.density:0);sp.material.opacity=.42*n*Math.exp(-f*f)};scene.add(sp)}
+}
 /* ---------- ground equipment at the gates: tugs and baggage carts, belt loaders, catering trucks, pushback tractors ---------- */
 {const near=(p)=>{let best=1e18;for(const t of TERM)for(const q of t.p){const d=(q[0]-p[0])**2+(q[1]-p[1])**2;if(d<best)best=d}return best};
  const items={tug:[],cart:[],belt:[],cater:[],push:[],uld:[]};
@@ -1701,7 +1780,7 @@ function updateSky(){const s=sunAt(new Date(Date.now()+T_SHIFT)),altD=s.alt/R;co
  const vis=Math.min(WX.vis,20000);scene.fog.density=Math.max(.00002,1.1/vis)*(WX.precip?1.5:1);scene.fog.color.copy(hor).lerp(C('#9aa5ae'),Math.min(1,ovc+(WX.vis<5000?.6:0)));
  renderer.toneMappingExposure=1.05+NIGHT*.35;
  const n=clamp((NIGHT-.25)/.6,0,1);
- for(const L of[twLights,apLights,homeLights,streetLights,alsLights])L.material.opacity=n;rwLayers.forEach((L,i)=>{L.edge.material.opacity=L.green.material.opacity=L.red.material.opacity=n*rwOpen[i]});lastNight=n;bldgWin.emissiveIntensity=n*.9;trainNight(n);if(typeof signMat!=='undefined')signMat.emissiveIntensity=n*.35;
+ for(const L of[twLights,apLights,homeLights,streetLights,alsLights,lotLights])if(L)L.material.opacity=n;rwLayers.forEach((L,i)=>{L.edge.material.opacity=L.green.material.opacity=L.red.material.opacity=n*rwOpen[i]});lastNight=n;bldgWin.emissiveIntensity=n*.9;trainNight(n);if(typeof signMat!=='undefined')signMat.emissiveIntensity=n*.35;
  for(const k in wallMats)wallMats[k].emissiveIntensity=n*.85;for(const[m_,k_]of NIGHTMATS)m_.emissiveIntensity=n*k_;TOWER.group.children[3].material.emissiveIntensity=n*.8;
  for(const c of cloudGroup.children)c.material.color.copy(C('#3a4458').lerp(C('#ffffff'),day).lerp(C('#ffc9a0'),golden*.5));
  waterMat.color.copy(C('#0f2233').lerp(C('#2f6585'),day));
