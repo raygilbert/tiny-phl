@@ -78,6 +78,7 @@ a.chip.sw{color:var(--muted);text-decoration:none;background:transparent}a.chip.
 .list .c{font:700 15px/1 var(--cond);white-space:nowrap}
 .list .t{color:var(--muted);font:500 13px/1 var(--cond)}
 .list .s{color:var(--ink);font-size:13px;line-height:1.25}
+.trgo{font:600 12px/1 var(--cond);background:#1d5c38;color:#fff;border:1px solid #2f8a57;border-radius:3px;padding:3px 7px;margin-left:6px;cursor:pointer;vertical-align:1px}.trgo:hover{background:#26774a}.btn.trgo2{background:#1d5c38;border-color:#2f8a57;color:#fff}
 .wx{font-size:14px;line-height:1.45}
 .wx code{font:12px/1.4 ui-monospace,Menlo,monospace;color:var(--muted);overflow-wrap:anywhere}
 .credits{border-top:1px solid var(--line);padding-block:10px 12px;padding-left:max(2vw,16px,env(safe-area-inset-left,0px));padding-right:max(2vw,16px,env(safe-area-inset-right,0px));font-size:13px;color:var(--muted);line-height:1.5}
@@ -185,6 +186,13 @@ const APR=[D.apronMain,...Object.values(D.aprons)].map(p=>p.map(q=>uv(q[0],q[1])
 const RAIL=D.rail.map(q=>uv(q[0],q[1]));
 const RAILS=[0];for(let i=1;i<RAIL.length;i++)RAILS.push(RAILS[i-1]+Math.hypot(RAIL[i][0]-RAIL[i-1][0],RAIL[i][1]-RAIL[i-1][1]));
 const railAt=s=>{s=clamp(s,0,RAILS[RAILS.length-1]);let i=1;while(i<RAILS.length-1&&RAILS[i]<s)i++;const t=(s-RAILS[i-1])/(RAILS[i]-RAILS[i-1]||1),a=RAIL[i-1],b=RAIL[i];return{u:lerp(a[0],b[0],t),v:lerp(a[1],b[1],t),h:Math.atan2(b[1]-a[1],b[0]-a[0])}};
+/* Where a 26 m car sits: on the track under its two trucks, 9.3 m either side of its middle, so on a bend the car
+   cuts the corner like a real one instead of sticking straight out from one point of the curve */
+/* Where each car of a train sits along the line: the lead car at the train's spot, the others behind it, 26 m apart.
+   Terminals E & F is at the very end of the viaduct, so a train standing there is drawn back far enough that its
+   front stays on the track instead of hanging off the end. */
+const trainCarsS=(t,nc)=>{const dir=t.d?1:-1,c=[];for(let k=0;k<nc;k++)c.push(t.s-dir*k*26);const top=RAILS[RAILS.length-1]-13.5,mx=Math.max(...c);if(mx>top)for(let k=0;k<nc;k++)c[k]-=mx-top;return c};
+const carAt=s=>{const f=railAt(s+9.3),r=railAt(s-9.3);return{u:(f.u+r.u)/2,v:(f.v+r.v)/2,h:Math.atan2(f.v-r.v,f.u-r.u)}};
 const STN={};for(const[c,[name,lo,la]]of Object.entries(D.stations)){const p=uv(lo,la);let best=0,bd=1e9;for(let s=0;s<RAILS[RAILS.length-1];s+=5){const q=railAt(s),d=Math.hypot(q.u-p[0],q.v-p[1]);if(d<bd){bd=d;best=s}}STN[c]={name,s:best}}
 
 /* ---------- gates ---------- */
@@ -565,32 +573,56 @@ const status=p=>{
    ticked whole seconds moved them in one-second hops */
 const NYF=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hour12:false,weekday:'short',hour:'2-digit',minute:'2-digit',second:'2-digit'});
 const nyParts=()=>{const d=new Date(),f=NYF.formatToParts(d);const o={};for(const x of f)o[x.type]=x.value;return{wd:o.weekday,min:(+o.hour%24)*60+ +o.minute+(+o.second+d.getMilliseconds()/1000)/60}};
+/* Simulated mode: Depart sends a train standing at a station on its way now. It moves that train's whole run earlier
+   by the wait it had left, so it keeps the timetable's running times from there on. A train waiting to turn back at
+   Terminals E & F leaves as its next run toward Center City. */
+const TSHIFT={};
+const tshift=n=>{const x=SRCMODE==='sim'&&TSHIFT[n];if(!x)return 0;if(Date.now()-x.at>4*3600e3){delete TSHIFT[n];return 0}return x.m};
 function trains(){
  const n=nyParts(),wk=!['Sat','Sun'].includes(n.wd),prevWk=!['Sun','Mon'].includes(n.wd);
  const out=[];
  const sets=[[wk?D.trips.wk:D.trips.we,n.min],[prevWk?D.trips.wk:D.trips.we,n.min+1440]];
  let lastArrE=-1e9,lastDepE=-1e9,lastNum='';
  const endS=RAILS[RAILS.length-1];
- for(const[trips,t]of sets){
+ for(const[trips,t0]of sets){
   for(const tr of trips){
-   const st=tr.s;
+   const st=tr.s,t=t0+tshift(tr.n);
    const off=t-n.min;for(const x of st){if(x[0]==='E'){if(tr.d===1&&x[1]<=t&&x[1]-off>lastArrE){lastArrE=x[1]-off;lastNum=tr.n}if(tr.d===0&&x[2]<=t&&x[2]-off>lastDepE)lastDepE=x[2]-off}}
    const first=st[0],last=st[st.length-1];
-   let s=null,label=null;
-   if(tr.d===1&&t>=first[1]-2&&t<first[1]){s=lerp(0,STN.W.s,ease((t-first[1]+2)/2))}
-   if(tr.d===0&&t>last[2]&&t<=last[2]+2){s=lerp(STN.W.s,0,ease((t-last[2])/2))}
+   let s=null,label=null,go=0;
+   if(tr.d===1&&t>=first[1]-2&&t<first[1]){s=lerp(0,STN.W.s,legF((t-first[1]+2)/2,STN.W.s,120))}
+   if(tr.d===0&&t>last[2]&&t<=last[2]+2){s=lerp(STN.W.s,0,legF((t-last[2])/2,STN.W.s,120))}
    for(let i=0;i<st.length&&s==null;i++){
-    if(t>=st[i][1]&&t<=st[i][2]){s=STN[st[i][0]].s;label='Stopped at '+STN[st[i][0]].name}
-    else if(i<st.length-1&&t>st[i][2]&&t<st[i+1][1]){s=lerp(STN[st[i][0]].s,STN[st[i+1][0]].s,ease((t-st[i][2])/(st[i+1][1]-st[i][2])));label='Heading to '+STN[st[i+1][0]].name}
+    if(t>=st[i][1]&&t<=st[i][2]){s=STN[st[i][0]].s;label='Stopped at '+STN[st[i][0]].name;if(i<st.length-1&&st[i][2]-t>.05)go=st[i][2]-t}
+    else if(i<st.length-1&&t>st[i][2]&&t<st[i+1][1]){const A=STN[st[i][0]],B=STN[st[i+1][0]],T=(st[i+1][1]-st[i][2])*60,el=(t-st[i][2])*60,f=legRun(el,Math.abs(B.s-A.s),T);
+     s=lerp(A.s,B.s,f);if(f>=1){label='Stopped at '+B.name;if(T-el>3)go=(T-el)/60}else label='Heading to '+B.name}
    }
    if(s!=null&&tr.d===1&&t>=last[1])s=null;
-   if(s!=null)out.push({n:tr.n,s,d:tr.d,label:label||(tr.d?'Arriving from Center City':'Leaving for Center City'),dest:tr.d?'Airport Terminals E & F':'Center City and Glenside'});
+   if(s!=null)out.push({n:tr.n,s,d:tr.d,label:label||(tr.d?'Arriving from Center City':'Leaving for Center City'),dest:tr.d?'Airport Terminals E & F':'Center City and Glenside',go});
   }
  }
- if(lastArrE>lastDepE&&n.min-lastArrE<35&&!out.some(o=>Math.abs(o.s-STN.E.s)<30))out.push({n:lastNum,s:STN.E.s,d:1,label:'Waiting at Terminals E & F',dest:'Turning back toward Center City'});
+ if(lastArrE>lastDepE&&n.min-lastArrE<35&&!out.some(o=>Math.abs(o.s-STN.E.s)<30))out.push({n:lastNum,s:STN.E.s,d:1,label:'Waiting at Terminals E & F',dest:'Turning back toward Center City',go:nextFromE()?1:0,turn:true});
  return out;
 }
+/* the next run that leaves Terminals E & F for Center City, and how many minutes off it is */
+function nextFromE(){const n=nyParts(),wk=!['Sat','Sun'].includes(n.wd),prevWk=!['Sun','Mon'].includes(n.wd);let best=null;
+ for(const[trips,t0]of[[wk?D.trips.wk:D.trips.we,n.min],[prevWk?D.trips.wk:D.trips.we,n.min+1440]])for(const tr of trips){if(tr.d!==0||tr.s[0][0]!=='E')continue;const w=tr.s[0][2]-(t0+tshift(tr.n));if(w>0&&(!best||w<best.w))best={n:tr.n,w}}
+ return best}
+function departTrain(n){if(SRCMODE!=='sim')return;const t=trains().find(x=>x.n===n);if(!t||!t.go)return;
+ if(t.turn){const nx=nextFromE();if(!nx)return;TSHIFT[nx.n]={m:tshift(nx.n)+nx.w+.01,at:Date.now()};return nx.n}
+ TSHIFT[n]={m:tshift(n)+t.go+.01,at:Date.now()};return n}
+const goBtn=t=>SRCMODE==='sim'&&t.go?' <button class="trgo" data-go="'+esc(t.n)+'">Depart</button>':'';
 const ease=x=>{x=clamp(x,0,1);return x*x*(3-2*x)};
+/* How far along a run between stations a train is, x of the way through its time: it pulls away at a Silverliner's
+   0.8 m/s², runs at a steady speed and brakes the same way into the next stop, so it is plainly moving within
+   seconds of leaving rather than creeping for the first stretch */
+/* A run between stations: the train leaves on time at a Silverliner's pace (0.8 m/s² up to about 38 mph) and waits at
+   the next station for the rest of the timetable's time, the way a real one makes up its schedule at the platform.
+   Returns how far along it is, 1 once it has pulled in. If the timetable is tighter than that pace, it keeps to it. */
+function legRun(el,d,T){if(!(d>0))return 1;const a=.8,v=Math.min(17,Math.sqrt(a*d)),ta=v/a,da=.5*a*ta*ta,Tr=2*ta+(d-2*da)/v;
+ if(Tr>T)return legF(el/T,d,T);if(el>=Tr)return 1;let x;if(el<ta)x=.5*a*el*el;else if(el>Tr-ta){const r=Tr-el;x=d-.5*a*r*r}else x=da+v*(el-ta);return x/d}
+function legF(x,d,T){x=clamp(x,0,1);const a=.8,disc=a*a*T*T-4*a*d;if(!(d>0)||!(T>0)||disc<0)return ease(x);
+ const v=(a*T-Math.sqrt(disc))/2,ta=v/a,t=x*T;let s;if(t<ta)s=.5*a*t*t;else if(t>T-ta){const r=T-t;s=d-.5*a*r*r}else s=.5*a*ta*ta+v*(t-ta);return s/d}
 /* Which Silverliners run a trip. SEPTA doesn't publish the cars for each trip, so each train number gets a class and
    length that stay the same every time it runs: about two in three are Silverliner IVs (SEPTA has 231 IVs, 120 Vs),
    as two or three cars. */
@@ -1190,7 +1222,7 @@ function render(now){
  const night=nightFactor();
  // trains
  TR=trains();
- for(const t of TR){const tk=trainKind(t.n),nc=tk.cars;for(let k=0;k<nc;k++){const q=railAt(t.s+(t.d?-1:1)*k*26);
+ for(const t of TR){const tk=trainKind(t.n),nc=tk.cars;const cs=trainCarsS(t,nc);for(let k=0;k<nc;k++){const q=carAt(cs[k]);
   /* f is +1 when this car's cab end points toward rising s: the lead car faces the way the train runs, the cars behind it face back */
   const f=(t.d?1:-1)*(k>0?-1:1);setT(ctx,q.u,q.v,10,Math.cos(q.h),Math.sin(q.h),1);drawCar2D(tk.cls,f,k%2===1||(k===nc-1&&nc%2===1));
   if(sel&&sel.train&&sel.n===t.n){ctx.strokeStyle='#ffcc00';ctx.lineWidth=1.2;ctx.strokeRect(-13.6,-2.4,27.2,4.8)}}}
@@ -1247,13 +1279,14 @@ function showSel(){
  if(sel.phan){if(sel!==PHAN){sel=null;return showSel()}selEl.innerHTML=phanCard(sel,follow);return}
  if(sel.eagle){if(sel!==EAGLE){sel=null;return showSel()}selEl.innerHTML=eagleCard(sel,follow);return}
  if(sel.train){const t=TR.find(x=>x.n===sel.n);if(!t){sel=null;return showSel()}
-  selEl.innerHTML='<p class="h">Selected</p><div class="flt"><span class="tag">'+esc(t.n)+'</span><span class="air">SEPTA Airport Line<br>'+esc(trainDesc(t.n))+'</span></div><p class="status">'+esc(t.label)+'</p><dl><dt>Toward</dt><dd>'+esc(t.dest)+'</dd><dt>Position</dt><dd>Estimated from the timetable</dd></dl>';return}
+  selEl.innerHTML='<p class="h">Selected</p><div class="flt"><span class="tag">'+esc(t.n)+'</span><span class="air">SEPTA Airport Line<br>'+esc(trainDesc(t.n))+'</span></div><p class="status">'+esc(t.label)+'</p><dl><dt>Toward</dt><dd>'+esc(t.dest)+'</dd><dt>Position</dt><dd>Estimated from the timetable</dd></dl>'+(SRCMODE==='sim'&&t.go?'<div class="acts"><button class="btn trgo2" data-go="'+esc(t.n)+'">Depart now</button></div>':'');return}
  const p=sel,ty=TYPES[p.type]||TYPES.A320;
  const rows=p.live?[['Registration',p.reg||'Not broadcast'],['Aircraft',p.desc],['Operator',p.op||p.al.name||'—'],['Age',p.year?(new Date().getFullYear()-p.year)+' years (built '+p.year+')':'Not known'],['Altitude',p.alt>0?ft(p.alt/.3048*.3048)+' ft':'On the ground'],['Speed',kt(p.spd)+' kt']]
   :[[p.kind==='arr'?'From':p.kind==='dep'?'To':'Next to',p.city],['Gate area',p.gate?p.gate.pier.name:'Off the gate'],['Altitude',p.alt>1?ft(p.alt)+' ft':'On the ground'],['Speed',kt(p.spd)+' kt']];
  selEl.innerHTML='<p class="h">Selected</p><div class="flt"><span class="tag">'+esc(p.num)+'</span><span class="air">'+esc(p.al.name||'')+'<br>'+esc(p.live?p.desc:ty[0])+'</span></div><p class="status" id="selst">'+esc(status(p))+'</p><dl id="seldl">'+rows.map(r=>'<dt>'+esc(r[0])+'</dt><dd>'+esc(r[1])+'</dd>').join('')+'</dl>'+(p.live?'':'<p class="note">Simulated flight: the airline, type and runway use follow PHL patterns, but this particular flight is made up.</p>')+'<div class="acts"><button class="btn" id="fol" aria-pressed="'+follow+'">Follow</button><button class="btn" id="unsel">Close</button></div>';
 }
-selEl.addEventListener('click',e=>{if(e.target.id==='fol'){follow=!follow;e.target.setAttribute('aria-pressed',follow)}if(e.target.id==='unsel'){sel=null;follow=false;showSel()}});
+selEl.addEventListener('pointerdown',e=>{const gb=e.target.closest('[data-go]');if(!gb)return;e.preventDefault();const m=departTrain(gb.dataset.go);if(m)sel={train:true,n:m};TR=trains();showSel();updateList();});
+selEl.addEventListener('click',e=>{const kg=e.target.closest('[data-go]');if(kg){if(e.detail===0)kg.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));return}if(e.target.id==='fol'){follow=!follow;e.target.setAttribute('aria-pressed',follow)}if(e.target.id==='unsel'){sel=null;follow=false;showSel()}});
 function updateSel(){if(!sel||sel.train)return showSel();if(sel.eagle){if(sel!==EAGLE){sel=null;follow=false;return showSel()}if(!eagleSelUpd(sel))showSel();return}if(sel.phan){if(sel!==PHAN){sel=null;follow=false;return showSel()}const st=document.getElementById('selst');if(st)st.textContent=phanStatus(sel);const sp=document.getElementById('selspd');if(sp)sp.textContent=Math.round(sel.spd*2.237)+' mph';return}if(!planes.includes(sel)){sel=null;follow=false;return showSel()}
  const st=document.getElementById('selst');if(!st)return showSel();st.textContent=status(sel);
  const dd=document.querySelectorAll('#seldl dd');const n=dd.length;if(n>=2){dd[n-2].textContent=sel.alt>1?ft(sel.alt)+' ft':'On the ground';dd[n-1].textContent=kt(sel.spd)+' kt'}}
@@ -1262,9 +1295,11 @@ function updateList(){
  countsEl.innerHTML=[[air,'In the air'],[move,'Rolling'],[gate,'Parked'],[TR.length,'Trains']].map(c=>'<div><b>'+c[0]+'</b><span>'+c[1]+'</span></div>').join('');
  const rank=p=>p.alt>2?0:p.spd>1||p.waiting?1:2;
  const mv=planes.filter(p=>rank(p)<2).sort((a,b)=>rank(a)-rank(b)||a.id-b.id).slice(0,14);
- listEl.innerHTML=eagleRow(sel)+(PHAN?'<li data-phan="1"'+(sel===PHAN?' class="on"':'')+'><span class="c">PHAN</span><span class="t">Mascot</span><span class="s">'+esc(phanStatus(PHAN))+'</span></li>':'')+mv.map(p=>'<li data-id="'+p.id+'"'+(sel===p?' class="on"':'')+'><span class="c">'+esc(p.num)+'</span><span class="t">'+esc(p.live&&!p.tknown?'—':p.type)+'</span><span class="s">'+esc(status(p))+'</span></li>').join('')+TR.map(t=>'<li data-tr="'+esc(t.n)+'"'+(sel&&sel.train&&sel.n===t.n?' class="on"':'')+'><span class="c">Train '+esc(t.n)+'</span><span class="t">SEPTA</span><span class="s">'+esc(t.label)+'</span></li>').join('')||'<li><span class="s">Quiet moment on the field.</span></li>';
+ listEl.innerHTML=eagleRow(sel)+(PHAN?'<li data-phan="1"'+(sel===PHAN?' class="on"':'')+'><span class="c">PHAN</span><span class="t">Mascot</span><span class="s">'+esc(phanStatus(PHAN))+'</span></li>':'')+mv.map(p=>'<li data-id="'+p.id+'"'+(sel===p?' class="on"':'')+'><span class="c">'+esc(p.num)+'</span><span class="t">'+esc(p.live&&!p.tknown?'—':p.type)+'</span><span class="s">'+esc(status(p))+'</span></li>').join('')+TR.map(t=>'<li data-tr="'+esc(t.n)+'"'+(sel&&sel.train&&sel.n===t.n?' class="on"':'')+'><span class="c">Train '+esc(t.n)+'</span><span class="t">SEPTA</span><span class="s">'+esc(t.label)+goBtn(t)+'</span></li>').join('')||'<li><span class="s">Quiet moment on the field.</span></li>';
 }
-listEl.addEventListener('click',e=>{const li=e.target.closest('li');if(!li)return;if(li.dataset.eagle){if(EAGLE)sel=EAGLE}else if(li.dataset.phan){if(PHAN)sel=PHAN}else if(li.dataset.tr){sel={train:true,n:li.dataset.tr}}else{const p=planes.find(q=>q.id==li.dataset.id);if(p)sel=p}showSel();updateList()});
+/* Depart acts on the press itself: the list and card are redrawn every second, which could swallow a click */
+listEl.addEventListener('pointerdown',e=>{const gb=e.target.closest('[data-go]');if(!gb)return;e.preventDefault();const m=departTrain(gb.dataset.go);if(m){sel={train:true,n:m};TR=trains();showSel()}updateList();});
+listEl.addEventListener('click',e=>{const kg=e.target.closest('[data-go]');if(kg){if(e.detail===0)kg.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));return}const li=e.target.closest('li');if(!li)return;if(li.dataset.eagle){if(EAGLE)sel=EAGLE}else if(li.dataset.phan){if(PHAN)sel=PHAN}else if(li.dataset.tr){sel={train:true,n:li.dataset.tr}}else{const p=planes.find(q=>q.id==li.dataset.id);if(p)sel=p}showSel();updateList()});
 document.querySelectorAll('.speed button').forEach(b=>b.addEventListener('click',()=>{speed=+b.dataset.s;document.querySelectorAll('.speed button').forEach(x=>x.setAttribute('aria-pressed',x===b))}));
 const zoomAt=(f,x=W/2,y=H/2)=>{const u0=cam.u+(x-W/2)/cam.z,v0=cam.v-(y-H/2)/(cam.z*K);cam.z=clamp(cam.z*f,.05,3);cam.u=u0-(x-W/2)/cam.z;cam.v=v0+(y-H/2)/(cam.z*K);dirty=true};
 document.getElementById('zin').onclick=()=>zoomAt(1.4);document.getElementById('zout').onclick=()=>zoomAt(1/1.4);document.getElementById('zfit').onclick=()=>{follow=false;fit()};
