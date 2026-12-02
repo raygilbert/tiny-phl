@@ -9,7 +9,15 @@ from pathlib import Path
 
 root = Path(__file__).resolve().parent.parent
 src = (root / "src" / "tiny-phl.src.html").read_text()
-data = (root / "src" / "data.json").read_text().replace("<", "\\u003c")
+import json, re
+_d = json.loads((root / "src" / "data.json").read_text())
+# the airport's stands (painted lead-in lines) at the terminal piers, which the gates are built from
+_d["stands"] = [s for s in json.loads((root / "src" / "detail.json").read_text())["stand"] if re.match(r"[A-F]\d", s[0] or "")]
+# and the taxiways and taxi lanes, which planes follow between the stands and the main taxiway
+_d["taxi"] = [t[2] for t in json.loads((root / "src" / "detail.json").read_text())["taxi"]]
+# and the jet bridges, which a parked plane must not run into
+_d["bridges"] = json.loads((root / "src" / "detail.json").read_text())["bridge"]
+data = json.dumps(_d, separators=(",", ":")).replace("<", "\\u003c")
 body = src.replace("__DATA__", data)
 body = body.replace("<title>Tiny PHL</title>\n", "", 1)
 body = body.replace('<meta name="claude:viewport-fit-sides" content="cover">\n', "", 1)
