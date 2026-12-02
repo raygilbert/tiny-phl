@@ -1513,8 +1513,19 @@ function eaglePose(o,E,night){const U=o.userData,th=E.flap,fa=E.fa,fold=E.fold,t
  const M=egMats(),nn=night;for(const k of['body','panel','trouser'])M[k].emissiveIntensity=.1+nn*.2;M.head.emissiveIntensity=.03+nn*.28;
  for(const k of['primary','primaryIn','secondary','covert'])M[k].emissiveIntensity=.12+nn*.2;M.tail.emissiveIntensity=.03+nn*.28;M.beak.emissiveIntensity=M.iris.emissiveIntensity=nn*.3;
  for(const m of[M.head,M.trouser]){m.userData.fur.uTime.value=t;m.userData.fur.uWind.value.set(-.2*(1-fold),.05,0)}}
+/* LINCOLN's perch at midfield of the Linc: a silver base, an Eagles-green post and a wooden crossbar he grips, its
+   top at the height the shared code lands him (B.ph metres), across his line of approach */
+let perchObj=null;
+function perchUpdate(E){const on=!!(E&&E.B.ph);if(!on){if(perchObj)perchObj.visible=false;return}
+ if(!perchObj){const g=new THREE.Group(),silver=mat('#c3c9cd',{metalness:.7,roughness:.35}),green=mat('#004c54',{roughness:.5}),wood=mat('#8a6a44',{roughness:.8}),white=mat('#eeeeee');
+  const base=new THREE.Mesh(new THREE.CylinderGeometry(.75,.85,.2,28),silver);base.position.y=.45;base.castShadow=base.receiveShadow=true;g.add(base);
+  const post=new THREE.Mesh(new THREE.CylinderGeometry(.09,.12,1,16),green);post.userData.post=1;post.castShadow=true;g.add(post);
+  const bar=new THREE.Group();const bm=new THREE.Mesh(new THREE.CylinderGeometry(.08,.08,1.4,16).rotateX(Math.PI/2),wood);bm.castShadow=true;bar.add(bm);
+  for(const z of[-.72,.72]){const cap=new THREE.Mesh(new THREE.SphereGeometry(.1,14,10),white);cap.position.z=z;bar.add(cap)}g.add(bar);g.userData={post,bar};perchObj=g;scene.add(g)}
+ const g=perchObj,ph=E.B.ph;g.visible=true;g.position.set(E.B.u,0,-E.B.v);g.rotation.y=E.B.bar;
+ g.userData.post.scale.y=ph-.08-.55;g.userData.post.position.y=.55+(ph-.08-.55)/2;g.userData.bar.position.y=ph-.08}
 let eagleObj=null;const EG_QA=new THREE.Quaternion(),EG_QB=new THREE.Quaternion(),EG_EA=new THREE.Euler();
-function eagleUpdate(dt,night){const E=EAGLE;if(!E){if(eagleObj)eagleObj.visible=false;return}
+function eagleUpdate(dt,night){const E=EAGLE;perchUpdate(E);if(!E){if(eagleObj)eagleObj.visible=false;return}
  if(!eagleObj){eagleObj=buildEagle();scene.add(eagleObj)}
  const o=eagleObj;o.visible=true;o.position.set(E.u,E.alt,-E.v);o.rotation.y=E.h;eaglePose(o,E,night);
  /* his jet pack, lying along his back with the nozzles toward his tail */

@@ -943,10 +943,10 @@ function fwLaunch(k,S,rate,dt){S.acc+=dt*rate;const cols=FWCOL[k.kind];
   FW.push({u:k.u+Math.cos(a)*r,v:k.v+Math.sin(a)*r,a:k.h*.6,vu:(Math.random()-.5)*6,vv:(Math.random()-.5)*6,va:62+Math.random()*16,fuse:1.6+Math.random()*.8,t:0,cols,parts:null})}}
 function fwStep(dt){const P=PHAN,E=EAGLE;
  if(P&&P.park){const d=Math.hypot(P.park.u-P.u,P.park.v-P.v);
-  if(P.stage==='jet'&&d<1500||P.stage==='down'||P.stage==='party'&&P.party<10.5)fwLaunch({u:P.park.u,v:P.park.v,h:P.park.h,r:100,kind:'baseball'},fwShow[0],P.stage==='party'?2.2:1.5,dt);else fwShow[0].acc=0}
+  if(P.stage==='jet'&&d<3000||P.stage==='down'||P.stage==='party'&&P.party<10.5)fwLaunch({u:P.park.u,v:P.park.v,h:P.park.h,r:100,kind:'baseball'},fwShow[0],P.stage==='party'?2.2:1.5,dt);else fwShow[0].acc=0}
  else fwShow[0].acc=0;
  if(E&&E.B.linc){const d=Math.hypot(E.B.u-E.u,E.B.v-E.v);
-  if(E.stage==='fly'&&E.wi>=E.wp.length-2&&d<1600||E.stage==='land'||E.stage==='landed')fwLaunch({u:E.B.u,v:E.B.v,h:E.B.h,r:E.B.r,kind:'football'},fwShow[1],E.stage==='landed'?2.2:1.5,dt);else fwShow[1].acc=0}
+  if(E.stage==='fly'&&E.wi>=E.wp.length-2&&d<3000||E.stage==='land'||E.stage==='landed')fwLaunch({u:E.B.u,v:E.B.v,h:E.B.h,r:E.B.r,kind:'football'},fwShow[1],E.stage==='landed'?2.2:1.5,dt);else fwShow[1].acc=0}
  else fwShow[1].acc=0;
  for(const S of FW){S.t+=dt;
   if(!S.parts){S.va-=9.8*dt;S.u+=S.vu*dt;S.v+=S.vv*dt;S.a+=S.va*dt;
@@ -969,8 +969,11 @@ function phanStep(dt){fwStep(dt);const P=PHAN;if(!P)return;P.t+=dt;
   if(P.alt>35){P.stage='jet'}}
  else if(P.stage==='jet'||P.stage==='down'){const dx=P.park.u-P.u,dy=P.park.v-P.v,d=Math.hypot(dx,dy);P.flame=1;
   P.h+=clamp(eagWrap(Math.atan2(dy,dx)-P.h),-dt*.8,dt*.8);
-  if(P.stage==='jet'){P.spd=Math.min(48,P.spd+6*dt);const tA=Math.min(160,40+d*.05);P.vs=clamp((tA-P.alt)*.4,-6,8);if(d<Math.max(260,P.spd*P.spd/(2*3)+60))P.stage='down'}
-  else{P.spd=Math.max(1.5,Math.min(P.spd,d*.16));const tA=Math.max(0,Math.min(P.alt,(P.park.h+15)*Math.min(1,(d-12)/110)));P.vs=clamp((tA-P.alt)*1.2,-9,2);
+  /* warp speed: once he is pointed at the park he races there in a few seconds, easing off as he closes in so you
+     catch the fireworks and the landing */
+  if(P.stage==='jet'){const w=Math.cos(eagWrap(Math.atan2(dy,dx)-P.h))>.95?Math.max(48,.8*(d-380)):48;P.spd=w>P.spd?Math.min(w,P.spd+(25+2*P.spd)*dt):w;
+   const tA=Math.min(120,40+d*.05);P.vs=clamp((tA-P.alt)*.6,-Math.max(6,P.spd*.06),8);if(d<Math.max(260,Math.min(P.spd,48)**2/6+60))P.stage='down'}
+  else{P.spd=Math.max(1.5,Math.min(P.spd,d*.35));const tA=Math.max(0,Math.min(P.alt,(P.park.h+15)*Math.min(1,(d-12)/110)));P.vs=clamp((tA-P.alt)*1.2,-9,2);
    if(d<3&&P.alt<.4){P.alt=0;P.vs=0;P.spd=0;P.flame=0;P.stage='party';P.party=0;P.atPark=1}}
   P.alt=Math.max(0,P.alt+P.vs*dt);P.u+=Math.cos(P.h)*P.spd*dt;P.v+=Math.sin(P.h)*P.spd*dt}
  else if(P.stage==='party'){P.party+=dt;P.h+=dt*2.2;P.flame=0;if(P.party>(P.atPark?13:9)){P.stage='gone'}}
@@ -1003,7 +1006,7 @@ function eagleGo(){const A=eagSpot();let B=eagSpot();for(let i=0;i<20;i++){const
  const linc=stadAt('football');
  let jw=-1;if(linc){wp.push([B.u,B.v]);jw=wp.length-1;B={u:linc.u,v:linc.v,name:'Lincoln Financial Field',linc:true,h:linc.h||40,r:linc.r}}
  /* a long straight final: a point out from the perch (farther out for the stadium, so he clears its rim), lined up with it, then the perch itself */
- {const p=wp[wp.length-1],qu=B.u-p[0],qv=B.v-p[1],ql=Math.hypot(qu,qv)||1,o=B.linc?420:260;wp.push([B.u-qu/ql*o,B.v-qv/ql*o])}wp.push([B.u,B.v]);
+ {const p=wp[wp.length-1],qu=B.u-p[0],qv=B.v-p[1],ql=Math.hypot(qu,qv)||1,o=B.linc?250:260;wp.push([B.u-qu/ql*o,B.v-qv/ql*o]);if(B.linc){B.ph=3;B.bar=Math.atan2(qv,qu)}}wp.push([B.u,B.v]);
  const E={id:'eagle'+(++eagN),eagle:true,A,B,wp,wi:0,u:A.u,v:A.v,alt:0,h:Math.atan2(wp[0][1]-A.v,wp[0][0]-A.u),spd:0,vs:0,bank:0,pitch:.65,yawRate:0,
   stage:'perch',t:0,st:0,flap:0,fa:0,fold:1,legs:1,fan:.3,sweep:0,bout:'flap',boutT:3,cruise:70+Math.random()*70,circleT:0,circled:false,dist:0,jw,gt:0,worn:0,flame:0,jet:false};
  E.circleAt=1+Math.floor(Math.random()*(n-1));return EAGLE=E}
@@ -1021,27 +1024,28 @@ function eagleStep(dt){const E=EAGLE;if(!E)return;E.t+=dt;E.st+=dt;
   if(!last&&dist<(toApp?70:170)){if(E.wi===E.circleAt&&!E.circled){E.circleT=14+Math.random()*8;E.circled=true;E.cdir=Math.random()<.5?1:-1}E.wi++}
   if(E.st>240&&E.wi<E.wp.length-2)E.wi=E.wp.length-2;
   /* on the way to the start of the final he sinks to about 40 m, circling down if he is still high; on the final he follows a glide slope to the perch */
-  /* when his lap of the airport is done he straps on a jet pack, fires it up and races to the Linc, cutting it
-     when he is about half a kilometre out so he can glide in for the landing as usual */
+  /* when his lap of the airport is done he straps on a jet pack, fires it up and goes to warp speed for the Linc,
+     easing off as he closes in and cutting it a few hundred metres out so he can glide in to his perch */
   if(E.jw>=0&&E.wi>E.jw){E.gt+=dt;if(E.gt>.6)E.worn=1}
-  E.jet=E.worn&&E.gt>1.2&&toApp&&dist>520;E.flame=E.jet?Math.min(1,E.flame+dt*2):E.worn&&E.gt>.9&&E.gt<=1.2?.5:Math.max(0,E.flame-dt*1.5);
+  E.jet=E.worn&&E.gt>1.2&&toApp&&dist>120;E.flame=E.jet?Math.min(1,E.flame+dt*2):E.worn&&E.gt>.9&&E.gt<=1.2?.5:Math.max(0,E.flame-dt*1.5);
   const rim=E.B.linc?E.B.h+12:0;
   tAlt=last?Math.max(4,rim,E.B.linc?Math.min(E.cruise,dist*.13):dist*.13):toApp?Math.max(rim,Math.min(E.cruise,30+dist*.12)):E.cruise;
-  E.spiral=toApp&&dist<220&&E.alt>dist*.12+48;if(E.spiral&&!E.cdir)E.cdir=Math.random()<.5?1:-1;
+  E.spiral=!E.B.linc&&toApp&&dist<220&&E.alt>dist*.12+48;if(E.spiral&&!E.cdir)E.cdir=Math.random()<.5?1:-1;
   if(E.circleT>0){E.circleT-=dt;E.bout='glide';rate=E.cdir*.42;tSpd=14;E.vs=eagTo(E.vs,1.3,dt)}
   else if(E.spiral){E.bout='glide';rate=E.cdir*.45;tSpd=14;E.vs=eagTo(E.vs,-3,dt)}
   else{want=Math.atan2(dy,dx);
    if(E.alt<tAlt-10)E.bout='flap';else{E.boutT-=dt;if(E.boutT<=0){E.bout=E.bout==='flap'?'glide':'flap';E.boutT=E.bout==='flap'?1.6+Math.random()*1.6:3+Math.random()*4}}
    /* on the long trip out to the stadium he goes faster, as an eagle does on a straight cross-country glide */
-   const trip=E.B.linc&&toApp&&dist>600;tSpd=last?13:E.bout==='flap'?(trip?20:15):(trip?22:17);if(E.jet){E.bout='glide';E.boutT=2;tSpd=60}const cl=clamp((tAlt-E.alt)*(last?.5:.12),last?-4:-3.2,E.bout==='flap'||E.jet?3:-.6);E.vs=eagTo(E.vs,cl,dt*1.5)}
-  E.spd=eagTo(E.spd,tSpd,dt*(E.jet?.35:.6));E.fa=eagTo(E.fa,E.bout==='flap'?1:0,dt*(E.bout==='flap'?4:2.5));
+   const trip=E.B.linc&&toApp;tSpd=last?(E.B.linc?18:13):E.bout==='flap'?(trip?24:15):(trip?26:17);if(E.jet){E.bout='glide';E.boutT=2;tSpd=60}const cl=clamp((tAlt-E.alt)*(last?.5:.12),last?-4:E.jet?-Math.max(6,E.spd*.08):E.B.linc&&toApp?-6:-3.2,E.bout==='flap'||E.jet?3:-.6);E.vs=eagTo(E.vs,cl,dt*1.5)}
+  /* on the jet pack: warp speed toward the Linc once he is pointed at it, easing off as he closes in */
+  if(E.jet){const w=Math.cos(eagWrap(want-E.h))>.95?Math.max(60,.8*(dist-60)):60;E.spd=w>E.spd?Math.min(w,E.spd+(25+2*E.spd)*dt):w}else E.spd=eagTo(E.spd,tSpd,dt*.6);E.fa=eagTo(E.fa,E.bout==='flap'?1:0,dt*(E.bout==='flap'?4:2.5));
   E.alt=Math.max(4,E.alt+E.vs*dt);E.pitch=eagTo(E.pitch,Math.atan2(E.vs,Math.max(E.spd,8))*.8,dt*2);E.fan=eagTo(E.fan,Math.abs(E.bank)*.9+.15,dt*2);E.sweep=eagTo(E.sweep,E.bout==='glide'&&E.vs<-1.5?.35:0,dt*2);
   if(last&&dist<75){E.stage='land';E.st=0;E.d0=dist;E.a0=E.alt;E.s0=E.spd}}
  else if(E.stage==='land'){want=Math.atan2(dy,dx);const k=clamp(dist/E.d0,0,1);
-  E.spd=Math.max(.8,E.s0*Math.pow(k,.7));E.alt=Math.max(0,E.a0*Math.pow(k,1.3));E.vs=0;E.legs=eagTo(E.legs,1,dt*2.5);E.fan=eagTo(E.fan,1,dt*3);
+  E.spd=Math.max(.8,E.s0*Math.pow(k,.7));const ph=E.B.ph||0;E.alt=ph+Math.max(0,E.a0-ph)*Math.pow(k,1.3);E.vs=0;E.legs=eagTo(E.legs,1,dt*2.5);E.fan=eagTo(E.fan,1,dt*3);
   E.pitch=eagTo(E.pitch,.25+(1-k)*.75,dt*3);E.sweep=eagTo(E.sweep,-.35*(1-k),dt*3);E.fa=k<.6?1:eagTo(E.fa,.3,dt*2);flapHz=k<.6?3.6:2.4;
-  if(dist<1.2||E.st>25){E.stage='landed';E.st=0;E.alt=0;E.spd=0}}
- else if(E.stage==='landed'){E.spd=0;E.alt=0;E.legs=1;E.pitch=eagTo(E.pitch,.65,dt*2);E.sweep=eagTo(E.sweep,0,dt*2);E.fan=eagTo(E.fan,.25,dt);
+  if(dist<1.2||E.st>25){E.stage='landed';E.st=0;E.alt=E.B.ph||0;E.spd=0;E.u=E.B.u;E.v=E.B.v}}
+ else if(E.stage==='landed'){E.spd=0;E.alt=E.B.ph||0;E.legs=1;E.pitch=eagTo(E.pitch,.65,dt*2);E.sweep=eagTo(E.sweep,0,dt*2);E.fan=eagTo(E.fan,.25,dt);
   E.fa=E.st<1.6?.8:eagTo(E.fa,0,dt*3);flapHz=2.2;if(E.st>1.6)E.fold=eagTo(E.fold,1,dt*1.6);if(E.st>(E.B.linc?13:8))E.stage='gone'}
  /* turning: limited turn rate, and the bank that a real bird needs for that turn */
  if(E.stage==='fly'||E.stage==='land'||E.stage==='takeoff'){if(!rate){const d=eagWrap(want-E.h);rate=clamp(d*.9,-.5,.5)}E.h=eagWrap(E.h+rate*dt);E.u+=Math.cos(E.h)*E.spd*dt;E.v+=Math.sin(E.h)*E.spd*dt}else rate=0;
@@ -1053,8 +1057,8 @@ const eagleStatus=E=>{const B=E.B.name,A=E.A.name;
  if(E.stage==='perch')return'Perched beside runway '+A+', about to take off';
  if(E.stage==='takeoff')return'Taking off beside runway '+A;
  if(E.B.linc){
-  if(E.stage==='land')return'Swooping down to midfield at '+B;
-  if(E.stage==='landed')return'Landed at midfield, '+B+'. Fly, Eagles, fly!';
+  if(E.stage==='land')return'Swooping down to his perch at midfield, '+B;
+  if(E.stage==='landed')return'On his perch at midfield, '+B+'. Fly, Eagles, fly!';
   if(E.stage==='fly'&&E.wi>E.jw&&E.gt<1.2)return E.gt<.6?'Grabbing a jet pack':'Strapping on a jet pack';
   if(E.jet)return'Jet-packing to '+B+', '+(Math.hypot(E.B.u-E.u,E.B.v-E.v)/1609.34).toFixed(1)+' mi to go';
   if(E.wi>=E.wp.length-2){const mi=Math.hypot(E.B.u-E.u,E.B.v-E.v)/1609.34;
@@ -2395,8 +2399,19 @@ function eaglePose(o,E,night){const U=o.userData,th=E.flap,fa=E.fa,fold=E.fold,t
  const M=egMats(),nn=night;for(const k of['body','panel','trouser'])M[k].emissiveIntensity=.1+nn*.2;M.head.emissiveIntensity=.03+nn*.28;
  for(const k of['primary','primaryIn','secondary','covert'])M[k].emissiveIntensity=.12+nn*.2;M.tail.emissiveIntensity=.03+nn*.28;M.beak.emissiveIntensity=M.iris.emissiveIntensity=nn*.3;
  for(const m of[M.head,M.trouser]){m.userData.fur.uTime.value=t;m.userData.fur.uWind.value.set(-.2*(1-fold),.05,0)}}
+/* LINCOLN's perch at midfield of the Linc: a silver base, an Eagles-green post and a wooden crossbar he grips, its
+   top at the height the shared code lands him (B.ph metres), across his line of approach */
+let perchObj=null;
+function perchUpdate(E){const on=!!(E&&E.B.ph);if(!on){if(perchObj)perchObj.visible=false;return}
+ if(!perchObj){const g=new THREE.Group(),silver=mat('#c3c9cd',{metalness:.7,roughness:.35}),green=mat('#004c54',{roughness:.5}),wood=mat('#8a6a44',{roughness:.8}),white=mat('#eeeeee');
+  const base=new THREE.Mesh(new THREE.CylinderGeometry(.75,.85,.2,28),silver);base.position.y=.45;base.castShadow=base.receiveShadow=true;g.add(base);
+  const post=new THREE.Mesh(new THREE.CylinderGeometry(.09,.12,1,16),green);post.userData.post=1;post.castShadow=true;g.add(post);
+  const bar=new THREE.Group();const bm=new THREE.Mesh(new THREE.CylinderGeometry(.08,.08,1.4,16).rotateX(Math.PI/2),wood);bm.castShadow=true;bar.add(bm);
+  for(const z of[-.72,.72]){const cap=new THREE.Mesh(new THREE.SphereGeometry(.1,14,10),white);cap.position.z=z;bar.add(cap)}g.add(bar);g.userData={post,bar};perchObj=g;scene.add(g)}
+ const g=perchObj,ph=E.B.ph;g.visible=true;g.position.set(E.B.u,0,-E.B.v);g.rotation.y=E.B.bar;
+ g.userData.post.scale.y=ph-.08-.55;g.userData.post.position.y=.55+(ph-.08-.55)/2;g.userData.bar.position.y=ph-.08}
 let eagleObj=null;const EG_QA=new THREE.Quaternion(),EG_QB=new THREE.Quaternion(),EG_EA=new THREE.Euler();
-function eagleUpdate(dt,night){const E=EAGLE;if(!E){if(eagleObj)eagleObj.visible=false;return}
+function eagleUpdate(dt,night){const E=EAGLE;perchUpdate(E);if(!E){if(eagleObj)eagleObj.visible=false;return}
  if(!eagleObj){eagleObj=buildEagle();scene.add(eagleObj)}
  const o=eagleObj;o.visible=true;o.position.set(E.u,E.alt,-E.v);o.rotation.y=E.h;eaglePose(o,E,night);
  /* his jet pack, lying along his back with the nozzles toward his tail */
