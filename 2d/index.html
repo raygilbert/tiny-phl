@@ -997,13 +997,66 @@ const SHORE=[];for(let u=-4200;u<=4200;u+=300)SHORE.push([u,V2-330-Math.sin(u/90
 /* Philadelphia's big sports venues, miles off: drawn where they stand, lit after dark, and marked at the edge of
    the map with a tag that takes you to them. Outlines from OpenStreetMap (tools/build-stadiums.py). */
 const STAD2=(D.stadiums||[]).map(S=>{const q=r=>r?r.map(p=>uv(p[0],p[1])):null,o=q(S.outer),i=q(S.inner),f=q(S.field),b=f||o;let u=0,v=0;for(const p of b){u+=p[0];v+=p[1]}let rr=0;for(const p of o)rr=Math.max(rr,Math.hypot(p[0]-u/b.length,p[1]-v/b.length));return{name:S.name,kind:S.kind,h:S.h,o,i:i||f,f,u:u/b.length,v:v/b.length,r:rr}});
+/* outlines run anticlockwise, so a wall faces you where its edge runs east */
+for(const S of STAD2)for(const k of['o','i','f'])if(S[k]){let a=0;const R=S[k];for(let i=0;i<R.length;i++){const p=R[i],q=R[(i+1)%R.length];a+=p[0]*q[1]-q[0]*p[1]}if(a<0)R.reverse()}
 const LOTS2=(D.stadiumLots||[]).map(r=>r.map(p=>uv(p[0],p[1])));
 const LOTLIGHTS=[];for(const P of LOTS2){let u0=1e9,u1=-1e9,v0=1e9,v1=-1e9;for(const p of P){u0=Math.min(u0,p[0]);u1=Math.max(u1,p[0]);v0=Math.min(v0,p[1]);v1=Math.max(v1,p[1])}
  const inP=(x,y)=>{let c=false;for(let i=0,j=P.length-1;i<P.length;j=i++){const a=P[i],b=P[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])c=!c}return c};
  for(let x=u0+30;x<u1;x+=60)for(let y=v0+30;y<v1;y+=60)if(inP(x,y))LOTLIGHTS.push([x,y])}
 const STGROUPS=[];for(const S of STAD2){const k=S.u>0?'Sports Complex':S.name;let g=STGROUPS.find(x=>x.name===k);if(!g)STGROUPS.push(g={name:k,m:[]});g.m.push(S)}
 for(const g of STGROUPS){g.u=g.m.reduce((a,S)=>a+S.u,0)/g.m.length;g.v=g.m.reduce((a,S)=>a+S.v,0)/g.m.length;g.mi=Math.hypot(g.u,g.v)/1609.34}
-const STCOL={football:['#c3c7ca','#e3e6e8','#2c5a49'],baseball:['#b0674c','#d9d4cf','#2b4f43'],soccer:['#9a7563','#e2e4e6','#34577c'],arena:['#9aa3ab','#d4d8db','#30363c']};
+/* each venue's colours: walls, trim, seats (two shades), roof, and the light it is washed in after dark. The Linc
+   glows green and Citizens Bank Park red, as on game nights; the arena blue and Subaru Park gold. */
+const STCOL={football:{wall:'#b3b9bd',trim:'#59666c',glass:'#3a4a50',seat:'#1d5444',seat2:'#174438',roof:'#e2e5e7',team:'40,235,120'},
+ baseball:{wall:'#a35d45',trim:'#cfc6b8',glass:'#3a2a24',seat:'#1e5a47',seat2:'#184838',roof:'#d5d8da',team:'255,52,40'},
+ soccer:{wall:'#8d7a6c',trim:'#3d4650',glass:'#2d3438',seat:'#21406a',seat2:'#1b3558',roof:'#e4e6e8',team:'255,200,70'},
+ arena:{wall:'#9aa3ab',trim:'#4d555c',glass:'#2d3438',seat:'#30363c',seat2:'#30363c',roof:'#cfd4d8',team:'90,170,255'}};
+/* the bowls, sampled all the way round from the field's centre as in the 3D model, with the ramps smoothed out */
+{const rayHit=(P,c,a)=>{const dx=Math.cos(a),dy=Math.sin(a);let best=null;for(let i=0;i<P.length;i++){const p=P[i],q=P[(i+1)%P.length],ex=q[0]-p[0],ey=q[1]-p[1],den=dx*ey-dy*ex;if(Math.abs(den)<1e-9)continue;
+   const t=((p[0]-c[0])*ey-(p[1]-c[1])*ex)/den,s=((p[0]-c[0])*dy-(p[1]-c[1])*dx)/den;if(t>0&&s>=0&&s<=1&&(best===null||t>best))best=t}return best};
+ const smoothR=(r,med,avg)=>{const n=r.length;let o=r.map((_,k)=>{const w=[];for(let j=-med;j<=med;j++)w.push(r[(k+j+n)%n]);w.sort((a,b)=>a-b);return w[med]});return o.map((_,k)=>{let s=0;for(let j=-avg;j<=avg;j++)s+=o[(k+j+n)%n];return s/(2*avg+1)})};
+ for(const S of STAD2){if(S.kind==='arena'||!S.i)continue;const N=240,c=[S.u,S.v],ri=[],ro=[];S.ang=[];
+  for(let k=0;k<N;k++){const a=k/N*Math.PI*2;S.ang.push(a);ri.push(rayHit(S.i,c,a)||0);ro.push(rayHit(S.o,c,a)||0)}
+  for(let k=0;k<N;k++){if(!ri[k])ri[k]=ri[(k+N-1)%N];if(!ro[k])ro[k]=ro[(k+N-1)%N]}
+  S.RI=smoothR(ri,2,1);S.RO=smoothR(ro,6,3).map((r,k)=>Math.max(r,S.RI[k]+14));S.N=N;
+  let ax=0;if(S.f){let a=0,b=0,d=0;for(const p of S.f){const x=p[0]-S.u,y=p[1]-S.v;a+=x*x;b+=y*y;d+=x*y}ax=.5*Math.atan2(2*d,a-b)}S.ax=ax;
+  S.roofW=S.ang.map(a=>S.kind==='football'?Math.min(1,Math.max(0,(Math.abs(Math.sin(a-ax))-.55)/.2)):S.kind==='soccer'?Math.min(1,Math.max(0,(-Math.cos(a)-.35)/.25)):0);
+  S.at=(k,f)=>{k=((k%N)+N)%N;const r=S.RI[k]+(S.RO[k]-S.RI[k])*f;return[S.u+Math.cos(S.ang[k])*r,S.v+Math.sin(S.ang[k])*r]};
+  S.top=S.h*.78;S.hw=S.top+2.5;
+  S.towers=S.kind==='baseball'?[...Array(10)].map((_,i)=>(i+.5)/10*N|0):S.kind==='soccer'?[...Array(4)].map((_,i)=>(i+.5)/4*N|0).filter(k=>S.roofW[k]<.2):[]}}
+/* one bowl, drawn back to front: the seats row by row, the suite level, the walls that face you, the rim and the canopy */
+function drawBowl(c,S){const cl=STCOL[S.kind],N=S.N,st=cam.z>.6?1:cam.z>.25?2:cam.z>.1?4:8,rows=cam.z>.6?8:cam.z>.25?4:2,top=S.top,hw=S.hw,Q=[],
+  dep=(pts)=>{let d=0;for(const p of pts)d+=p[1]*LIFT-p[2]*K;return d/pts.length},
+  add=(pts,fill)=>Q.push({d:dep(pts),pts,fill}),P=(xy,h)=>[xy[0],xy[1],h];
+ /* the field, mown in stripes */
+ if(S.f){c.save();poly(c,S.f);c.fillStyle='#4f9644';c.fill();c.clip();const ca=Math.cos(S.ax),sa=Math.sin(S.ax);c.fillStyle='#5aa34d';
+  for(let r=-S.r;r<S.r;r+=18){poly(c,[[S.u+ca*r-sa*S.r,S.v+sa*r+ca*S.r],[S.u+ca*(r+9)-sa*S.r,S.v+sa*(r+9)+ca*S.r],[S.u+ca*(r+9)+sa*S.r,S.v+sa*(r+9)-ca*S.r],[S.u+ca*r+sa*S.r,S.v+sa*r-ca*S.r]]);c.fill()}c.restore()}
+ for(let k=0;k<N;k+=st){const j=k+st,aisle=k%15<st;
+  for(const[f0,f1,y0,y1]of[[0,.44,2,.40*top],[.52,.95,.53*top,top]])for(let r=0;r<rows;r++){const fa=f0+(f1-f0)*r/rows,fb=f0+(f1-f0)*(r+1)/rows,ya=y0+(y1-y0)*r/rows,yb=y0+(y1-y0)*(r+1)/rows;
+   add([P(S.at(k,fa),ya),P(S.at(j,fa),ya),P(S.at(j,fb),yb),P(S.at(k,fb),yb)],aisle?'#8b8f92':r%2?cl.seat2:cl.seat)}
+  add([P(S.at(k,.44),.40*top),P(S.at(j,.44),.40*top),P(S.at(j,.44),.53*top),P(S.at(k,.44),.53*top)],'#2b3338');
+  add([P(S.at(k,.44),.40*top),P(S.at(j,.44),.40*top),P(S.at(j,.52),.53*top),P(S.at(k,.52),.53*top)],'#7c8084');
+  add([P(S.at(k,.95),top),P(S.at(j,.95),top),P(S.at(j,1),top),P(S.at(k,1),top)],cl.trim);
+  /* the outer wall where it faces you, in bands: base, concourse glass, upper wall, and a fin at every few metres */
+  const A=S.at(k,1),B=S.at(j,1),nv=B[0]-A[0];if(nv>0){const shade=.82+.18*Math.min(1,nv/Math.hypot(B[0]-A[0],B[1]-A[1]));
+   const bands=S.kind==='baseball'?[[0,.28*top,cl.wall],[.28*top,.34*top,cl.trim],[.34*top,.62*top,cl.wall],[.62*top,.7*top,cl.glass],[.7*top,hw,cl.wall]]:[[0,.3*top,cl.wall],[.3*top,.48*top,cl.glass],[.48*top,.72*top,cl.wall],[.72*top,.84*top,cl.glass],[.84*top,hw,cl.wall]];
+   for(const[h0,h1,col]of bands)add([P(A,h0+.01),P(B,h0+.01),P(B,h1),P(A,h1)],shadeCol(col,(k/st)%3===0?shade*.82:shade))}
+  if(S.roofW[k%N]>0||S.roofW[j%N]>0){const w0=S.roofW[k%N],w1=S.roofW[j%N];add([P(S.at(k,1),S.h),P(S.at(j,1),S.h),P(S.at(j,1-.48*w1),S.h-2.5),P(S.at(k,1-.48*w0),S.h-2.5)],cl.roof)}}
+ Q.sort((a,b)=>b.d-a.d);for(const q of Q){c.beginPath();q.pts.forEach((p,i)=>{const x=sx(p[0]),y=sy(p[1],p[2]);i?c.lineTo(x,y):c.moveTo(x,y)});c.closePath();c.fillStyle=q.fill;c.fill();if(st<=2){c.strokeStyle=q.fill;c.lineWidth=.6;c.stroke()}}
+ /* light towers round the ballpark */
+ c.strokeStyle='#c9ccce';c.lineWidth=Math.max(.8,1.2*cam.z);for(const k of S.towers){const p=S.at(k,.9);c.beginPath();c.moveTo(sx(p[0]),sy(p[1],top));c.lineTo(sx(p[0]),sy(p[1],S.h+18));c.stroke();c.fillStyle='#5d6166';c.fillRect(sx(p[0])-6*cam.z,sy(p[1],S.h+21)-3*cam.z,12*cam.z,6*cam.z)}}
+const shadeCol=(h,k)=>{const n=parseInt(h.slice(1),16);return'rgb('+[(n>>16)&255,(n>>8)&255,n&255].map(x=>Math.round(Math.min(255,x*k))).join(',')+')'};
+/* its lights after dark: the walls washed in the venue's colour, lights along the rim, floodlights on the canopy and towers */
+function lightBowl(l,S){const N=S.N,st=cam.z>.25?2:4,tc=S.cl||(S.cl=STCOL[S.kind].team),top=S.top,hw=S.hw;
+ for(let k=0;k<N;k+=st){const j=k+st,A=S.at(k,1),B=S.at(j,1);
+  if(B[0]-A[0]>0){l.fillStyle='rgba('+tc+',.32)';l.beginPath();l.moveTo(sx(A[0]),sy(A[1]));l.lineTo(sx(B[0]),sy(B[1]));l.lineTo(sx(B[0]),sy(B[1],hw));l.lineTo(sx(A[0]),sy(A[1],hw));l.closePath();l.fill();
+   if(k%(st*2)===0){l.strokeStyle='rgba('+tc+',.85)';l.lineWidth=Math.max(.6,.7*cam.z);l.beginPath();l.moveTo(sx(A[0]),sy(A[1],2));l.lineTo(sx(A[0]),sy(A[1],hw));l.stroke()}}
+  const x=sx(A[0]),y=sy(A[1],hw+.6);glow(l,x,y,tc,1.3);
+  if(S.roofW[k]>.25){const p=S.at(k,1-.48*S.roofW[k]);glow(l,sx(p[0]),sy(p[1],S.h-3.6),'255,248,228',1.4)}}
+ for(const k of S.towers){const p=S.at(k,.9);for(let i=-2;i<=2;i++)glow(l,sx(p[0])+i*2.4*cam.z,sy(p[1],S.h+21),'255,250,235',1.6)}
+ const x=sx(S.u),rr=Math.max(16,S.r*cam.z*1.4),yy=sy(S.v,top*.5);
+ let gr=l.createRadialGradient(x,yy,0,x,yy,rr);gr.addColorStop(0,'rgba(255,248,230,.5)');gr.addColorStop(1,'rgba(255,248,230,0)');l.fillStyle=gr;l.fillRect(x-rr,yy-rr,rr*2,rr*2);
+ const r2=rr*1.25;gr=l.createRadialGradient(x,yy,rr*.35,x,yy,r2);gr.addColorStop(0,'rgba('+tc+',.32)');gr.addColorStop(1,'rgba('+tc+',0)');l.fillStyle=gr;l.fillRect(x-r2,yy-r2,r2*2,r2*2)}
 let STPILL=[];
 function drawStatic(){
  stat.width=cv.width;stat.height=cv.height;lights.width=cv.width;lights.height=cv.height;
@@ -1057,12 +1110,11 @@ function drawStatic(){
  // the far-off stadiums and their parking lots
  {const vis=S=>{const x=sx(S.u),y=sy(S.v),m=S.r*cam.z+40;return x>-m&&x<W+m&&y>-m&&y<H+m};
   c.fillStyle='#8f8b84';for(const P of LOTS2){const x=sx(P[0][0]),y=sy(P[0][1]);if(x<-900||x>W+900||y<-900||y>H+900)continue;poly(c,P);c.fill()}
-  for(const S of STAD2){if(!vis(S))continue;const cl=STCOL[S.kind]||STCOL.football,t=S.kind==='arena'?S.h:S.h*.8,O=S.o;
-   for(let i=0;i<O.length;i++){const a=O[i],b=O[(i+1)%O.length];c.beginPath();c.moveTo(sx(a[0]),sy(a[1]));c.lineTo(sx(b[0]),sy(b[1]));c.lineTo(sx(b[0]),sy(b[1],t));c.lineTo(sx(a[0]),sy(a[1],t));c.closePath();c.fillStyle=cl[0];c.fill()}
-   if(S.kind==='arena'||!S.i){poly(c,O,t);c.fillStyle=cl[1];c.fill();c.strokeStyle='rgba(0,0,0,.2)';c.lineWidth=.8;c.stroke();continue}
-   c.save();poly(c,S.i,t);c.clip();c.fillStyle=cl[2];c.fill();c.fillStyle='#5f9a4c';poly(c,S.f||S.i,t*.35);c.fill();c.restore();
-   c.beginPath();for(const R_ of[O,S.i])R_.forEach((p,i)=>{const x=sx(p[0]),y=sy(p[1],t);i?c.lineTo(x,y):c.moveTo(x,y)}),c.closePath();
-   c.fillStyle=cl[1];c.fill('evenodd');c.strokeStyle='rgba(0,0,0,.2)';c.lineWidth=.8;c.stroke()}
+  for(const S of STAD2){if(!vis(S))continue;const cl=STCOL[S.kind]||STCOL.football;
+   if(S.RI){drawBowl(c,S);continue}
+   const t=S.h,O=S.o;for(let i=0;i<O.length;i++){const a=O[i],b=O[(i+1)%O.length];if(b[0]-a[0]<=0)continue;
+    for(const[h0,h1,col]of[[0,t*.55,cl.wall],[t*.55,t*.62,cl.glass],[t*.62,t*.8,cl.wall],[t*.8,t*.9,'#2a5a8a'],[t*.9,t,cl.wall]]){c.beginPath();c.moveTo(sx(a[0]),sy(a[1],h0));c.lineTo(sx(b[0]),sy(b[1],h0));c.lineTo(sx(b[0]),sy(b[1],h1));c.lineTo(sx(a[0]),sy(a[1],h1));c.closePath();c.fillStyle=col;c.fill()}}
+   poly(c,O,t);c.fillStyle=cl.roof;c.fill();c.strokeStyle='rgba(0,0,0,.2)';c.lineWidth=.8;c.stroke()}
   if(cam.z>.25)for(const S of STAD2)if(vis(S)){let vmin=1e9;for(const p of S.o)vmin=Math.min(vmin,p[1]);sign(c,sx(S.u),sy(vmin)+14,S.name,'loc')}}
  // gate jet bridges
  c.strokeStyle='#5b6167';c.lineWidth=Math.max(1,3*cam.z);for(const g of GATES){line(c,[g.P,[g.P[0]+g.ns[0]*13,g.P[1]+g.ns[1]*13]],8);c.stroke()}
@@ -1095,8 +1147,9 @@ function drawStatic(){
  for(const t of TERM){for(let i=0;i<t.p.length;i++){const a=t.p[i],b=t.p[(i+1)%t.p.length],L=Math.hypot(b[0]-a[0],b[1]-a[1]);for(let s=6;s<L;s+=9){const u=lerp(a[0],b[0],s/L),v=lerp(a[1],b[1],s/L);glow(l,sx(u),sy(v,8),'255,200,120',1.3)}}}
  for(const r of ROWS){if(r[4]<.35){const x=sx(r[0]+r[2]/2),y=sy(r[1]);if(x>0&&x<W&&y>0&&y<H)glow(l,x,y,'255,190,110',1)}}
  for(const S of STAD2){const x=sx(S.u),y=sy(S.v),m=S.r*cam.z+40;if(x<-m||x>W+m||y<-m||y>H+m)continue;const t=S.kind==='arena'?S.h:S.h*.8,R_=S.kind==='arena'?S.o:S.i;
-  for(let i=0;i<R_.length;i++){const a=R_[i],b=R_[(i+1)%R_.length],L=Math.hypot(b[0]-a[0],b[1]-a[1]);for(let s_=0;s_<L;s_+=8)glow(l,sx(lerp(a[0],b[0],s_/L)),sy(lerp(a[1],b[1],s_/L),t),S.kind==='arena'?'120,180,255':'255,248,228',1.5)}
-  if(S.kind!=='arena'){const rr=Math.max(14,S.r*cam.z*1.3),yy=sy(S.v,t*.5),gr=l.createRadialGradient(x,yy,0,x,yy,rr);gr.addColorStop(0,'rgba(255,246,222,.55)');gr.addColorStop(1,'rgba(255,246,222,0)');l.fillStyle=gr;l.fillRect(x-rr,yy-rr,rr*2,rr*2)}}
+  if(S.RI){lightBowl(l,S);continue}
+  for(let i=0;i<R_.length;i++){const a=R_[i],b=R_[(i+1)%R_.length],L=Math.hypot(b[0]-a[0],b[1]-a[1]);for(let s_=0;s_<L;s_+=6)glow(l,sx(lerp(a[0],b[0],s_/L)),sy(lerp(a[1],b[1],s_/L),S.h*.85),STCOL.arena.team,1.4);
+   if(b[0]-a[0]>0){l.fillStyle='rgba('+STCOL.arena.team+',.45)';l.beginPath();l.moveTo(sx(a[0]),sy(a[1],S.h*.8));l.lineTo(sx(b[0]),sy(b[1],S.h*.8));l.lineTo(sx(b[0]),sy(b[1],S.h*.9));l.lineTo(sx(a[0]),sy(a[1],S.h*.9));l.closePath();l.fill()}}}
  for(const q of LOTLIGHTS)glow(l,sx(q[0]),sy(q[1],18),'255,215,160',1);
  dirty=false;
 }

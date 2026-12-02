@@ -1487,55 +1487,129 @@ const STADIUMS=[];
 {const SD=D.stadiums||[];
  /* where a ray from c at angle a leaves polygon P (the rings are near enough star-shaped from the field's centre) */
  const rayHit=(P,c,a)=>{const dx=Math.cos(a),dy=Math.sin(a);let best=null;for(let i=0;i<P.length;i++){const p=P[i],q=P[(i+1)%P.length],ex=q[0]-p[0],ey=q[1]-p[1],den=dx*ey-dy*ex;if(Math.abs(den)<1e-9)continue;
-   const t=((p[0]-c[0])*ey-(p[1]-c[1])*ex)/den,s=((p[0]-c[0])*dy-(p[1]-c[1])*dx)/den;if(t>0&&s>=0&&s<=1&&(best===null||t>best))best=t}return best===null?null:[c[0]+dx*best,c[1]+dy*best]};
+   const t=((p[0]-c[0])*ey-(p[1]-c[1])*ex)/den,s=((p[0]-c[0])*dy-(p[1]-c[1])*dx)/den;if(t>0&&s>=0&&s<=1&&(best===null||t>best))best=t}return best};
  const cen=P=>{let x=0,y=0;for(const p of P){x+=p[0];y+=p[1]}return[x/P.length,y/P.length]};
- const tri=(arr,a,b,c)=>arr.push(a[0],a[1],a[2],b[0],b[1],b[2],c[0],c[1],c[2]);
- const quad=(arr,a,b,c,d)=>{tri(arr,a,b,c);tri(arr,a,c,d)};
- const meshOf=(arr,m)=>{const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(arr,3));g.computeVertexNormals();const me=new THREE.Mesh(g,m);me.castShadow=true;me.receiveShadow=true;scene.add(me);return me};
- const COL={football:{seat:'#1f4a3c',wall:'#b9bec2',roof:'#dfe3e6',band:'#2bd46a'},baseball:{seat:'#24453a',wall:'#a8694e',roof:'#d5d8da',band:'#ff5a4a'},
-  soccer:{seat:'#2d4f73',wall:'#8d6a58',roof:'#e4e6e8',band:'#ffd35c'},arena:{seat:'#30363c',wall:'#9aa3ab',roof:'#cfd4d8',band:'#6fb4ff'}};
- const bankPts=[],bankSz=[],banks=[],poles=[];
- const seatM={},wallM={},roofM={},bandM={};
+ /* smooth a ring of radii: a running median takes out the ramps and notches in the outline, a running mean rounds it */
+ const smoothR=(r,med,avg)=>{const n=r.length;let o=r.map((_,k)=>{const w=[];for(let j=-med;j<=med;j++)w.push(r[(k+j+n)%n]);w.sort((a,b)=>a-b);return w[med]});
+  return o.map((_,k)=>{let s=0;for(let j=-avg;j<=avg;j++)s+=o[(k+j+n)%n];return s/(2*avg+1)})};
+ /* the long axis of the field, from its spread */
+ const axisOf=P=>{const[mx,my]=cen(P);let a=0,b=0,d=0;for(const p of P){const x=p[0]-mx,y=p[1]-my;a+=x*x;b+=y*y;d+=x*y}return .5*Math.atan2(2*d,a-b)};
+ const P3_=(x,y,h)=>[x,h,-y];
+ const pushTri=(arr,a,b,c)=>arr.push(...a,...b,...c);
+ /* a mesh builder that keeps positions, and optionally colours and uvs, per triangle corner */
+ const MB=()=>({p:[],c:[],t:[],q(a,b,cc,d,col,uv){pushTri(this.p,a,b,cc);pushTri(this.p,a,cc,d);if(col){const C0=col[0],C1=col[1]||col[0];this.c.push(...C0,...C0,...C1,...C0,...C1,...C1)}if(uv){const[u0,v0,u1,v1]=uv;this.t.push(u0,v0,u1,v0,u1,v1,u0,v0,u1,v1,u0,v1)}}});
+ const meshOf=(B,m,shadow=true)=>{if(!B.p.length)return null;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(B.p,3));if(B.c.length)g.setAttribute('color',new THREE.Float32BufferAttribute(B.c,3));if(B.t.length)g.setAttribute('uv',new THREE.Float32BufferAttribute(B.t,2));g.computeVertexNormals();const me=new THREE.Mesh(g,m);me.castShadow=shadow;me.receiveShadow=true;scene.add(me);return me};
+ /* Each venue's own colours. The Linc's outside is washed in green light after dark and Citizens Bank Park's in red,
+    as they are on game nights; the arena glows blue and Subaru Park gold. */
+ const COL={football:{seat:'#1d5444',seat2:'#163f34',wall:'#aeb4b8',trim:'#5d6a70',roof:'#e2e5e7',team:'#18e070',glow:'#5dff9a',dome:'#c9ffd9'},
+  baseball:{seat:'#1e5a47',seat2:'#174536',wall:'#a35d45',trim:'#6e3a2a',roof:'#d5d8da',team:'#ff2a1e',glow:'#ff4a3a',dome:'#ffc2b8'},
+  soccer:{seat:'#21406a',seat2:'#1a3354',wall:'#8d7a6c',trim:'#3d4650',roof:'#e4e6e8',team:'#ffc233',glow:'#ffd35c',dome:'#fff0c8'},
+  arena:{seat:'#30363c',seat2:'#30363c',wall:'#9aa3ab',trim:'#4d555c',roof:'#cfd4d8',team:'#4aa0ff',glow:'#6fb4ff',dome:'#cfe6ff'}};
+ const rgb=h=>{const c=C(h);return[c.r,c.g,c.b]},shade=(h,k)=>rgb(h).map(x=>x*k);
+ /* facades: the stone or brick, the concourse openings and the lit fins, drawn once per venue as a repeating tile */
+ const facade=(cl,kind)=>{const W_=256,H_=256;
+  const map=canvasTex(W_,H_,(g)=>{g.fillStyle=cl.wall;g.fillRect(0,0,W_,H_);
+    if(kind==='baseball'){/* brick, stone piers and arched openings */g.fillStyle='rgba(0,0,0,.08)';for(let y=0;y<H_;y+=6){g.fillRect(0,y,W_,1);for(let x=(y/6%2)*8;x<W_;x+=16)g.fillRect(x,y,1,6)}
+     g.fillStyle='#cfc6b8';g.fillRect(0,0,22,H_);g.fillRect(0,H_-26,W_,26);g.fillRect(0,92,W_,8);
+     g.fillStyle='#2a2522';for(const[y0,y1]of[[110,200],[24,80]]){g.beginPath();g.moveTo(60,y1);g.lineTo(60,y0+30);g.arc(140,y0+30,80,Math.PI,0);g.lineTo(220,y1);g.closePath();g.fill()}}
+    else if(kind==='football'){/* concrete with glass and steel: dark ribbons of concourse, thin steel fins */g.fillStyle='#3a4448';g.fillRect(0,40,W_,46);g.fillRect(0,140,W_,34);
+     g.fillStyle='rgba(160,200,210,.35)';g.fillRect(0,44,W_,38);g.fillStyle=cl.trim;for(let x=0;x<W_;x+=32)g.fillRect(x,0,6,H_);g.fillStyle='#d9dcde';g.fillRect(0,H_-16,W_,16);g.fillRect(0,0,W_,10)}
+    else{g.fillStyle=cl.trim;for(let x=0;x<W_;x+=42)g.fillRect(x,0,8,H_);g.fillStyle='#2d3438';g.fillRect(0,70,W_,40);g.fillStyle='#d9dcde';g.fillRect(0,H_-14,W_,14)}},{repeat:[1,1]});
+  const em=canvasTex(W_,H_,(g)=>{g.fillStyle='#000';g.fillRect(0,0,W_,H_);
+    if(kind==='baseball'){g.fillStyle='#fff';g.fillRect(0,88,W_,16);g.globalAlpha=.55;for(const[y0,y1]of[[110,200],[24,80]]){g.beginPath();g.moveTo(60,y1);g.lineTo(60,y0+30);g.arc(140,y0+30,80,Math.PI,0);g.lineTo(220,y1);g.closePath();g.fill()}g.globalAlpha=1;g.fillRect(0,0,W_,6)}
+    else if(kind==='football'){g.fillStyle='#fff';for(let x=0;x<W_;x+=32)g.fillRect(x+1,0,4,H_);g.globalAlpha=.5;g.fillRect(0,44,W_,38);g.fillRect(0,144,W_,26);g.globalAlpha=1;g.fillRect(0,0,W_,8)}
+    else{g.fillStyle='#fff';g.fillRect(0,0,W_,8);g.globalAlpha=.45;g.fillRect(0,70,W_,40);g.globalAlpha=1}},{repeat:[1,1],srgb:true});
+  return{map,em}};
+ const pts={p:[],s:[],c:[]},addPt=(x,y,h,s,col)=>{pts.p.push(x,h,-y);pts.s.push(s);pts.c.push(...col)};
+ const banks=[],poles=[],boards=[];
+ const seatM={},wallM={},roofM={},bandM={},suiteM={};
  for(const S of SD){const O=S.outer.map(p=>uv(p[0],p[1])),H=S.h,cl=COL[S.kind]||COL.football;
   const F=S.field?S.field.map(p=>uv(p[0],p[1])):null,I=S.inner?S.inner.map(p=>uv(p[0],p[1])):F,c=cen(F||O);
   let diag=0;for(const p of O)diag=Math.max(diag,Math.hypot(p[0]-c[0],p[1]-c[1]));
-  STADIUMS.push({name:S.name,kind:S.kind,u:c[0],v:c[1],h:H,r:diag});
-  const wall=wallM[S.kind]||(wallM[S.kind]=mat(cl.wall,{roughness:.8,emissive:'#ffe2b8',emissiveIntensity:0})),roof=roofM[S.kind]||(roofM[S.kind]=mat(cl.roof,{roughness:.5,metalness:.3,side:THREE.DoubleSide})),
-   seat=seatM[S.kind]||(seatM[S.kind]=mat(cl.seat,{roughness:.9,side:THREE.DoubleSide,emissive:'#fff3dc',emissiveIntensity:0})),band=bandM[S.kind]||(bandM[S.kind]=new THREE.MeshStandardMaterial({color:'#2a2d30',emissive:cl.band,emissiveIntensity:0}));
-  if(!wall.userData.night){wall.userData.night=1;NIGHTMATS.push([wall,.12],[seat,.18],[band,2.2])}
-  if(S.kind==='arena'){/* a closed drum with a lit band around the top */
-   const ex=new THREE.ExtrudeGeometry(shapeOf(O),{depth:H,bevelEnabled:false});ex.rotateX(-Math.PI/2);const m=new THREE.Mesh(ex,[roof,wall]);m.castShadow=true;scene.add(m);
-   const bp=[];for(let i=0;i<O.length;i++){const a=O[i],b=O[(i+1)%O.length],o=.6,n=Math.hypot(b[0]-a[0],b[1]-a[1])||1,nx=(b[1]-a[1])/n*o,ny=-(b[0]-a[0])/n*o,sg=1;
-    quad(bp,[a[0]+nx*sg,H-7,-(a[1]+ny*sg)],[b[0]+nx*sg,H-7,-(b[1]+ny*sg)],[b[0]+nx*sg,H-3,-(b[1]+ny*sg)],[a[0]+nx*sg,H-3,-(a[1]+ny*sg)])}
-   const bm=meshOf(bp,band);bm.material.side=THREE.DoubleSide;continue}
-  /* an open bowl: the outer wall, the seats sloping down to the field, a roof ring, and the lights on its inner lip */
-  const N=120,io=[],oo=[];for(let k=0;k<N;k++){const a=k/N*Math.PI*2,po=rayHit(O,c,a),pi=rayHit(I,c,a);if(!po||!pi){io.push(io[io.length-1]||c);oo.push(oo[oo.length-1]||c);continue}
-   const d=Math.hypot(po[0]-pi[0],po[1]-pi[1]);io.push(pi);oo.push(d<8?[pi[0]+(po[0]-pi[0])/(d||1)*8,pi[1]+(po[1]-pi[1])/(d||1)*8]:po)}
-  const top=H*.78,seats=[],walls=[],roofs=[],bands=[];
-  for(let k=0;k<N;k++){const j=(k+1)%N,a=io[k],b=io[j],A=oo[k],B=oo[j];
-   const P=(p,y)=>[p[0],y,-p[1]];
-   quad(seats,P(a,3),P(b,3),P(B,top),P(A,top));
-   quad(walls,P(A,0),P(B,0),P(B,top),P(A,top));
-   /* the roof ring reaches a third of the way in over the seats */
-   const ra=[lerp(A[0],a[0],.36),lerp(A[1],a[1],.36)],rb=[lerp(B[0],b[0],.36),lerp(B[1],b[1],.36)];
-   quad(roofs,P(A,H),P(B,H),P(rb,H-2),P(ra,H-2));quad(walls,P(A,top),P(B,top),P(B,H),P(A,H));
-   quad(bands,P(A,top+1.5),P(B,top+1.5),P(B,top+4),P(A,top+4));
-   /* light banks every few metres along the roof's inner lip, more of them along the sidelines */
-   const L=Math.hypot(rb[0]-ra[0],rb[1]-ra[1]),gap=S.kind==='baseball'?0:6;
-   if(gap)for(let s=0;s<L;s+=gap){const t=s/L,x=lerp(ra[0],rb[0],t),y=lerp(ra[1],rb[1],t);bankPts.push(x,H-3.5,-y);bankSz.push(1)}}
-  meshOf(seats,seat);meshOf(walls,wall);meshOf(roofs,roof);const bm=meshOf(bands,band);
-  if(S.kind==='baseball'){/* the ballpark's lights stand on poles above the upper deck, all round the bowl */
-   for(let k=0;k<8;k++){const a=(k+.5)/8*Math.PI*2,po=rayHit(O,c,a),pi=rayHit(I,c,a);if(!po||!pi)continue;const x=lerp(po[0],pi[0],.3),y=lerp(po[1],pi[1],.3),ph=H+16,hd=Math.atan2(c[1]-y,c[0]-x);
-    poles.push(new THREE.CylinderGeometry(.6,.9,ph,8).translate(x,ph/2,-y));const g=boxAt(16,7,1.2,0,0,0).rotateY(hd+Math.PI/2).translate(x,ph+3,-y);banks.push(g);
-    for(let i=0;i<4;i++)for(let j=0;j<2;j++){const ox=(i-1.5)*3.6,oy=(j-.5)*3,sn=Math.sin(hd),cs=Math.cos(hd);bankPts.push(x-sn*ox,ph+3+oy,-(y+cs*ox));bankSz.push(1.3)}}}
-  /* the playing field, lit at night */
+  STADIUMS.push({name:S.name,kind:S.kind,u:c[0],v:c[1],h:H,r:diag,dome:cl.dome});
+  const tc=rgb(cl.glow),white=rgb('#fff6e4');
+  if(!wallM[S.kind]){const fx=facade(cl,S.kind);
+   wallM[S.kind]=new THREE.MeshStandardMaterial({color:'#ffffff',map:fx.map,roughness:.8,emissive:cl.team,emissiveMap:fx.em,emissiveIntensity:0});
+   roofM[S.kind]=mat(cl.roof,{roughness:.45,metalness:.35,side:THREE.DoubleSide});
+   seatM[S.kind]=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.9,side:THREE.DoubleSide,emissive:'#fff3dc',emissiveIntensity:0});
+   /* under the floodlights the seats glow in their own colours, not white */
+   seatM[S.kind].onBeforeCompile=sh=>{sh.fragmentShader=sh.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance*=vColor.rgb*2.6;')};
+   bandM[S.kind]=new THREE.MeshStandardMaterial({color:'#2a2d30',emissive:cl.team,emissiveIntensity:0,side:THREE.DoubleSide});
+   suiteM[S.kind]=new THREE.MeshStandardMaterial({color:'#2b3338',roughness:.25,metalness:.4,emissive:'#ffd9a0',emissiveIntensity:0});
+   NIGHTMATS.push([wallM[S.kind],1.15],[seatM[S.kind],.32],[bandM[S.kind],2.6],[suiteM[S.kind],.8])}
+  const wall=wallM[S.kind],roof=roofM[S.kind],seat=seatM[S.kind],band=bandM[S.kind],suite=suiteM[S.kind];
+  if(S.kind==='arena'){/* a closed drum: the facade all round, a lit band near the top and a ring of blue lights on its edge */
+   const ex=new THREE.ExtrudeGeometry(shapeOf(O),{depth:H,bevelEnabled:false});ex.rotateX(-Math.PI/2);const m=new THREE.Mesh(ex,[roof,mat(cl.wall,{roughness:.8})]);m.castShadow=true;scene.add(m);
+   const B=MB(),FW=MB();let s0=0;for(let i=0;i<O.length;i++){const a=O[i],b=O[(i+1)%O.length],L=Math.hypot(b[0]-a[0],b[1]-a[1])||1,nx=(b[1]-a[1])/L*.6,ny=-(b[0]-a[0])/L*.6;
+    B.q(P3_(a[0]+nx,a[1]+ny,H-7),P3_(b[0]+nx,b[1]+ny,H-7),P3_(b[0]+nx,b[1]+ny,H-3),P3_(a[0]+nx,a[1]+ny,H-3));
+    FW.q(P3_(a[0]+nx*.5,a[1]+ny*.5,0),P3_(b[0]+nx*.5,b[1]+ny*.5,0),P3_(b[0]+nx*.5,b[1]+ny*.5,H-8),P3_(a[0]+nx*.5,a[1]+ny*.5,H-8),null,[s0/14,0,(s0+L)/14,1]);
+    for(let s=0;s<L;s+=4){const t=s/L;addPt(lerp(a[0],b[0],t)+nx*2,lerp(a[1],b[1],t)+ny*2,H+.5,.7,tc)}s0+=L}
+   meshOf(B,band);meshOf(FW,wall);continue}
+  /* an open bowl, sampled all the way round from the field's centre */
+  const N=240,ang=[],ri=[],ro=[];for(let k=0;k<N;k++){const a=k/N*Math.PI*2;ang.push(a);ri.push(rayHit(I,c,a)||0);ro.push(rayHit(O,c,a)||0)}
+  for(let k=0;k<N;k++){if(!ri[k])ri[k]=ri[(k+N-1)%N];if(!ro[k])ro[k]=ro[(k+N-1)%N]}
+  const RI=smoothR(ri,2,1),RO0=smoothR(ro,6,3),RO=RO0.map((r,k)=>Math.max(r,RI[k]+14));
+  const at=(k,r)=>[c[0]+Math.cos(ang[k%N])*r,c[1]+Math.sin(ang[k%N])*r];
+  const top=H*.78,ax=F?axisOf(F):0;
+  /* how much roof stands over each part of the bowl: the Linc's two long canopies over the sidelines, Subaru Park's
+     over its west stand, none at the ballpark */
+  const roofW=k=>{const a=ang[k];if(S.kind==='football'){const s=Math.abs(Math.sin(a-ax));return Math.min(1,Math.max(0,(s-.55)/.2))}
+   if(S.kind==='soccer'){const s=-Math.cos(a);return Math.min(1,Math.max(0,(s-.35)/.25))}return 0};
+  const seatB=MB(),wallB=MB(),roofB=MB(),bandB=MB(),suiteB=MB();
+  const sc1=rgb(cl.seat),sc2=rgb(cl.seat2),aisle=rgb('#8b8f92');
+  let per=0;
+  for(let k=0;k<N;k++){const j=k+1,r0=RI[k],r1=RI[j%N],o0=RO[k],o1=RO[j%N];
+   /* two tiers of seats: the lower bowl, the suite level with its lit glass, then the upper deck to the rim */
+   const T=[[0,.44,2,.40*top,10],[.52,.95,.53*top,top,10]],isA=k%15===0;
+   for(const[f0,f1,y0,y1,rows]of T)for(let rr=0;rr<rows;rr++){const fa=lerp(f0,f1,rr/rows),fb=lerp(f0,f1,(rr+1)/rows),ya=lerp(y0,y1,rr/rows),yb=lerp(y0,y1,(rr+1)/rows),
+     col=isA?aisle:(rr%2?sc2:sc1),A0=at(k,lerp(r0,o0,fa)),B0=at(j,lerp(r1,o1,fa)),B1=at(j,lerp(r1,o1,fb)),A1=at(k,lerp(r0,o0,fb));
+    /* each row a tread and a riser, so the rows read as steps */
+    const ym=lerp(ya,yb,.55);seatB.q(P3_(...A0,ya),P3_(...B0,ya),P3_(...B0,ym),P3_(...A0,ym),[col.map(x=>x*.7)]);
+    seatB.q(P3_(...A0,ym),P3_(...B0,ym),P3_(...B1,yb),P3_(...A1,yb),[col])}
+   {const a1=at(k,lerp(r0,o0,.44)),b1=at(j,lerp(r1,o1,.44)),a2=at(k,lerp(r0,o0,.52)),b2=at(j,lerp(r1,o1,.52));
+    suiteB.q(P3_(...a1,.40*top),P3_(...b1,.40*top),P3_(...b1,.53*top),P3_(...a1,.53*top));
+    seatB.q(P3_(...a1,.40*top),P3_(...b1,.40*top),P3_(...b2,.40*top),P3_(...a2,.40*top),[rgb('#7c8084')]);
+    bandB.q(P3_(...a1,.40*top-.1),P3_(...b1,.40*top-.1),P3_(...b1,.40*top+.9),P3_(...a1,.40*top+.9))}
+   /* the outer wall, with its facade tile repeating every 14 m round the bowl */
+   const A=at(k,o0),Bv=at(j,o1),L=Math.hypot(Bv[0]-A[0],Bv[1]-A[1]),hw=top+2.5;
+   wallB.q(P3_(...A,0),P3_(...Bv,0),P3_(...Bv,hw),P3_(...A,hw),null,[per/14,0,(per+L)/14,1]);
+   {const a3=at(k,lerp(r0,o0,.95)),b3=at(j,lerp(r1,o1,.95));seatB.q(P3_(...a3,top),P3_(...b3,top),P3_(...Bv,top),P3_(...A,top),[rgb(cl.trim)]);
+    wallB.q(P3_(...a3,top),P3_(...b3,top),P3_(...b3,hw),P3_(...a3,hw),null,[per/14,.9,(per+L)/14,1])}
+   bandB.q(P3_(...A,hw-.2),P3_(...Bv,hw-.2),P3_(...Bv,hw+1.4),P3_(...A,hw+1.4));
+   /* coloured lights along the rim and down the facade, so from miles off the venue reads in its own colour */
+   for(let s=0;s<L;s+=3.2){const t=s/L,x=lerp(A[0],Bv[0],t),y=lerp(A[1],Bv[1],t),ox=Math.cos(ang[k])*1.2,oy=Math.sin(ang[k])*1.2;addPt(x+ox,y+oy,hw+.6,.9,tc)}
+   if(k%4===0)for(let h=6;h<top;h+=7)addPt(A[0]+Math.cos(ang[k])*1.2,A[1]+Math.sin(ang[k])*1.2,h,.75,tc);
+   /* the canopy over the seats, with floodlights along its inner lip */
+   const w0=roofW(k),w1=roofW(j%N);
+   if(w0>0||w1>0){const ra=at(k,lerp(o0,r0,.48*w0)),rb=at(j,lerp(o1,r1,.48*w1));
+    roofB.q(P3_(...A,H),P3_(...Bv,H),P3_(...rb,H-2.5),P3_(...ra,H-2.5));
+    wallB.q(P3_(...A,hw),P3_(...Bv,hw),P3_(...Bv,H),P3_(...A,H),null,[per/14,.86,(per+L)/14,.96]);
+    if(w0>.25){const lip=Math.hypot(rb[0]-ra[0],rb[1]-ra[1]);bandB.q(P3_(...ra,H-2.6),P3_(...rb,H-2.6),P3_(...rb,H-3.4),P3_(...ra,H-3.4));
+     for(let s=0;s<lip;s+=4){const t=s/lip;addPt(lerp(ra[0],rb[0],t),lerp(ra[1],rb[1],t),H-3.6,1,white)}}}
+   per+=L}
+  meshOf(seatB,seat);meshOf(wallB,wall);meshOf(roofB,roof);meshOf(bandB,band,false);meshOf(suiteB,suite,false);
+  /* light towers above the upper deck where there is no canopy to hang them from: all round the ballpark, and at the ends */
+  const towers=S.kind==='baseball'?[...Array(10)].map((_,i)=>(i+.5)/10*N|0):S.kind==='football'?[]:[...Array(4)].map((_,i)=>((i+.5)/4*N|0)).filter(k=>roofW(k)<.2);
+  for(const k of towers){const p=at(k,lerp(RI[k],RO[k],.9)),ph=H+18,hd=Math.atan2(c[1]-p[1],c[0]-p[0]);
+   poles.push(new THREE.CylinderGeometry(.6,.9,ph,8).translate(p[0],ph/2,-p[1]));banks.push(boxAt(16,7,1.2,0,0,0).rotateY(hd+Math.PI/2).translate(p[0],ph+3,-p[1]));
+   const sn=Math.sin(hd),cs=Math.cos(hd);for(let i=0;i<5;i++)for(let r_=0;r_<2;r_++){const ox=(i-2)*3.2,oy=(r_-.5)*3;addPt(p[0]-sn*ox,p[1]+cs*ox,ph+3+oy,1.25,white)}}
+  /* video boards: one over each end zone at the Linc, one over left field at the ballpark */
+  const boardAt=k=>{const p=at(k,lerp(RI[k],RO[k],.82)),hd=Math.atan2(c[1]-p[1],c[0]-p[0]),w=S.kind==='football'?48:30,h=S.kind==='football'?13:18,y=top+h/2+2;
+   boards.push(boxAt(w,h,1.4,0,0,0).rotateY(hd+Math.PI/2).translate(p[0],y,-p[1]));poles.push(boxAt(w*.6,2.4,1.2,0,0,0).rotateY(hd+Math.PI/2).translate(p[0],top+1.2,-p[1]))};
+  if(S.kind==='football'){const k0=Math.round(((ax%(2*Math.PI))+2*Math.PI)%(2*Math.PI)/(2*Math.PI)*N)%N;boardAt(k0);boardAt((k0+N/2)%N)}
+  if(S.kind==='baseball'){let kb=0,best=-1;for(let k=0;k<N;k++){const d=RI[k];if(d>best){best=d;kb=k}}boardAt((kb+N/8|0)%N)}
+  /* the playing field, mown in stripes and lit at night */
   if(F){const fg=new THREE.ShapeGeometry(shapeOf(F));fg.rotateX(-Math.PI/2);fg.translate(0,.35,0);
-   const fm=new THREE.MeshStandardMaterial({color:'#3f8f3a',roughness:.95,emissive:'#8fe07a',emissiveIntensity:0});NIGHTMATS.push([fm,.55]);const me=new THREE.Mesh(fg,fm);me.receiveShadow=true;scene.add(me)}
+   const p=fg.attributes.position,u_=[];for(let i=0;i<p.count;i++){const x=p.getX(i),y=-p.getZ(i),r=(x-c[0])*Math.cos(ax)+(y-c[1])*Math.sin(ax);u_.push(r/9,0)}fg.setAttribute('uv',new THREE.Float32BufferAttribute(u_,2));
+   const stripe=canvasTex(32,4,(g)=>{g.fillStyle='#3f8f3a';g.fillRect(0,0,32,4);g.fillStyle='#4a9c42';g.fillRect(0,0,16,4)},{repeat:[1,1]});
+   const fm=new THREE.MeshStandardMaterial({map:stripe,roughness:.95,emissive:'#9cf08a',emissiveMap:stripe,emissiveIntensity:0});NIGHTMATS.push([fm,.7]);const me=new THREE.Mesh(fg,fm);me.receiveShadow=true;scene.add(me)}
   /* ground under the venue, and a pier of land out to the river at Chester, where the model's river runs wide */
   let u0=1e9,u1=-1e9,v0=1e9,v1=-1e9;for(const p of O){u0=Math.min(u0,p[0]);u1=Math.max(u1,p[0]);v0=Math.min(v0,p[1]);v1=Math.max(v1,p[1])}
   if(v0-120<V2-330)flat([[u0-260,v0-110],[u1+260,v0-110],[u1+260,V2-300],[u0-260,V2-300]],-.44,landMat)}
  /* the surface lots around them, with tall light poles that come on after dark */
- {const LOTS=(D.stadiumLots||[]).map(r=>r.map(p=>uv(p[0],p[1])));flatMerged(LOTS,-.12,lotMat);
+ {const LOTS=(D.stadiumLots||[]).map(r=>r.map(p=>uv(p[0],p[1])));/* the lots, in a plain asphalt grey: miles from the origin the shared asphalt texture loses its grain and can draw black */
+  {const gs=[];for(const P of LOTS){if(P.length<3)continue;let g=new THREE.ShapeGeometry(shapeOf(P));g=g.index?g.toNonIndexed():g;const t=g.attributes.uv,ou=Math.round(P[0][0]/300)*300,ov=Math.round(P[0][1]/300)*300;for(let i=0;i<t.count;i++)t.setXY(i,t.getX(i)-ou,t.getY(i)-ov);g.rotateX(-Math.PI/2);g.translate(0,-.12,0);gs.push(g)}
+   if(gs.length)flatMergedGeo(gs,groundVary(mat('#7c8085',{roughness:.95}),{big:160,small:20,amt:.12,warm:'#9a948a',cool:'#5f656c',fine:.08}))}
   const lp=[],lg=[];for(const P of LOTS){let A=0,cx=0,cy=0;for(let i=0;i<P.length;i++){const a=P[i],b=P[(i+1)%P.length],cr=a[0]*b[1]-b[0]*a[1];A+=cr;cx+=(a[0]+b[0])*cr;cy+=(a[1]+b[1])*cr}A/=2;if(Math.abs(A)<1500)continue;cx/=6*A;cy/=6*A;
    let u0=1e9,u1=-1e9,v0=1e9,v1=-1e9;for(const p of P){u0=Math.min(u0,p[0]);u1=Math.max(u1,p[0]);v0=Math.min(v0,p[1]);v1=Math.max(v1,p[1])}
    const inP=(x,y)=>{let c=false;for(let i=0,j=P.length-1;i<P.length;j=i++){const a=P[i],b=P[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])c=!c}return c};
@@ -1543,18 +1617,21 @@ const STADIUMS=[];
   if(lp.length){scene.add(new THREE.Mesh(mergeGeometries(lp),mat('#b0b4b8',{metalness:.5,roughness:.4})));var lotLights=pointsLayer(lg,'#ffd9a0',22)}}
  if(poles.length){const pm=new THREE.Mesh(mergeGeometries(poles),mat('#c9ccce',{metalness:.5,roughness:.4}));pm.castShadow=true;scene.add(pm)}
  if(banks.length){const hm=new THREE.MeshStandardMaterial({color:'#5d6166',emissive:'#fffaf0',emissiveIntensity:0});NIGHTMATS.push([hm,3]);scene.add(new THREE.Mesh(mergeGeometries(banks),hm))}
- /* the lights themselves: glows that never shrink below a few pixels, so they still read from the airport,
-    and a soft dome of light over each field. Both fade with the haze. */
- if(bankPts.length){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(bankPts,3));g.setAttribute('aSize',new THREE.Float32BufferAttribute(bankSz,1));
-  const U={uMap:{value:glowTex},uCol:{value:C('#fff6e4')},uOp:{value:0},uSize:{value:16},uMin:{value:2.4},uScale:{value:400},uDen:{value:0}};
+ if(boards.length){const bt=canvasTex(256,96,(g,w,h)=>{g.fillStyle='#0b1210';g.fillRect(0,0,w,h);const gr=g.createLinearGradient(0,0,w,0);gr.addColorStop(0,'#1b6b4c');gr.addColorStop(1,'#0f3e2e');g.fillStyle=gr;g.fillRect(6,6,w-12,h-12);
+   g.fillStyle='#fff';g.font='700 34px sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText('PHILADELPHIA',w/2,h/2-12);g.fillStyle='#ffd35c';g.fillRect(40,h-26,w-80,6)});
+  const bm=new THREE.MeshStandardMaterial({color:'#111',map:bt,emissive:'#ffffff',emissiveMap:bt,emissiveIntensity:0});NIGHTMATS.push([bm,1.4]);const m=new THREE.Mesh(mergeGeometries(boards),bm);m.castShadow=true;scene.add(m)}
+ /* the lights themselves: glows that never shrink below a few pixels, so they still read from the airport, each in its
+    own colour, and a soft dome of light over each venue tinted the same way. Both fade with the haze. */
+ if(pts.p.length){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pts.p,3));g.setAttribute('aSize',new THREE.Float32BufferAttribute(pts.s,1));g.setAttribute('aCol',new THREE.Float32BufferAttribute(pts.c,3));
+  const U={uMap:{value:glowTex},uOp:{value:0},uSize:{value:16},uMin:{value:2.2},uScale:{value:400},uDen:{value:0}};
   const m=new THREE.ShaderMaterial({uniforms:U,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
-   vertexShader:'#include <common>\n#include <logdepthbuf_pars_vertex>\nattribute float aSize;uniform float uSize,uMin,uScale,uDen;varying float vFog;\nvoid main(){vec4 mv=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*mv;float d=-mv.z;gl_PointSize=min(64.,max(uMin,uSize*aSize*uScale/d));float f=d*uDen;vFog=exp(-f*f);\n#include <logdepthbuf_vertex>\n}',
-   fragmentShader:'#include <common>\n#include <logdepthbuf_pars_fragment>\nuniform sampler2D uMap;uniform vec3 uCol;uniform float uOp;varying float vFog;\nvoid main(){\n#include <logdepthbuf_fragment>\nvec4 t=texture2D(uMap,gl_PointCoord);gl_FragColor=vec4(uCol,t.a*uOp*vFog);}'});
-  const pts=new THREE.Points(g,m);pts.frustumCulled=false;pts.renderOrder=3;
-  pts.onBeforeRender=(r,s)=>{const n=Math.max(0,lastNight);U.uOp.value=n;U.uScale.value=r.domElement.height/2;U.uDen.value=s.fog?s.fog.density:0};scene.add(pts)}
- const domeMat=new THREE.SpriteMaterial({map:glowTex,color:'#fff1d6',transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,fog:false,opacity:0});
- for(const S of STADIUMS){if(S.kind==='arena')continue;const sp=new THREE.Sprite(domeMat.clone());sp.position.set(S.u,S.h*.9,-S.v);sp.scale.set(S.r*2.6,S.r*1.5,1);sp.renderOrder=2;
-  sp.onBeforeRender=(r,s,cam)=>{const n=Math.max(0,lastNight),d=cam.position.distanceTo(sp.position),f=d*(s.fog?s.fog.density:0);sp.material.opacity=.42*n*Math.exp(-f*f)};scene.add(sp)}
+   vertexShader:'#include <common>\n#include <logdepthbuf_pars_vertex>\nattribute float aSize;attribute vec3 aCol;uniform float uSize,uMin,uScale,uDen;varying float vFog;varying vec3 vCol;\nvoid main(){vec4 mv=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*mv;float d=-mv.z;gl_PointSize=min(48.,max(uMin*aSize,uSize*aSize*uScale/d));float f=d*uDen;vFog=exp(-f*f);vCol=aCol;\n#include <logdepthbuf_vertex>\n}',
+   fragmentShader:'#include <common>\n#include <logdepthbuf_pars_fragment>\nuniform sampler2D uMap;uniform float uOp;varying float vFog;varying vec3 vCol;\nvoid main(){\n#include <logdepthbuf_fragment>\nvec4 t=texture2D(uMap,gl_PointCoord);gl_FragColor=vec4(vCol,t.a*uOp*vFog);}'});
+  const pp=new THREE.Points(g,m);pp.frustumCulled=false;pp.renderOrder=3;
+  pp.onBeforeRender=(r,s)=>{const n=Math.max(0,lastNight);U.uOp.value=n;U.uScale.value=r.domElement.height/2;U.uDen.value=s.fog?s.fog.density:0};scene.add(pp)}
+ for(const S of STADIUMS){const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:S.dome,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,fog:false,opacity:0}));
+  const k=S.kind==='arena'?.6:1;sp.position.set(S.u,S.h*.9,-S.v);sp.scale.set(S.r*2.8*k,S.r*1.6*k,1);sp.renderOrder=2;
+  sp.onBeforeRender=(r,s,cam)=>{const n=Math.max(0,lastNight),d=cam.position.distanceTo(sp.position),f=d*(s.fog?s.fog.density:0);sp.material.opacity=(S.kind==='arena'?.25:.5)*n*Math.exp(-f*f)};scene.add(sp)}
 }
 /* ---------- ground equipment at the gates: tugs and baggage carts, belt loaders, catering trucks, pushback tractors ---------- */
 {const near=(p)=>{let best=1e18;for(const t of TERM)for(const q of t.p){const d=(q[0]-p[0])**2+(q[1]-p[1])**2;if(d<best)best=d}return best};
