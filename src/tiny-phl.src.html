@@ -198,17 +198,25 @@ const PIERS=[
  {name:'Terminal F',root:[-75.2373,39.8808],tip:[-75.2370,39.8822],use:'reg',n:2,exit:[[-75.2352,39.8798],[-75.2349,39.8774]]}
 ];
 const GATES=[];
+/* The piers above are straight lines, but the buildings drawn are the real, wider footprints, so a gate's stop point
+   is measured from where the wall actually is: the nose stops NOSE metres short of the building on its side. The
+   lane behind a row of gates moves out where needed so the longest plane that can use the pier still clears it. */
+const inPoly=(x,y,P)=>{let c=false;for(let i=0,j=P.length-1;i<P.length;j=i++){const a=P[i],b=P[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])c=!c}return c};
+const wallOut=(P,ns)=>{for(let t=80;t>=0;t-=.5){const x=P[0]+ns[0]*t,y=P[1]+ns[1]*t;if(TERM.some(T=>inPoly(x,y,T.p)))return t}return 0};
+const NOSE=5,MAXLEN={intl:64,aa:64,low:45,reg:45};
 for(const p of PIERS){
  const r=uv(...p.root),t=uv(...p.tip),L=Math.hypot(t[0]-r[0],t[1]-r[1]),d=[(t[0]-r[0])/L,(t[1]-r[1])/L],nm=[-d[1],d[0]];
  p.r=r;p.t=t;p.d=d;p.L=L;
  for(const s of[1,-1]){
-  for(let a=28;a<L-8;a+=52){
-   const P=[r[0]+d[0]*a,r[1]+d[1]*a],ns=[nm[0]*s,nm[1]*s];
-   const g={pier:p,P,ns,a,occ:null,
-    Q:[P[0]+ns[0]*95,P[1]+ns[1]*95]};
+  const ns=[nm[0]*s,nm[1]*s],row=[];
+  for(let a=28;a<L-8;a+=52){const P=[r[0]+d[0]*a,r[1]+d[1]*a],wall=wallOut(P,ns);row.push({a,P,wall,nose:wall+NOSE})}
+  const lane=Math.max(95,...row.map(q=>Math.ceil(q.nose+MAXLEN[p.use]+8)));
+  for(const{a,P,wall,nose}of row){
+   const g={pier:p,P,ns,a,wall,nose,lane,occ:null,
+    Q:[P[0]+ns[0]*lane,P[1]+ns[1]*lane]};
    let out;
-   if(p.exit){const rq=[r[0]+ns[0]*95-d[0]*40,r[1]+ns[1]*95-d[1]*40];out=[g.Q,rq,...p.exit.map(q=>uv(q[0],q[1]))]}
-   else{out=[g.Q,[t[0]+ns[0]*95+d[0]*45,t[1]+ns[1]*95+d[1]*45],[t[0]+d[0]*110,t[1]+d[1]*110]]}
+   if(p.exit){const rq=[r[0]+ns[0]*lane-d[0]*40,r[1]+ns[1]*lane-d[1]*40];out=[g.Q,rq,...p.exit.map(q=>uv(q[0],q[1]))]}
+   else{out=[g.Q,[t[0]+ns[0]*lane+d[0]*45,t[1]+ns[1]*lane+d[1]*45],[t[0]+d[0]*110,t[1]+d[1]*110]]}
    const X=out[out.length-1];
    out.push([X[0],Math.min(X[1],VL)]);
    g.out=out;g.u=X[0];
@@ -280,7 +288,7 @@ const CITIES={aa:['Charlotte','Dallas–Fort Worth','Chicago O’Hare','Miami','
 const wsum=AL.reduce((s,a)=>s+a.w,0);
 const pickAirline=()=>{let x=Math.random()*wsum;for(const a of AL){x-=a.w;if(x<=0)return a}return AL[0]};
 const usable={aa:['aa','intl'],intl:['intl','aa'],low:['low'],reg:['reg','aa']};
-const pierOk=(al,g)=>usable[al.use].includes(g.pier.use)||(al.use==='aa'&&g.pier.use==='reg'&&Math.random()<.2);
+const pierOk=(al,g)=>(usable[al.use].includes(g.pier.use)||(al.use==='aa'&&g.pier.use==='reg'&&Math.random()<.2))&&al.types.some(t=>fits(g,t));
 
 /* ---------- planes ---------- */
 let planes=[],nextId=1,simT=0,lastTakeoff=-999,lastArrSpawn=-999,nextArr=20;
@@ -347,7 +355,18 @@ function arrLegs(p){
  for(const l of legs)l.kind='arr';
  return fitTaxi(legs);
 }
-function parkPos(p){const g=p.gate,ty=TYPES[p.type];return[g.P[0]+g.ns[0]*(ty[1]/2+12),g.P[1]+g.ns[1]*(ty[1]/2+12)]}
+/* where a plane of this type stops at this gate: nose NOSE metres off the wall, then further out if a wing would
+   still touch the building (some piers widen toward the tip). Worked out once per gate and type; null when the plane
+   can't stand there clear of the building and short of the taxi lane, so that gate isn't offered to that type. */
+function parkK(g,type){g.park=g.park||{};if(type in g.park)return g.park[type];
+ const ty=TYPES[type]||TYPES.A320,L=ty[1],S=ty[2],c=-g.ns[0],s=-g.ns[1],hitAt=k=>{const u=g.P[0]+g.ns[0]*k,v=g.P[1]+g.ns[1]*k,pts=[];
+  for(let x=-L/2-1;x<=L/2;x+=1)pts.push([u+c*x,v+s*x]);
+  const wu=u+c*L*.05,wv=v+s*L*.05;for(const sd of[1,-1])for(let y=2;y<=S/2+3;y+=1)pts.push([wu-s*sd*y-c*y*.35,wv+c*sd*y-s*y*.35]);
+  return pts.some(q=>TERM.some(T=>inPoly(q[0],q[1],T.p)))};
+ let k=g.nose+L/2;while(k+L/2<=g.lane-6&&hitAt(k))k+=1;
+ return g.park[type]=k+L/2<=g.lane-6?k:null}
+const fits=(g,t)=>parkK(g,t)!=null;
+function parkPos(p){const g=p.gate,k=parkK(g,p.type)??g.nose+(TYPES[p.type]||TYPES.A320)[1]/2;return[g.P[0]+g.ns[0]*k,g.P[1]+g.ns[1]*k]}
 function depLegs(p){
  const g=p.gate,legs=[],D_=depRw(),d=D_.d,T=D_.T,Vr=D_.V,n=D_.name,hu=T+d*150,lu=T+d*170;
  legs.push(leg([parkPos(p),g.Q],{v:1.4,acc:.4,label:'Pushing back',rev:true,taxi:true,stop:true,after:7,hold:()=>pushBusy(p,g.Q),wait:'Waiting to push back'}));
@@ -396,7 +415,7 @@ function depBusy(D_){
 }
 const freeGate=al=>{const c=GATES.filter(g=>!g.occ&&pierOk(al,g));return c.length?pick(c):null};
 function mkPlane(al,gate,kind){
- const type=pick(al.types),p={id:nextId++,al,type,gate,kind,legs:[],li:0,s:0,spd:0,u:0,v:0,h:0,alt:0,dwell:0,wait:0,num:al.iata+' '+(al.use==='reg'?4000+Math.floor(Math.random()*1900):al.use==='intl'?(Math.random()<.5?Math.floor(Math.random()*90)+10:700+Math.floor(Math.random()*90)):Math.floor(Math.random()*2800)+100)};
+ const ok=al.types.filter(t=>fits(gate,t)),type=pick(ok.length?ok:al.types),p={id:nextId++,al,type,gate,kind,legs:[],li:0,s:0,spd:0,u:0,v:0,h:0,alt:0,dwell:0,wait:0,num:al.iata+' '+(al.use==='reg'?4000+Math.floor(Math.random()*1900):al.use==='intl'?(Math.random()<.5?Math.floor(Math.random()*90)+10:700+Math.floor(Math.random()*90)):Math.floor(Math.random()*2800)+100)};
  p.city=pick(CITIES[al.use]);gate.occ=p;return p;
 }
 function spawnArrival(dist){
@@ -411,7 +430,7 @@ function startDeparture(p){p.kind='dep';p.city=pick(CITIES[p.al.use]);p.legs=dep
 
 function initTraffic(){
  const order=GATES.slice().sort(()=>Math.random()-.5);
- for(const g of order){if(Math.random()<.62){let al;for(let k=0;k<12;k++){al=pickAirline();if(pierOk(al,g))break}if(!pierOk(al,g))continue;const p=mkPlane(al,g,'gate');p.type=pick(al.types);parkPlane(p);p.dwell=30+Math.random()*1800;planes.push(p)}}
+ for(const g of order){if(Math.random()<.62){let al;for(let k=0;k<12;k++){al=pickAirline();if(pierOk(al,g))break}if(!pierOk(al,g))continue;const p=mkPlane(al,g,'gate');parkPlane(p);p.dwell=30+Math.random()*1800;planes.push(p)}}
  spawnArrival(1500);spawnArrival(6000);
 }
 
@@ -1148,7 +1167,7 @@ function drawStatic(){
    poly(c,O,t);c.fillStyle=cl.roof;c.fill();c.strokeStyle='rgba(0,0,0,.2)';c.lineWidth=.8;c.stroke()}
   if(cam.z>.25)for(const S of STAD2)if(vis(S)){let vmin=1e9;for(const p of S.o)vmin=Math.min(vmin,p[1]);sign(c,sx(S.u),sy(vmin)+14,S.name,'loc')}}
  // gate jet bridges
- c.strokeStyle='#5b6167';c.lineWidth=Math.max(1,3*cam.z);for(const g of GATES){line(c,[g.P,[g.P[0]+g.ns[0]*13,g.P[1]+g.ns[1]*13]],8);c.stroke()}
+ c.strokeStyle='#5b6167';c.lineWidth=Math.max(1,3*cam.z);for(const g of GATES){line(c,[[g.P[0]+g.ns[0]*g.wall,g.P[1]+g.ns[1]*g.wall],[g.P[0]+g.ns[0]*(g.nose+1),g.P[1]+g.ns[1]*(g.nose+1)]],8);c.stroke()}
  // concourse signs
  c.font='700 13px "Barlow Semi Condensed",sans-serif';c.textBaseline='middle';
  const labels=[['A-West',PIERS[0]],['A-East',PIERS[1]],['B',PIERS[2]],['C',PIERS[3]],['D',PIERS[4]],['E',PIERS[5]],['F',PIERS[6]]];
