@@ -604,7 +604,9 @@ const status=p=>{
 /* Philadelphia's clock, down to the millisecond: the trains are placed from it every frame, so a clock that only
    ticked whole seconds moved them in one-second hops */
 const NYF=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hour12:false,weekday:'short',hour:'2-digit',minute:'2-digit',second:'2-digit'});
-const nyParts=()=>{const d=new Date(),f=NYF.formatToParts(d);const o={};for(const x of f)o[x.type]=x.value;return{wd:o.weekday,min:(+o.hour%24)*60+ +o.minute+(+o.second+d.getMilliseconds()/1000)/60}};
+/* In Simulated mode the speed buttons run the trains' clock faster too: SIMLEAD is how far ahead of the real time it has got */
+let SIMLEAD=0;
+const nyParts=()=>{const d=new Date(Date.now()+SIMLEAD),f=NYF.formatToParts(d);const o={};for(const x of f)o[x.type]=x.value;return{wd:o.weekday,min:(+o.hour%24)*60+ +o.minute+(+o.second+d.getMilliseconds()/1000)/60}};
 /* Simulated mode: Depart sends a train standing at a station on its way now. It moves that train's whole run earlier
    by the wait it had left, so it keeps the timetable's running times from there on. A train waiting to turn back at
    Terminals E & F leaves as its next run toward Center City. */
@@ -2727,6 +2729,7 @@ const up=new THREE.Vector3(0,1,0);
 function frame(now){
  const dt=Math.min(.1,(now-last)/1000);last=now;elapsed+=dt;
  if(mode==='sim'){let t=dt*speed;while(t>0){const h=Math.min(.05,t);step(h);t-=h}}else liveMove(dt);
+ if(mode==='sim'&&speed>1)SIMLEAD+=dt*(speed-1)*1000;
  phanStep(dt*speed);phanUpdate(dt,lastNight>0?lastNight:0);
  eagleStep(dt*speed);eagleUpdate(dt*speed,lastNight>0?lastNight:0);
  if(sel&&sel.eagle&&sel!==EAGLE){sel=null;document.querySelector('[data-cam=follow]').disabled=true;if(camMode==='follow')setCam('overview');showSel();updateList()}
@@ -2756,7 +2759,7 @@ function frame(now){
  TRV.forEach((t,i)=>{const s=t.s;const g=trainMesh(i,t);g.visible=true;const nc=g.children.length,cs=trainCarsS(t,nc);g.children.forEach((c,k)=>{const q=carAt(cs[k]);c.position.set(q.u,0,-q.v);/* the lead car's cab looks the way the train runs; the cars behind it face back, so a pair meets at its plain ends and the last cab looks out the back */c.rotation.y=q.h+(t.d?0:Math.PI)+(k>0?Math.PI:0)})});
  for(let i=TRV.length;i<trainPool.length;i++)trainPool[i].visible=false;
  /* cars */
- {const M=new THREE.Matrix4(),q=new THREE.Quaternion(),S=new THREE.Vector3(1,1,1),T=new THREE.Vector3();CARS.forEach(c=>{c.s+=c.spd*dt;const p=carPos(c);T.set(p[0],0,-p[1]);q.setFromAxisAngle(up,p[2]+(c.spd<0?Math.PI:0));M.compose(T,q,S);(c.truck?truckMeshes:carMeshes).body.setMatrixAt(c.k,M)});carMeshes.body.instanceMatrix.needsUpdate=true;truckMeshes.body.instanceMatrix.needsUpdate=true}
+ {const M=new THREE.Matrix4(),q=new THREE.Quaternion(),S=new THREE.Vector3(1,1,1),T=new THREE.Vector3();CARS.forEach(c=>{c.s+=c.spd*dt*(mode==='sim'?speed:1);const p=carPos(c);T.set(p[0],0,-p[1]);q.setFromAxisAngle(up,p[2]+(c.spd<0?Math.PI:0));M.compose(T,q,S);(c.truck?truckMeshes:carMeshes).body.setMatrixAt(c.k,M)});carMeshes.body.instanceMatrix.needsUpdate=true;truckMeshes.body.instanceMatrix.needsUpdate=true}
  /* water ripples */
  waterNorm.offset.x=(elapsed*.004)%1;waterNorm.offset.y=(elapsed*.0025)%1;
  /* dynamic lights: plane nav lights, strobes, landing lights, car lights */
