@@ -566,7 +566,9 @@ const status=p=>{
 const NYF=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hour12:false,weekday:'short',hour:'2-digit',minute:'2-digit',second:'2-digit'});
 /* In Simulated mode the speed buttons run the trains' clock faster too: SIMLEAD is how far ahead of the real time it has got */
 let SIMLEAD=0;
-const nyParts=()=>{const d=new Date(Date.now()+SIMLEAD),f=NYF.formatToParts(d);const o={};for(const x of f)o[x.type]=x.value;return{wd:o.weekday,min:(+o.hour%24)*60+ +o.minute+(+o.second+d.getMilliseconds()/1000)/60}};
+/* the simulation's own clock, for everything that moves or blinks: the real time plus that lead, and seconds of simulated time */
+const simNow=()=>Date.now()+SIMLEAD;let SIMT=0;
+const nyParts=()=>{const d=new Date(simNow()),f=NYF.formatToParts(d);const o={};for(const x of f)o[x.type]=x.value;return{wd:o.weekday,min:(+o.hour%24)*60+ +o.minute+(+o.second+d.getMilliseconds()/1000)/60}};
 /* Simulated mode: Depart sends a train standing at a station on its way now. It moves that train's whole run earlier
    by the wait it had left, so it keeps the timetable's running times from there on. A train waiting to turn back at
    Terminals E & F leaves as its next run toward Center City. */
@@ -1243,7 +1245,7 @@ function render(now){
   if(sel===E){ctx.setTransform(1,0,0,1,0,0);ctx.strokeStyle='#ffcc00';ctx.lineWidth=2*DPR;ctx.beginPath();ctx.arc(sx(E.u)*DPR,sy(E.v,E.alt)*DPR,spx*.6*DPR,0,7);ctx.stroke()}}
  ctx.setTransform(1,0,0,1,0,0);
  if(night>0){ctx.fillStyle='rgba(8,16,40,'+(.6*night)+')';ctx.fillRect(0,0,cv.width,cv.height);ctx.globalAlpha=night;ctx.globalCompositeOperation='lighter';ctx.drawImage(lights,0,0);ctx.globalCompositeOperation='source-over';
-  ctx.setTransform(DPR,0,0,DPR,0,0);const blink=(now/1000)%1.2<.15;
+  ctx.setTransform(DPR,0,0,DPR,0,0);const blink=SIMT%1.2<.15;
   for(const p of planes){const ty=TYPES[p.type]||TYPES.A320,c=Math.cos(p.h),s=Math.sin(p.h),hs=ty[2]/2*ps,x=sx(p.u),y=sy(p.v,p.alt);
    glow(ctx,sx(p.u-s*hs),sy(p.v+c*hs,p.alt),'255,60,60',1.3);glow(ctx,sx(p.u+s*hs),sy(p.v-c*hs,p.alt),'60,255,110',1.3);if(blink)glow(ctx,x,y,'255,40,40',1.6);
    if(p.alt>0&&p.alt<400||p.spd>20)glow(ctx,sx(p.u+c*ty[1]*ps*.55),sy(p.v+s*ty[1]*ps*.55,p.alt),'255,255,230',1.8)}
@@ -1263,7 +1265,7 @@ function render(now){
 }
 const PS=()=>clamp(.6/cam.z,1,2.4);
 let TR=[];
-function nightFactor(){const d=new Date(),J=d.getTime()/864e5+2440587.5-2451545,g=(357.529+.98560028*J)*R,q=280.459+.98564736*J,Lm=(q+1.915*Math.sin(g)+.02*Math.sin(2*g))*R,e=23.439*R,dec=Math.asin(Math.sin(e)*Math.sin(Lm)),ra=Math.atan2(Math.cos(e)*Math.sin(Lm),Math.cos(Lm)),gmst=(18.697374558+24.06570982441908*J)%24,ha=(gmst*15-75.24)*R-ra,lat=39.87*R,alt=Math.asin(Math.sin(lat)*Math.sin(dec)+Math.cos(lat)*Math.cos(dec)*Math.cos(ha))/R;return clamp((4-alt)/10,0,1)}
+function nightFactor(){const d=new Date(simNow()),J=d.getTime()/864e5+2440587.5-2451545,g=(357.529+.98560028*J)*R,q=280.459+.98564736*J,Lm=(q+1.915*Math.sin(g)+.02*Math.sin(2*g))*R,e=23.439*R,dec=Math.asin(Math.sin(e)*Math.sin(Lm)),ra=Math.atan2(Math.cos(e)*Math.sin(Lm),Math.cos(Lm)),gmst=(18.697374558+24.06570982441908*J)%24,ha=(gmst*15-75.24)*R-ra,lat=39.87*R,alt=Math.asin(Math.sin(lat)*Math.sin(dec)+Math.cos(lat)*Math.cos(dec)*Math.cos(ha))/R;return clamp((4-alt)/10,0,1)}
 
 /* ---------- UI ---------- */
 const selEl=document.getElementById('sel'),listEl=document.getElementById('list'),countsEl=document.getElementById('counts');
@@ -1319,13 +1321,13 @@ let last=performance.now(),acc=0,uiT=0;
 function frame(now){
  const dt=Math.min(.1,(now-last)/1000);last=now;
  if(mode==='sim'){let t=dt*speed;while(t>0){const h=Math.min(.05,t);step(h);t-=h}}else liveMove(dt);
- if(mode==='sim'&&speed>1)SIMLEAD+=dt*(speed-1)*1000;
+ if(mode==='sim'&&speed>1)SIMLEAD+=dt*(speed-1)*1000;SIMT+=dt*(mode==='sim'?speed:1);
  phanStep(dt*speed);if(sel&&sel.phan&&sel!==PHAN){sel=null;follow=false;showSel()}
  eagleStep(dt*speed);if(sel&&sel.eagle&&sel!==EAGLE){sel=null;follow=false;showSel()}
  if(follow&&sel&&(sel===PHAN||sel===EAGLE||!sel.train&&planes.includes(sel))){const nu=lerp(cam.u,sel.u,.08),nv=lerp(cam.v,sel.v,.08);if(Math.abs(nu-cam.u)>.3||Math.abs(nv-cam.v)>.3){cam.u=nu;cam.v=nv;dirty=true}}
  if(W&&H)render(now);
  if((uiT+=dt)>.5){uiT=0;updateSel();updateList();
-  document.getElementById('clock').innerHTML='PHL <b>'+new Date().toLocaleTimeString('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit'})+'</b>'}
+  document.getElementById('clock').innerHTML='PHL <b>'+new Date(simNow()).toLocaleTimeString('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit'})+'</b>'}
  requestAnimationFrame(frame);
 }
 showSel();
