@@ -1233,11 +1233,32 @@ function buildPhan(){const M=phanMats(),root=new THREE.Group(),bob=new THREE.Gro
  const blob=hqBlob(.85);blob.position.y=.02;root.add(blob);
  const glow=new THREE.Mesh(new THREE.CircleGeometry(1.4,32),M.glow);glow.rotation.x=-Math.PI/2;glow.position.y=.03;root.add(glow);
  root.scale.setScalar(PH_SCALE);root.userData={bob,arms,legs,tongue,eyes,lids,crest,locks,snout,glow,blob,furs,g:{L:6,lift:2.4,r:1.2}};return root}
-let phanObj=null,phanSeen=null;
+/* his jet pack, in his own units (he is 2 tall, facing +x): two silver tanks on a dark harness plate with red fins,
+   and a flame from each nozzle that the pose stretches and flickers while it fires */
+function buildPack(){const g=new THREE.Group(),metal=mat('#d9dee2',{metalness:.85,roughness:.28}),dark=mat('#2b2f33',{metalness:.4,roughness:.6}),red=mat('#c8102e');
+ const plate=new THREE.Mesh(new THREE.BoxGeometry(.08,.5,.44),dark);g.add(plate);const flames=[];
+ for(const z of[-.14,.14]){const t=new THREE.Mesh(new THREE.CylinderGeometry(.11,.11,.62,24),metal);t.position.set(-.13,0,z);t.castShadow=true;g.add(t);
+  const cap=new THREE.Mesh(new THREE.SphereGeometry(.11,24,12,0,Math.PI*2,0,Math.PI/2),metal);cap.position.set(-.13,.31,z);g.add(cap);
+  const nz=new THREE.Mesh(new THREE.CylinderGeometry(.06,.09,.12,20,1,true),dark);nz.position.set(-.13,-.37,z);g.add(nz);
+  const fin=new THREE.Mesh(new THREE.BoxGeometry(.16,.2,.02),red);fin.position.set(-.2,-.18,z+(z>0?.1:-.1));g.add(fin);
+  const fl=new THREE.Group();fl.position.set(-.13,-.43,z);g.add(fl);
+  const outer=new THREE.Mesh(new THREE.ConeGeometry(.085,.9,20,1,true).translate(0,.45,0).rotateX(Math.PI),new THREE.MeshBasicMaterial({color:'#ff8a2a',transparent:true,opacity:.75,blending:THREE.AdditiveBlending,depthWrite:false}));
+  fl.add(outer);
+  const inner=new THREE.Mesh(new THREE.ConeGeometry(.045,.5,16,1,true).translate(0,.25,0).rotateX(Math.PI),new THREE.MeshBasicMaterial({color:'#fff6d0',transparent:true,opacity:.9,blending:THREE.AdditiveBlending,depthWrite:false}));
+  fl.add(inner);flames.push(fl)}
+ g.userData.flames=flames;return g}
+let phanObj=null,phanSeen=null,packObj=null;
 function phanUpdate(dt,night){const P=PHAN;
- if(!P){if(phanObj)phanObj.visible=false;return}
- if(!phanObj){phanObj=buildPhan();scene.add(phanObj)}
- const o=phanObj;o.visible=true;o.position.set(P.u,.05,-P.v);o.rotation.y=P.h;phanPose(o,P,night);
+ if(!P){if(phanObj)phanObj.visible=false;if(packObj)packObj.visible=false;return}
+ if(!phanObj){phanObj=buildPhan();scene.add(phanObj);const pk=buildPack();pk.position.set(-.68,1.02,0);phanObj.userData.bob.add(pk);phanObj.userData.pack=pk}
+ /* the pack waiting on the ground at the end of his dash, standing on its nozzles */
+ if(!packObj){packObj=buildPack();packObj.scale.setScalar(PH_SCALE);scene.add(packObj)}
+ packObj.visible=!!P.park&&!P.worn;if(packObj.visible){packObj.position.set(P.B[0],.49*PH_SCALE,-P.B[1]);packObj.rotation.y=P.h+Math.PI;for(const f of packObj.userData.flames)f.visible=false}
+ const o=phanObj;o.visible=true;o.position.set(P.u,.05+(P.alt||0),-P.v);o.rotation.y=P.h;phanPose(o,P,night);
+ const U=o.userData,al=P.alt||0;U.pack.visible=!!P.worn;
+ for(const f of U.pack.userData.flames){f.visible=P.flame>0;const k=P.flame*(.85+Math.random()*.3);f.scale.set(1,Math.max(.01,k),1)}
+ /* his shadow and night glow stay on the ground while he flies, shrinking with height */
+ U.blob.position.y=.02-al/PH_SCALE;U.glow.position.y=.03-al/PH_SCALE;if(al>0)U.blob.scale.setScalar(Math.max(.3,1-al/150));
  /* far away the fur strands are smaller than a pixel: draw only the skin layer then */
  const d=camera.position.distanceTo(o.position),fine=d<260;for(const f of o.userData.furs){const n=f.userData.shells+1,tot=f.geometry.index.count/n;f.geometry.setDrawRange(0,fine?Infinity:tot*(d<900?Math.ceil(n/3):1))}}
 function phanPose(o,P,night){const U=o.userData,t=SIMT;
@@ -1250,6 +1271,15 @@ function phanPose(o,P,night){const U=o.userData,t=SIMT;
   U.tongue.rotation.set(Math.sin(ph*1.3)*.5,Math.sin(ph*.7)*.4,-.25+Math.sin(ph-.6)*.3);U.snout.rotation.z=.18+Math.sin(ph*2-.5)*.05;
   U.crest.rotation.set(Math.sin(ph*2-.8)*.12,0,-.35*sw+Math.cos(ph*2-.8)*.15);
   U.blob.scale.setScalar(1-b*.12*sw)}
+ else if(P.stage==='gear'){/* standing still, reaching back for the straps */const k=Math.min(1,P.gt/1.2);wind=.2;
+  U.bob.position.y=0;U.bob.rotation.set(0,0,.1*k);U.bob.scale.set(1,1,1);U.legs[0].rotation.z=0;U.legs[1].rotation.z=0;
+  U.arms[0].rotation.set(-.25,0,1.1*k);U.arms[1].rotation.set(.25,0,1.1*k);U.tongue.rotation.set(0,0,-.2);U.snout.rotation.z=.2;U.crest.rotation.set(0,0,0);U.blob.scale.setScalar(1)}
+ else if(P.stage==='lift'||P.stage==='jet'||P.stage==='down'){/* flying: leaning into it, arms up like a superhero, legs trailing and kicking */
+  const lean=Math.min(1,(P.spd||0)/25),tp=t;wind=.6+lean;
+  U.bob.position.y=Math.sin(tp*3)*.05;U.bob.rotation.set(Math.sin(tp*1.7)*.06,0,-.55*lean);U.bob.scale.set(1,1,1);
+  U.legs[0].rotation.z=.35*lean+Math.sin(tp*5)*.25;U.legs[1].rotation.z=.35*lean-Math.sin(tp*5)*.25;
+  U.arms[0].rotation.set(-2.5,0,.4*lean);U.arms[1].rotation.set(2.5,0,.4*lean);
+  U.tongue.rotation.set(Math.sin(tp*9)*.5,Math.sin(tp*4)*.3,-.5*lean-.2);U.snout.rotation.z=.25;U.crest.rotation.set(Math.sin(tp*7)*.2,0,-.5*lean)}
  else{const tp=P.party,j=Math.abs(Math.sin(tp*5.5));wind=.6;
   U.bob.position.y=j*.4;U.bob.rotation.z=0;U.bob.rotation.x=Math.sin(tp*3)*.12;U.bob.scale.set(1,1+.04*(j-.5),1);
   U.legs[0].rotation.z=j*.4;U.legs[1].rotation.z=-j*.4;
