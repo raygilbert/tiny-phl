@@ -241,6 +241,12 @@ const sky=new THREE.Mesh(new THREE.SphereGeometry(60000,32,16),new THREE.ShaderM
 sky.renderOrder=-1;scene.add(sky);
 const starGeo=new THREE.BufferGeometry();{const a=[];for(let i=0;i<1400;i++){const t=Math.random()*Math.PI*2,y=Math.random()*.95+.04,r=Math.sqrt(1-y*y);a.push(Math.cos(t)*r*50000,y*50000,Math.sin(t)*r*50000)}starGeo.setAttribute('position',new THREE.Float32BufferAttribute(a,3))}
 const stars=new THREE.Points(starGeo,new THREE.PointsMaterial({color:'#ffffff',size:2.2,sizeAttenuation:false,transparent:true,opacity:0,fog:false,depthWrite:false}));scene.add(stars);
+/* the moon: a disc lit by the real sun, so its phase and the tilt of its crescent come out right */
+const moonU={sunW:{value:new THREE.Vector3(0,1,0)},mR:{value:new THREE.Vector3(1,0,0)},mU:{value:new THREE.Vector3(0,1,0)},mB:{value:new THREE.Vector3(0,0,1)},uDay:{value:0},uOp:{value:1}};
+const moonDisc=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.ShaderMaterial({uniforms:moonU,transparent:true,depthWrite:false,fog:false,
+ vertexShader:'#include <common>\n#include <logdepthbuf_pars_vertex>\nvarying vec2 vQ;void main(){vQ=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);\n#include <logdepthbuf_vertex>\n}',
+ fragmentShader:'#include <common>\n#include <logdepthbuf_pars_fragment>\nuniform vec3 sunW,mR,mU,mB;uniform float uDay,uOp;varying vec2 vQ;\nfloat hs(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}\nvoid main(){\n#include <logdepthbuf_fragment>\nvec2 q=vQ*3.;float r=length(q);float glow=exp(-max(r-1.,0.)*2.6)*.22*(1.-uDay);vec4 c=vec4(vec3(.85,.88,.95),glow*step(1.,r));\nif(r<1.){vec3 n=normalize(mR*q.x+mU*q.y+mB*sqrt(1.-r*r));float l=dot(n,sunW);float lit=smoothstep(-.03,.06,l);\nvec2 g=q*2.3;float mare=smoothstep(.55,.85,hs(floor(g*1.3))*.6+.5*(sin(q.x*3.1+1.2)*sin(q.y*2.7-.4)*.5+.5));\nvec3 surf=mix(vec3(1.,.98,.92),vec3(.72,.73,.74),mare*.55)*(.82+.18*sqrt(1.-r*r));\nfloat edge=smoothstep(1.,.96,r);float a=mix(.07*(1.-uDay),mix(.95,.55,uDay),lit);c=vec4(mix(vec3(.16,.18,.24),surf,lit),a*edge);}\ngl_FragColor=vec4(c.rgb,c.a*uOp);\n#include <colorspace_fragment>\n}'}));
+moonDisc.renderOrder=-1;moonDisc.frustumCulled=false;scene.add(moonDisc);
 
 /* ---------- lights ---------- */
 const hemi=new THREE.HemisphereLight('#cfe0f2','#5d6a4c',.7);scene.add(hemi);
@@ -1904,6 +1910,13 @@ function sunAt(d){const J=d.getTime()/864e5+2440587.5-2451545,g=(357.529+.985600
  const alt=Math.asin(Math.sin(lat)*Math.sin(dec)+Math.cos(lat)*Math.cos(dec)*Math.cos(ha));const az=Math.atan2(-Math.sin(ha),Math.tan(dec)*Math.cos(lat)-Math.sin(lat)*Math.cos(ha));return{alt,az}}
 const dirFromAltAz=(alt,az)=>{const e=Math.sin(az),n=Math.cos(az),u=e*SB+n*CB,v=-e*CB+n*SB;return new THREE.Vector3(u*Math.cos(alt),Math.sin(alt),-v*Math.cos(alt)).normalize()};
 let NIGHT=0;
+/* the moon's place in the sky (low-precision lunar theory, good to well under a degree) and how much of it is lit */
+function moonAt(d){const J=d.getTime()/864e5+2440587.5-2451545,L=(218.316+13.176396*J)*R,M=(134.963+13.064993*J)*R,F=(93.272+13.229350*J)*R,Dm=(297.850+12.190749*J)*R,Ms=(357.529+.98560028*J)*R;
+ const lon=L+(6.289*Math.sin(M)+1.274*Math.sin(2*Dm-M)+.658*Math.sin(2*Dm)+.214*Math.sin(2*M)-.186*Math.sin(Ms)-.114*Math.sin(2*F))*R,lat=(5.128*Math.sin(F)+.281*Math.sin(M+F)+.278*Math.sin(M-F)+.173*Math.sin(2*Dm-F))*R,e=23.439*R;
+ const dec=Math.asin(Math.sin(lat)*Math.cos(e)+Math.cos(lat)*Math.sin(e)*Math.sin(lon)),ra=Math.atan2(Math.sin(lon)*Math.cos(e)-Math.tan(lat)*Math.sin(e),Math.cos(lon)),gmst=(18.697374558+24.06570982441908*J)%24,ha=(gmst*15-75.24)*R-ra,la=39.87*R;
+ let alt=Math.asin(Math.sin(la)*Math.sin(dec)+Math.cos(la)*Math.cos(dec)*Math.cos(ha));alt-=.95*R*Math.cos(alt);/* parallax */
+ const az=Math.atan2(-Math.sin(ha),Math.tan(dec)*Math.cos(la)-Math.sin(la)*Math.cos(ha));return{alt,az}}
+const MOON={dir:new THREE.Vector3(0,1,0),lit:0,altD:-90};
 /* ?t=7:30 shows the sky at that PHL time today instead of now */
 const T_SHIFT=(()=>{const m=(new URLSearchParams(location.search).get('t')||'').match(/^(\d{1,2}):(\d{2})$/);if(!m)return 0;const pt=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'numeric',hourCycle:'h23'}).formatToParts(new Date());const cur=+pt.find(x=>x.type==='hour').value*60+ +pt.find(x=>x.type==='minute').value;return((+m[1])*60+ +m[2]-cur)*60000})();
 function updateSky(){const s=sunAt(new Date(simNow()+T_SHIFT)),altD=s.alt/R;const dir=dirFromAltAz(s.alt,s.az);
@@ -1914,7 +1927,10 @@ function updateSky(){const s=sunAt(new Date(simNow()+T_SHIFT)),altD=s.alt/R;cons
  sun.position.copy(dir).multiplyScalar(6000).add(controls.target);sun.target.position.copy(controls.target);
  sun.intensity=2.6*clamp((altD+1)/8,0,1)*(1-ovc*.75);sun.color.copy(C('#ffb36b').lerp(C('#fff3df'),clamp(altD/20,0,1)));
  hemi.intensity=.18+.62*day+ovc*.25*day;hemi.color.copy(C('#30406a').lerp(C('#cfe0f2'),day));hemi.groundColor.copy(C('#141a12').lerp(C('#5d6a4c'),day));
- moon.intensity=.25*NIGHT;moon.position.set(-3000,5000,2000);
+ const mo=moonAt(new Date(simNow()+T_SHIFT)),mDir=dirFromAltAz(mo.alt,mo.az);MOON.dir.copy(mDir);MOON.altD=mo.alt/R;MOON.lit=(1-mDir.dot(dir))/2;
+ const mUp=clamp((MOON.altD+1)/8,0,1);moon.position.copy(mDir).multiplyScalar(6000).add(controls.target);moon.target=sun.target;
+ moon.intensity=.42*NIGHT*MOON.lit*mUp*(1-ovc*.8);moon.color.copy(C('#8ea6d4').lerp(C('#c9d4ea'),MOON.lit));
+ moonU.sunW.value.copy(dir);moonU.uDay.value=day;moonU.uOp.value=(MOON.altD>-1.5?1:0)*(1-ovc*.92)*(1-day*.35);
  stars.material.opacity=clamp(NIGHT*1.2-.2,0,1)*(1-WX.cover);
  const vis=Math.min(WX.vis,20000);scene.fog.density=Math.max(.00002,1.1/vis)*(WX.precip?1.5:1);scene.fog.color.copy(hor).lerp(C('#9aa5ae'),Math.min(1,ovc+(WX.vis<5000?.6:0)));
  renderer.toneMappingExposure=1.05+NIGHT*.35;
@@ -1944,7 +1960,7 @@ camera.position.copy(HOME.pos).add(new THREE.Vector3(2600,2400,2600));controls.t
 /* tower look-around: drag to turn, wheel to zoom */
 let tdrag=null;
 canvas.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY,t:performance.now()};if(camMode==='tower'){tdrag={x:e.clientX,y:e.clientY,yaw:tower.yaw,pitch:tower.pitch};canvas.setPointerCapture(e.pointerId)}});
-canvas.addEventListener('pointermove',e=>{if(tdrag){tower.yaw=tdrag.yaw-(e.clientX-tdrag.x)*.004;tower.pitch=clamp(tdrag.pitch-(e.clientY-tdrag.y)*.004,-1.2,.4)}});
+canvas.addEventListener('pointermove',e=>{if(tdrag){tower.yaw=tdrag.yaw-(e.clientX-tdrag.x)*.004;tower.pitch=clamp(tdrag.pitch-(e.clientY-tdrag.y)*.004,-1.2,1.25)}});
 canvas.addEventListener('pointerup',e=>{tdrag=null;if(down&&Math.hypot(e.clientX-down.x,e.clientY-down.y)<7)pickAt(e.clientX,e.clientY);down=null});
 canvas.addEventListener('wheel',e=>{if(camMode==='tower'){e.preventDefault();camera.fov=clamp(camera.fov*(e.deltaY>0?1.08:.93),8,60);camera.updateProjectionMatrix()}},{passive:false});
 controls.addEventListener('start',()=>{if(camMode==='overview'||camMode==='spotter'){camMode='free';document.querySelectorAll('[data-cam]').forEach(b=>b.setAttribute('aria-pressed','false'))}tween=null;hideHint()});
@@ -2100,6 +2116,9 @@ function frame(now){
  const dist=camera.position.distanceTo(controls.target),half=clamp(dist*.9,250,4200);const sc=sun.shadow.camera;if(sc.right!==half){sc.left=-half;sc.right=half;sc.top=half;sc.bottom=-half;sc.near=10;sc.far=14000;sc.updateProjectionMatrix()}
  sun.position.copy(skyU.sunDir.value).multiplyScalar(6000).add(controls.target);sun.target.position.copy(controls.target);
  sky.position.copy(camera.position);stars.position.copy(camera.position);
+ moon.position.copy(MOON.dir).multiplyScalar(6000).add(controls.target);
+ {const md=MOON.dir,S=1150;moonDisc.position.copy(camera.position).addScaledVector(md,45000);moonDisc.quaternion.copy(camera.quaternion);moonDisc.scale.setScalar(S*3);
+  const b=md.clone().negate(),u=new THREE.Vector3(0,1,0).applyQuaternion(camera.quaternion),r=new THREE.Vector3().crossVectors(u,b).normalize();u.crossVectors(b,r);moonU.mR.value.copy(r);moonU.mU.value.copy(u);moonU.mB.value.copy(b);}
  for(const d of radarDish)d.rotation.y=SIMT*1.2;renderer.render(scene,camera);
  updateLabels();
  if((uiT+=dt)>.5){uiT=0;updateSel();updateList();document.getElementById('clock').innerHTML='PHL <b>'+new Date(simNow()).toLocaleTimeString('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit'})+'</b>'}
