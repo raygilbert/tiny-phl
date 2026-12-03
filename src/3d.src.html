@@ -291,6 +291,9 @@ flatMerged(DET.aero.map(dq),-.4,grassMat);
 flatMerged(DET.wet.map(dq),-.35,marshMat);
 flatMerged(DET.grass.map(dq),-.3,groundVary(mat('#dfeccb',{map:grassTex}),{big:260,amt:.38,stripe:.035}));
 flatMerged(DET.water.map(dq),-.22,waterMat,{receive:false});
+/* the mapped water stops short of the river's western reach inside the map's frame, so fill the river there, from the
+   south edge of the mapped land out past the frame (the ships' channel runs through it) */
+flat([[-4900,-1092],[-4800,-1142],[-4700,-1122],[-4600,-1162],[-4500,-1202],[-4400,-1232],[-4300,-1252],[-4200,-1272],[-4100,-1302],[-4000,-1322],[-3900,-1312],[-3800,-1322],[-3700,-1372],[-3600,-1452],[-3500,-1522],[-3400,-1562],[-3300,-1592],[-3200,-1622],[-3100,-1632],[-3000,-1642],[-2900,-1662],[-2800,-1672],[-2700,-1632],[-2600,-1642],[-2500,-1712],[-2400,-1682],[-2300,-1112],[-2200,-1142],[-2100,-1172],[-2000,-1202],[-1900,-1232],[-1800,-1272],[-1700,-1262],[-1600,-1332],[-1500,-1392],[-1400,-1472],[-1300,-1672],[-1200,-1652],[-1100,-1642],[-1100,-3300],[-4900,-3300]],-.23,waterMat,{receive:false});
 /* streams, ditches and canals through the marsh */
 {const gs=[],bank=[];for(const[w2,f]of DET.stream){const pp=dq(f);if(pp.length<2)continue;gs.push(ribbonGeo(pp,w2/2,-.2));bank.push(ribbonGeo(pp,w2/2+3,-.215))}
  if(gs.length){flatMergedGeo(bank,mat('#7d8a55',{map:marshTex}));flatMergedGeo(gs,waterMat)}}
@@ -1531,6 +1534,44 @@ function perchUpdate(E){const on=!!(E&&E.B.ph);if(!on){if(perchObj)perchObj.visi
  const g=perchObj,ph=E.B.ph;g.visible=true;g.position.set(E.B.u,0,-E.B.v);g.rotation.y=E.B.bar;
  g.userData.post.scale.y=ph-.08-.55;g.userData.post.position.y=.55+(ph-.08-.55)/2;g.userData.bar.position.y=ph-.08}
 let eagleObj=null;const EG_QA=new THREE.Quaternion(),EG_QB=new THREE.Quaternion(),EG_EA=new THREE.Euler();
+/* ---------- ships on the Delaware: one merged, vertex-coloured mesh each, built in metres with the bow at +x ---------- */
+const shipMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.75,metalness:.05});
+const shipWinMat=new THREE.MeshStandardMaterial({color:'#20262c',emissive:'#ffd9a0',emissiveIntensity:0,roughness:.4});NIGHTMATS.push([shipWinMat,1.1]);
+const shipWakeMat=new THREE.MeshBasicMaterial({color:'#ffffff',vertexColors:true,transparent:true,opacity:.5,depthWrite:false,fog:true});
+function fadeGeo(g,x0,x1){const P=g.attributes.position,n=P.count,a=new Float32Array(n*4);for(let i=0;i<n;i++){const t=clamp((P.getX(i)-x1)/(x0-x1),0,1);a[i*4]=a[i*4+1]=a[i*4+2]=1;a[i*4+3]=t*t}g.setAttribute('color',new THREE.BufferAttribute(a,4));return g}
+const shipLampMats={r:new THREE.MeshBasicMaterial({color:'#ff3b30',transparent:true,opacity:0}),g:new THREE.MeshBasicMaterial({color:'#33e07a',transparent:true,opacity:0}),w:new THREE.MeshBasicMaterial({color:'#fffbe8',transparent:true,opacity:0})};
+function colGeo(g,col){g=g.index?g.toNonIndexed():g;const c=new THREE.Color(col),n=g.attributes.position.count,a=new Float32Array(n*3);for(let i=0;i<n;i++){a[i*3]=c.r;a[i*3+1]=c.g;a[i*3+2]=c.b}g.setAttribute('color',new THREE.BufferAttribute(a,3));if(g.attributes.uv)g.deleteAttribute('uv');return g}
+function hullGeo(L,B,y0,y1,bow){const h=L/2,b=B/2,sh=new THREE.Shape();sh.moveTo(-h,-b);sh.lineTo(h-bow,-b);sh.quadraticCurveTo(h-bow*.15,-b,h,0);sh.quadraticCurveTo(h-bow*.15,b,h-bow,b);sh.lineTo(-h+2,b);sh.quadraticCurveTo(-h,b,-h,b-2);sh.lineTo(-h,-b+2);sh.quadraticCurveTo(-h,-b,-h+2,-b);
+ const g=new THREE.ExtrudeGeometry(sh,{depth:y1-y0,bevelEnabled:false,curveSegments:6});g.rotateX(-Math.PI/2);g.translate(0,y0,0);return g}
+function buildShip(S){const K_=SHIPK[S.k],L=K_.L,B=K_.B,h=L/2,b=B/2,hc=SHIPCOL[S.k][S.col],G=[],Wn=[];let r=S.seed;const rr=()=>(r=r*16807%2147483647)/2147483647;
+ const box=(w,hh,d,x,y,z,col)=>G.push(colGeo(boxAt(w,hh,d,x,y+hh/2,z),col)),win=(w,hh,d,x,y,z)=>Wn.push(boxAt(w,hh,d,x,y+hh/2,z));
+ let mast=[0,0],lampY=20;
+ if(S.k==='tug'){const b0=-h+30;
+  box(h-b0,5,B,(h+b0)/2,-2,0,'#3b3630');G.push(colGeo(new THREE.SphereGeometry(1,12,8).scale((h-b0)/2-6,3.2,b-4).translate((h+b0)/2,3,0),S.col%2?'#c9b07a':'#2c2b29'));
+  G.push(colGeo(hullGeo(30,11,-2,3.4,6).translate(-h+15,0,0),hc));box(8,6.5,7,b0-12,3.4,0,'#f2f2ee');box(5,4,5.5,b0-12,9.9,0,'#f2f2ee');win(8.2,1.4,7.2,b0-12,7.6,0);win(5.2,1.3,5.7,b0-12,12,0);box(1,6,1,b0-16,3.4,0,'#222');
+  mast=[b0-12,16];lampY=16}
+ else{const hh=S.k==='box'?16:S.k==='ro'?12:14;G.push(colGeo(hullGeo(L,B,-4,hh-4,B*1.3),hc));G.push(colGeo(hullGeo(L*.995,B*.98,-4.1,-1.2,B*1.3),'#7a2620'));
+  const top=hh-4;
+  if(S.k==='tanker'){box(L-34-B*1.2,.6,B-5,(-h+30+h-B*1.2)/2-2,top,0,'#5f6b4f');box(L-50,1.6,2,(-h+40+h-B*1.4)/2,top+.6,0,'#c8c2b0');
+   for(let x=-h+50;x<h-B*1.4;x+=22)box(3,2.5,10,x,top+.6,0,'#c8c2b0');
+   box(20,16,B-4,-h+16,top,0,'#f4f3ee');box(24,1,B,-h+17,top+16,0,'#e6e5df');win(20.3,1.6,B-3.6,-h+16,top+12.5,0);win(20.3,1.4,B-3.6,-h+16,top+7,0);box(6,7,8,-h+8,top+16,0,'#2b2b2b');box(6.2,1.5,8.2,-h+8,top+20,0,'#b8322a');mast=[h-12,top+10];lampY=top+24}
+  if(S.k==='box'){const x0=-h+46,x1=h-B*1.2;for(let x=x0;x<x1-12;x+=13.6){const n=2+Math.floor(rr()*4),parts=1+Math.floor(rr()*3);for(let j=0;j<parts;j++){const w=(B-3)/parts,z=-b+1.5+w*(j+.5),t=Math.max(1,n-Math.floor(rr()*2));box(12.6,t*2.6,w-.3,x+6.3,top,z,BOXCOL[Math.floor(rr()*BOXCOL.length)])}}
+   box(12,26,B-2,-h+30,top,0,'#f4f3ee');box(12.5,1.4,B+4,-h+30,top+26,0,'#e6e5df');win(12.3,2,B-1.6,-h+30,top+23,0);win(12.3,1.4,B-1.6,-h+30,top+18,0);win(12.3,1.4,B-1.6,-h+30,top+13,0);box(7,12,9,-h+9,top,0,'#2b2b2b');mast=[h-14,top+12];lampY=top+30}
+  if(S.k==='ro'){box(L-8-B*1.1,24,B-2,(-h+6+h-B*1.1)/2-1,top,0,'#ecebe4');box(L-8-B*1.1,1.4,B-1.6,(-h+6+h-B*1.1)/2-1,top+9,0,'#33404a');
+   G.push(colGeo(new THREE.CylinderGeometry(b-1,b-1,24,16,1,false,0,Math.PI).rotateY(-Math.PI/2).scale(.9,1,1).translate(h-B*1.1-1,top+12,0),'#ecebe4'));
+   box(8,3,B-2,h-B*1.6,top+24,0,'#f6f6f2');win(8.2,1.8,B-1.6,h-B*1.6,top+24.6,0);box(5,5,6,-h+10,top+24,0,'#2b2b2b');mast=[h-B*1.6,top+27];lampY=top+32}}
+ const grp=new THREE.Group();const m=new THREE.Mesh(mergeGeometries(G),shipMat);m.castShadow=true;m.receiveShadow=true;grp.add(m);
+ if(Wn.length)grp.add(new THREE.Mesh(mergeGeometries(Wn),shipWinMat));
+ const wk=new THREE.Shape();wk.moveTo(-h+4,b*.8);wk.lineTo(-h-L*1.1,b*2.2);wk.lineTo(-h-L*1.1,-b*2.2);wk.lineTo(-h+4,-b*.8);wk.lineTo(-h+4,b*.8);const wg=fadeGeo(new THREE.ShapeGeometry(wk),-h+4,-h-L*1.1);wg.rotateX(-Math.PI/2);const wm=new THREE.Mesh(wg,shipWakeMat);wm.position.y=-.12-0.0;grp.add(wm);
+ const bw=new THREE.Shape();bw.moveTo(h+2,0);bw.lineTo(h-B,b+7);bw.lineTo(h-B,-b-7);bw.lineTo(h+2,0);const bg=fadeGeo(new THREE.ShapeGeometry(bw),h+2,h-B*1.6);bg.rotateX(-Math.PI/2);const bm=new THREE.Mesh(bg,shipWakeMat);bm.position.y=-.12;grp.add(bm);
+ const lamp=(col,x,y,z,rad=1.6)=>{const l=new THREE.Mesh(new THREE.SphereGeometry(rad,8,6),shipLampMats[col]);l.position.set(x,y,z);grp.add(l)};
+ lamp('r',S.k==='tug'?-h+20:h-B*1.4,S.k==='tug'?12:lampY-6,-b+1);lamp('g',S.k==='tug'?-h+20:h-B*1.4,S.k==='tug'?12:lampY-6,b-1);lamp('w',mast[0],mast[1],0,1.8);lamp('w',-h+3,S.k==='tug'?6:lampY-8,0,1.4);
+ if(S.k!=='tug'){box(1,mast[1]-(S.k==='box'?12:10),1,mast[0],S.k==='box'?12:10,0,'#cfcfcf')}
+ grp.userData.key=S.k+S.seed;return grp}
+const shipObjs=new Map();
+function shipsUpdate(night){const live=new Set();for(const S of SHIPS){let o=shipObjs.get(S);if(!o||o.userData.key!==S.k+S.seed){if(o){scene.remove(o);o.traverse(x=>{if(x.geometry)x.geometry.dispose()})}o=buildShip(S);shipObjs.set(S,o);scene.add(o)}
+  o.position.set(S.u,0,-S.v);o.rotation.y=S.h;o.children[o.children.length-1]&&0;live.add(S)}
+ const a=clamp((night-.2)/.4,0,1);for(const k in shipLampMats)shipLampMats[k].opacity=a;shipWakeMat.opacity=.3+.25*(1-night)}
 function eagleUpdate(dt,night){const E=EAGLE;perchUpdate(E);if(!E){if(eagleObj)eagleObj.visible=false;return}
  if(!eagleObj){eagleObj=buildEagle();scene.add(eagleObj)}
  const o=eagleObj;o.visible=true;o.position.set(E.u,E.alt,-E.v);o.rotation.y=E.h;eaglePose(o,E,night);
@@ -2059,6 +2100,7 @@ function frame(now){
  const sdt=dt*(mode==='sim'?speed:1);SIMT+=sdt;
  phanStep(dt*speed);phanUpdate(sdt,lastNight>0?lastNight:0);fwUpdate();
  eagleStep(dt*speed);eagleUpdate(dt*speed,lastNight>0?lastNight:0);
+ shipStep(dt*speed);shipsUpdate(lastNight>0?lastNight:0);
  if(sel&&sel.eagle&&sel!==EAGLE){sel=null;document.querySelector('[data-cam=follow]').disabled=true;if(camMode==='follow')setCam('overview');showSel();updateList()}
  if(sel&&sel.phan&&sel!==PHAN){sel=null;document.querySelector('[data-cam=follow]').disabled=true;if(camMode==='follow')setCam('overview');showSel();updateList()}
  document.getElementById('speedSeg').style.display=mode==='sim'?'':'none';

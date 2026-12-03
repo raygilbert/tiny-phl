@@ -1036,6 +1036,28 @@ const eagleCard=(E,fol)=>'<p class="h">Selected</p><div class="flt"><span class=
 const eagleSelUpd=E=>{const st=document.getElementById('selst');if(!st)return false;st.textContent=eagleStatus(E);const a=document.getElementById('selalt');if(a)a.textContent=E.alt>1?eagFt(E).toLocaleString('en-US')+' ft':'On the ground';const sp=document.getElementById('selspd');if(sp)sp.textContent=Math.round(E.spd*2.237)+' mph';return true};
 const eagleRow=sel=>EAGLE?'<li data-eagle="1"'+(sel===EAGLE?' class="on"':'')+'><span class="c">LINCOLN</span><span class="t">Bald eagle</span><span class="s">'+esc(eagleStatus(EAGLE))+'</span></li>':'';
 
+/* ---------- ships on the Delaware ----------
+   Tankers, container ships, car carriers and tug-pushed barges work up and down the river past the airport, along the
+   main channel as the mapped water gives it. Made up, not live: they keep to the right and pass each other. */
+const SHIPLANE=(()=>{let P=[[-9000,-2120],[-4000,-2100],[-1000,-2070],[0,-1960],[1000,-1880],[2000,-1790],[2600,-1330],[3000,-1170],[3500,-990],[4000,-880],[4500,-590],[5000,-530],[5500,-470],[6000,-500],[6500,-620],[7000,-760],[7500,-910],[8000,-1000],[8500,-1010],[9000,-920],[9600,-420],[10200,600],[10800,1700]];
+ for(let k=0;k<3;k++){const Q=[P[0]];for(let i=0;i<P.length-1;i++){const a=P[i],b=P[i+1];Q.push([a[0]*.75+b[0]*.25,a[1]*.75+b[1]*.25],[a[0]*.25+b[0]*.75,a[1]*.25+b[1]*.75])}Q.push(P[P.length-1]);P=Q}
+ const S=[0];for(let i=1;i<P.length;i++)S.push(S[i-1]+Math.hypot(P[i][0]-P[i-1][0],P[i][1]-P[i-1][1]));return{P,S,len:S[S.length-1]}})();
+function shipAt(s,side){const L=SHIPLANE,P=L.P,S=L.S;s=clamp(s,0,L.len-.01);let lo=0,hi=S.length-1;while(hi-lo>1){const m=(lo+hi)>>1;if(S[m]<=s)lo=m;else hi=m}
+ const a=P[lo],b=P[hi],f=(s-S[lo])/(S[hi]-S[lo]||1),du=b[0]-a[0],dv=b[1]-a[1],l=Math.hypot(du,dv)||1;
+ return[a[0]+du*f+dv/l*side,a[1]+dv*f-du/l*side,Math.atan2(dv,du)]}
+const SHIPK={tanker:{name:'Tanker',L:183,B:32,spd:5.2},box:{name:'Container ship',L:230,B:32,spd:6.2},ro:{name:'Car carrier',L:200,B:32,spd:6},tug:{name:'Tug and barge',L:122,B:22,spd:3.4}};
+const SHIPNAMES={tanker:['Delaware Spirit','Schuylkill Star','Marcus Hook','Eagle Trader','Liberty Bell','Penn Voyager'],box:['Atlantic Bridge','Keystone Express','Port Richmond','Northern Light','Cape Henlopen','Tioga Bay'],ro:['Morning Harbor','Grand Liberty','Ocean Carrier','Pacific Ace'],tug:['Mary Ellen','Tinicum','Red Bank','Fort Mifflin','Captain Bob']};
+let SHIPS=[];
+function shipMake(s,dir){const ks=['tanker','tanker','box','box','ro','tug','tug'],k=ks[Math.floor(Math.random()*ks.length)],n=SHIPNAMES[k];
+ return{k,name:n[Math.floor(Math.random()*n.length)],s,dir,side:dir>0?75:-75,spd:SHIPK[k].spd*(.85+Math.random()*.3),u:0,v:0,h:0,col:Math.floor(Math.random()*4),seed:Math.floor(Math.random()*1e6)}}
+function shipStep(dt){if(!SHIPS.length){for(let i=0;i<5;i++)SHIPS.push(shipMake(Math.random()*SHIPLANE.len,i%2?1:-1))}
+ for(const S of SHIPS){/* keep a safe gap behind a slower ship going the same way */
+  let sp=S.spd;for(const O of SHIPS)if(O!==S&&O.dir===S.dir){const g=(O.s-S.s)*S.dir;if(g>0&&g<SHIPK[S.k].L/2+SHIPK[O.k].L/2+260)sp=Math.min(sp,O.spd*.95)}
+  S.s+=S.dir*sp*dt;S.cur=sp;
+  if(S.s<-50||S.s>SHIPLANE.len+50){Object.assign(S,shipMake(S.dir>0?-40:SHIPLANE.len+40,S.dir))}
+  const q=shipAt(S.s,S.side);S.u=q[0];S.v=q[1];S.h=S.dir>0?q[2]:q[2]+Math.PI}}
+const shipToward=S=>S.dir>0?'Heading upriver to the Port of Philadelphia':'Heading downriver to Delaware Bay';
+
 /* ---------- camera and render ---------- */
 const cv=document.getElementById('cv'),ctx=cv.getContext('2d'),field=document.getElementById('field');
 let W=0,H=0,DPR=1,cam={u:0,v:0,z:.2},sel=null,follow=false,speed=1;
@@ -1174,6 +1196,29 @@ function drawEaglePack2D(c,E,shadow){
  if(!shadow){c.fillStyle='#c8102e';for(const y of[-.1,.1]){c.beginPath();c.moveTo(-.16,y*.85);c.lineTo(-.2,y*1.25);c.lineTo(-.08,y*.85);c.closePath();c.fill()}}}
 /* scenery generated once */
 seed=11;
+/* ships, seen from above, drawn in metres with the bow at +x. The flat map's river is drawn wider and straighter than
+   the real one, so here ships follow a lane a fixed way out from its shore. */
+const shore2=u=>V2-330-Math.sin(u/900)*40-(u>1800?(u-1800)*.18:0);
+const ship2=S=>{const v=shore2(S.u)-520+(S.dir>0?-70:70),d=(shore2(S.u+5)-shore2(S.u-5))/10;return[S.u,v,Math.atan2(d,1)+(S.dir>0?0:Math.PI)]};
+const SHIPCOL={tanker:['#7b2b24','#8f3b2e','#6d2622','#3a4a5c'],box:['#1f3150','#2b2b2b','#7a1f1f','#21483a'],ro:['#e7e6df','#dcdcd4','#ecebe4','#d9dde0'],tug:['#b3261e','#1e3f73','#c45b16','#2f5d3a']};
+const BOXCOL=['#c0392b','#2e6da4','#d68a1f','#3c8d4b','#7d8a92','#8e3b74','#e0c341','#b5652a'];
+function drawShip2D(c,S,night){const K_=SHIPK[S.k],L=K_.L,B=K_.B,h=L/2,b=B/2,hc=SHIPCOL[S.k][S.col];let r=S.seed;const rr=()=>(r=r*16807%2147483647)/2147483647;
+ /* wake */
+ {const wa=(.2+.12*(S.cur||0)/6)*(1-night*.55),wl=L*.9,g=c.createLinearGradient(-h,0,-h-wl,0);g.addColorStop(0,'rgba(255,255,255,'+wa+')');g.addColorStop(1,'rgba(255,255,255,0)');
+  c.fillStyle=g;c.beginPath();c.moveTo(-h+4,b*.8);c.quadraticCurveTo(-h-wl*.4,b*1.3,-h-wl,b*1.9);c.lineTo(-h-wl,-b*1.9);c.quadraticCurveTo(-h-wl*.4,-b*1.3,-h+4,-b*.8);c.closePath();c.fill()}
+ c.fillStyle='rgba(255,255,255,'+(.22*(1-night*.5))+')';c.beginPath();c.moveTo(h,0);c.lineTo(h-B*.9,b+6);c.lineTo(h-B*.9,-b-6);c.closePath();c.fill();
+ if(S.k==='tug'){const bh=h,b0=-h+30;
+  c.fillStyle='#3b3630';c.fillRect(b0,-b,bh-b0,B);c.fillStyle=S.col%2?'#c9b07a':'#2c2b29';c.beginPath();c.ellipse((b0+bh)/2,0,(bh-b0)/2-6,b-4,0,0,7);c.fill();
+  c.fillStyle=hc;c.beginPath();c.moveTo(b0,5.5);c.lineTo(-h+6,5.5);c.quadraticCurveTo(-h,5.5,-h,0);c.quadraticCurveTo(-h,-5.5,-h+6,-5.5);c.lineTo(b0,-5.5);c.closePath();c.fill();
+  c.fillStyle='#f2f2ee';c.fillRect(b0-14,-3.5,9,7);c.fillStyle='#222';c.fillRect(b0-19,-1.2,3,2.4)}
+ else{c.fillStyle=hc;c.beginPath();c.moveTo(-h,-b);c.lineTo(h-B*1.4,-b);c.quadraticCurveTo(h-B*.2,-b,h,0);c.quadraticCurveTo(h-B*.2,b,h-B*1.4,b);c.lineTo(-h,b);c.closePath();c.fill();
+  if(S.k==='tanker'){c.fillStyle='#5f6b4f';c.fillRect(-h+30,-b+3,L-30-B*1.4,B-6);c.strokeStyle='#c8c2b0';c.lineWidth=1.4;c.beginPath();c.moveTo(-h+32,0);c.lineTo(h-B*1.2,0);c.stroke();
+   for(let x=-h+50;x<h-B*1.4;x+=22){c.fillStyle='#c8c2b0';c.fillRect(x,-4,3,8)}c.fillStyle='#f4f3ee';c.fillRect(-h+5,-b+3,22,B-6);c.fillStyle='#2b2b2b';c.fillRect(-h+9,-3,5,6)}
+  if(S.k==='box'){const x0=-h+42,x1=h-B*1.3;for(let x=x0;x<x1-12;x+=13.5){for(let y=-b+2;y<b-3;y+=2.5){c.fillStyle=BOXCOL[Math.floor(rr()*BOXCOL.length)];c.fillRect(x,y,12.2,2.4)}}
+   c.fillStyle='#f4f3ee';c.fillRect(-h+18,-b+1,14,B-2);c.fillStyle='#2b2b2b';c.fillRect(-h+6,-3,6,6)}
+  if(S.k==='ro'){c.fillStyle='#c9cbc6';c.fillRect(-h+8,-b+2,L-8-B*1.2,B-4);c.fillStyle='#b5b8b3';for(let x=-h+20;x<h-B*1.4;x+=24)c.fillRect(x,-b+2,1.5,B-4);c.fillStyle='#f6f6f2';c.fillRect(h-B*1.6,-b+2,10,B-4)}}
+ if(night>.25){const a=Math.min(1,night*1.4);c.globalAlpha=a;const dot=(x,y,col,rad)=>{rad=Math.max(rad,1.6/cam.z);c.globalAlpha=a*.28;c.fillStyle=col;c.beginPath();c.arc(x,y,rad*2.6,0,7);c.fill();c.globalAlpha=a;c.beginPath();c.arc(x,y,rad,0,7);c.fill()};
+  dot(h-B*.6,-b+1,'#ff3b30',2.2);dot(h-B*.6,b-1,'#33e07a',2.2);dot(h*.4,0,'#fffbe8',2.4);dot(-h+6,0,'#fffbe8',2.2);c.globalAlpha=1}}
 const ROWS=[];for(let u=-2900;u<3600;u+=70){const tv=TOPV(u)+60;for(let v=tv-tv%46+46;v<2600;v+=46){if(rnd()<.12)continue;const off=(Math.floor(v/46)%2)*30;const L=40+rnd()*26;ROWS.push([u+off,v,L,14,rnd()])}}
 const TREES=[];for(let i=0;i<900;i++){const u=-3600+rnd()*1900,v=V2-200+rnd()*2400;TREES.push([u,v,6+rnd()*9,rnd()])}
 const SHORE=[];for(let u=-4200;u<=4200;u+=300)SHORE.push([u,V2-330-Math.sin(u/900)*40-(u>1800?(u-1800)*.18:0)]);
@@ -1376,6 +1421,9 @@ function render(now){
   const f=(t.d?1:-1)*(k>0?-1:1);setT(ctx,q.u,q.v,10,Math.cos(q.h),Math.sin(q.h),1);drawCar2D(tk.cls,f,k%2===1||(k===nc-1&&nc%2===1));
   if(sel&&sel.train&&sel.n===t.n){ctx.strokeStyle='#ffcc00';ctx.lineWidth=1.2;ctx.strokeRect(-13.6,-2.4,27.2,4.8)}}}
  ctx.setTransform(1,0,0,1,0,0);
+ // ships on the river
+ for(const S of SHIPS){const q=ship2(S);if(Math.abs(sx(q[0])-W/2)>W/2+300*cam.z||Math.abs(sy(q[1])-H/2)>H/2+300*cam.z)continue;setT(ctx,q[0],q[1],0,Math.cos(q[2]),Math.sin(q[2]),1);drawShip2D(ctx,S,night)}
+ ctx.setTransform(1,0,0,1,0,0);
  // planes sorted by screen y
  const ps=PS();
  const vis=planes.slice().sort((a,b)=>sy(a.v,a.alt)-sy(b.v,b.alt));
@@ -1494,6 +1542,7 @@ function frame(now){
  if(mode==='sim'&&speed>1)SIMLEAD+=dt*(speed-1)*1000;SIMT+=dt*(mode==='sim'?speed:1);
  phanStep(dt*speed);if(sel&&sel.phan&&sel!==PHAN){sel=null;follow=false;showSel()}
  eagleStep(dt*speed);if(sel&&sel.eagle&&sel!==EAGLE){sel=null;follow=false;showSel()}
+ shipStep(dt*speed);
  if(follow&&sel&&(sel===PHAN||sel===EAGLE||!sel.train&&planes.includes(sel))){const tv=sel.v+((sel===PHAN||sel===EAGLE)&&sel.alt?sel.alt*LIFT/K:0),nu=lerp(cam.u,sel.u,.08),nv=lerp(cam.v,tv,.08);if(Math.abs(nu-cam.u)>.3||Math.abs(nv-cam.v)>.3){cam.u=nu;cam.v=nv;dirty=true}}
  if(W&&H)render(now);
  if((uiT+=dt)>.5){uiT=0;updateSel();updateList();
