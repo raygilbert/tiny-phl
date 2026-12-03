@@ -270,7 +270,8 @@ function groundVary(m,{big=700,small=60,amt=.35,fine=.16,warm='#c9b27a',cool='#4
  ${stripe?`diffuseColor.rgb*=1.+${stripe.toFixed(3)}*sign(sin(dot(vGW,vec2(.5,.866))*.2244));`:''}}`)};
  m.customProgramCacheKey=()=>['gv',big,small,amt,fine,warm,cool,stripe].join();return m}
 const landMat=groundVary(mat('#ffffff',{map:landTex,color:'#c8d4b0'}),{big:900,amt:.4});
-flat([[-30000,-30000],[30000,-30000],[30000,30000],[-30000,30000]],-.6,landMat);
+/* the land under everything, cut into a grid: one 60 km triangle clips badly on some graphics chips and shows through the river */
+{const g=new THREE.PlaneGeometry(60000,60000,40,40);g.rotateX(-Math.PI/2);g.translate(0,-.6,0);const m=new THREE.Mesh(g,landMat);m.receiveShadow=true;scene.add(m)}
 const marshMat=groundVary(mat('#ffffff',{map:marshTex}),{big:300,small:30,amt:.45,warm:'#b9a86a',cool:'#3f6a3a'});
 /* Detail from OpenStreetMap (c) OpenStreetMap contributors, ODbL: built by tools/build-detail.py into src/detail.json. */
 const DET=JSON.parse('__DETAIL__');
@@ -1543,32 +1544,95 @@ const shipWakeMat=new THREE.MeshBasicMaterial({color:'#ffffff',vertexColors:true
 function fadeGeo(g,x0,x1){const P=g.attributes.position,n=P.count,a=new Float32Array(n*4);for(let i=0;i<n;i++){const t=clamp((P.getX(i)-x1)/(x0-x1),0,1);a[i*4]=a[i*4+1]=a[i*4+2]=1;a[i*4+3]=t*t}g.setAttribute('color',new THREE.BufferAttribute(a,4));return g}
 const shipLampMats={r:new THREE.MeshBasicMaterial({color:'#ff3b30',transparent:true,opacity:0}),g:new THREE.MeshBasicMaterial({color:'#33e07a',transparent:true,opacity:0}),w:new THREE.MeshBasicMaterial({color:'#fffbe8',transparent:true,opacity:0})};
 function colGeo(g,col){g=g.index?g.toNonIndexed():g;const c=new THREE.Color(col),n=g.attributes.position.count,a=new Float32Array(n*3);for(let i=0;i<n;i++){a[i*3]=c.r;a[i*3+1]=c.g;a[i*3+2]=c.b}g.setAttribute('color',new THREE.BufferAttribute(a,3));if(g.attributes.uv)g.deleteAttribute('uv');return g}
-function hullGeo(L,B,y0,y1,bow){const h=L/2,b=B/2,sh=new THREE.Shape();sh.moveTo(-h,-b);sh.lineTo(h-bow,-b);sh.quadraticCurveTo(h-bow*.15,-b,h,0);sh.quadraticCurveTo(h-bow*.15,b,h-bow,b);sh.lineTo(-h+2,b);sh.quadraticCurveTo(-h,b,-h,b-2);sh.lineTo(-h,-b+2);sh.quadraticCurveTo(-h,-b,-h+2,-b);
- const g=new THREE.ExtrudeGeometry(sh,{depth:y1-y0,bevelEnabled:false,curveSegments:6});g.rotateX(-Math.PI/2);g.translate(0,y0,0);return g}
+/* A hull lofted through stations from stern to bow: a rounded stern, a flared bow that narrows faster below than at
+   the rail, sheer rising to the bow, and paint in bands from the rail down to the red bottom. Built with position,
+   normal and colour only, so it merges with the boxes. */
+function hullLoft(L,B,{y0=-3,top=10,bow=.18,stern=.88,sheerF=3,sheerA=1,bands,deck='#6b6b66',cam=.35,N=36}){
+ const h=L/2,b=B/2,P=[],Cc=[],I=[],sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
+ const wd=t=>{let w=b;if(t<.08)w=b*(stern+(1-stern)*sm(t/.08));if(t>1-bow){const s=(t-1+bow)/bow;w=b*Math.pow(Math.max(0,1-Math.pow(s,1.9)),.55)}return Math.max(w,.3)};
+ const wb=t=>{const f=Math.min(.5,bow*1.35);let w=b*.96;if(t<.1)w*=stern*.9+(1-stern*.9)*sm(t/.1);if(t>1-f){const s=Math.min(1,(t-1+f)/(f*.92));w*=Math.pow(Math.max(0,1-Math.pow(s,1.6)),.6)}return Math.max(w,.15)};
+ const yd=t=>top+sheerF*Math.pow(sm((t-.7)/.3),1.6)+sheerA*sm((.1-t)/.1);
+ const V=(x,y,z,c)=>{P.push(x,y,z);Cc.push(c.r,c.g,c.b);return P.length/3-1};
+ const tri=(a,p,q,hx,hy,hz)=>{const ax=P[a*3],ay=P[a*3+1],az=P[a*3+2],ux=P[p*3]-ax,uy=P[p*3+1]-ay,uz=P[p*3+2]-az,vx=P[q*3]-ax,vy=P[q*3+1]-ay,vz=P[q*3+2]-az;
+  if((uy*vz-uz*vy)*hx+(uz*vx-ux*vz)*hy+(ux*vy-uy*vx)*hz<0)I.push(a,q,p);else I.push(a,p,q)};
+ const quad=(a,p,q,d,hx,hy,hz)=>{tri(a,p,q,hx,hy,hz);tri(a,q,d,hx,hy,hz)};
+ const T=[];for(let i=0;i<=N;i++)T.push(i/N);
+ const zAt=(t,y)=>{const k=clamp((y-y0)/(yd(t)-y0),0,1);return wb(t)+(wd(t)-wb(t))*Math.pow(k,.7)};
+ const bandY=(t,j)=>j<0?yd(t):Math.min(bands[j][1],yd(t));
+ bands.forEach(([col],j)=>{const c=C(col);
+  for(const s of[1,-1]){const R=T.map(t=>{const x=-h+t*L,ya=bandY(t,j-1),yb=bandY(t,j);return[V(x,ya,s*zAt(t,ya),c),V(x,yb,s*zAt(t,yb),c)]});
+   for(let i=0;i<N;i++)quad(R[i][0],R[i+1][0],R[i+1][1],R[i][1],0,0,s)}
+  for(const[t,dx]of[[0,-1],[1,1]]){const x=-h+t*L,ya=bandY(t,j-1),yb=bandY(t,j);quad(V(x,ya,zAt(t,ya),c),V(x,ya,-zAt(t,ya),c),V(x,yb,-zAt(t,yb),c),V(x,yb,zAt(t,yb),c),dx,0,0)}});
+ {const c=C(deck),R=T.map(t=>{const x=-h+t*L,y=yd(t);return[V(x,y,wd(t),c),V(x,y+cam*Math.min(1,wd(t)/b),0,c),V(x,y,-wd(t),c)]});
+  for(let i=0;i<N;i++){quad(R[i][0],R[i+1][0],R[i+1][1],R[i][1],0,1,0);quad(R[i][1],R[i+1][1],R[i+1][2],R[i][2],0,1,0)}}
+ let g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('color',new THREE.Float32BufferAttribute(Cc,3));g.setIndex(I);g.computeVertexNormals();g=g.toNonIndexed();
+ return{g,w:x=>wd((x+h)/L),y:x=>yd((x+h)/L)}}
 function buildShip(S){const K_=SHIPK[S.k],L=K_.L,B=K_.B,h=L/2,b=B/2,hc=SHIPCOL[S.k][S.col],G=[],Wn=[];let r=S.seed;const rr=()=>(r=r*16807%2147483647)/2147483647;
- const box=(w,hh,d,x,y,z,col)=>G.push(colGeo(boxAt(w,hh,d,x,y+hh/2,z),col)),win=(w,hh,d,x,y,z)=>Wn.push(boxAt(w,hh,d,x,y+hh/2,z));
- let mast=[0,0],lampY=20;
- if(S.k==='tug'){const b0=-h+30;
-  box(h-b0,5,B,(h+b0)/2,-2,0,'#3b3630');G.push(colGeo(new THREE.SphereGeometry(1,12,8).scale((h-b0)/2-6,3.2,b-4).translate((h+b0)/2,3,0),S.col%2?'#c9b07a':'#2c2b29'));
-  G.push(colGeo(hullGeo(30,11,-2,3.4,6).translate(-h+15,0,0),hc));box(8,6.5,7,b0-12,3.4,0,'#f2f2ee');box(5,4,5.5,b0-12,9.9,0,'#f2f2ee');win(8.2,1.4,7.2,b0-12,7.6,0);win(5.2,1.3,5.7,b0-12,12,0);box(1,6,1,b0-16,3.4,0,'#222');
-  mast=[b0-12,16];lampY=16}
- else{const hh=S.k==='box'?16:S.k==='ro'?12:14;G.push(colGeo(hullGeo(L,B,-4,hh-4,B*1.3),hc));G.push(colGeo(hullGeo(L*.995,B*.98,-4.1,-1.2,B*1.3),'#7a2620'));
-  const top=hh-4;
-  if(S.k==='tanker'){box(L-34-B*1.2,.6,B-5,(-h+30+h-B*1.2)/2-2,top,0,'#5f6b4f');box(L-50,1.6,2,(-h+40+h-B*1.4)/2,top+.6,0,'#c8c2b0');
-   for(let x=-h+50;x<h-B*1.4;x+=22)box(3,2.5,10,x,top+.6,0,'#c8c2b0');
-   box(20,16,B-4,-h+16,top,0,'#f4f3ee');box(24,1,B,-h+17,top+16,0,'#e6e5df');win(20.3,1.6,B-3.6,-h+16,top+12.5,0);win(20.3,1.4,B-3.6,-h+16,top+7,0);box(6,7,8,-h+8,top+16,0,'#2b2b2b');box(6.2,1.5,8.2,-h+8,top+20,0,'#b8322a');mast=[h-12,top+10];lampY=top+24}
-  if(S.k==='box'){const x0=-h+46,x1=h-B*1.2;for(let x=x0;x<x1-12;x+=13.6){const n=2+Math.floor(rr()*4),parts=1+Math.floor(rr()*3);for(let j=0;j<parts;j++){const w=(B-3)/parts,z=-b+1.5+w*(j+.5),t=Math.max(1,n-Math.floor(rr()*2));box(12.6,t*2.6,w-.3,x+6.3,top,z,BOXCOL[Math.floor(rr()*BOXCOL.length)])}}
-   box(12,26,B-2,-h+30,top,0,'#f4f3ee');box(12.5,1.4,B+4,-h+30,top+26,0,'#e6e5df');win(12.3,2,B-1.6,-h+30,top+23,0);win(12.3,1.4,B-1.6,-h+30,top+18,0);win(12.3,1.4,B-1.6,-h+30,top+13,0);box(7,12,9,-h+9,top,0,'#2b2b2b');mast=[h-14,top+12];lampY=top+30}
-  if(S.k==='ro'){box(L-8-B*1.1,24,B-2,(-h+6+h-B*1.1)/2-1,top,0,'#ecebe4');box(L-8-B*1.1,1.4,B-1.6,(-h+6+h-B*1.1)/2-1,top+9,0,'#33404a');
-   G.push(colGeo(new THREE.CylinderGeometry(b-1,b-1,24,16,1,false,0,Math.PI).rotateY(-Math.PI/2).scale(.9,1,1).translate(h-B*1.1-1,top+12,0),'#ecebe4'));
-   box(8,3,B-2,h-B*1.6,top+24,0,'#f6f6f2');win(8.2,1.8,B-1.6,h-B*1.6,top+24.6,0);box(5,5,6,-h+10,top+24,0,'#2b2b2b');mast=[h-B*1.6,top+27];lampY=top+32}}
+ const box=(w,hh,d,x,y,z,col,ry=0)=>G.push(colGeo(boxAt(w,hh,d,x,y+hh/2,z,ry),col)),win=(w,hh,d,x,y,z)=>Wn.push(boxAt(w,hh,d,x,y+hh/2,z)),geo=(g,col)=>G.push(colGeo(g,col));
+ const RED='#8c2c22',WH='#f2f1ec',TRIM='#d3d2cb',FUN=shipLook(S).fun;
+ let side=[0,20,b],mast=[0,20],stern=[-h+2,8];
+ /* the funnel: an oval stack in the line's colours, black at the top */
+ const funnel=(x,y,hh,rad=2.6)=>{for(const[c,a,z]of[[FUN[0],0,.62],[FUN[1],.62,.82],['#1e1e1e',.82,1]])geo(new THREE.CylinderGeometry(rad,rad*1.08,hh*(z-a),18).scale(1.5,1,1).translate(x,y+hh*(a+z)/2,0),c)};
+ const radar=(x,y)=>{box(.6,5.5,.6,x,y,0,'#d9d9d4');box(.45,.45,6,x,y+3.6,0,'#d9d9d4');box(4.6,.35,.7,x,y+4.9,0,'#2b2b2b',.6);box(.9,1.6,.9,x,y+5.5,0,'#d9d9d4')};
+ /* a deckhouse: decks of cabins, each with a band of windows and a deck edge, the bridge on top with wings out to
+   the ship's sides, a radar mast, and lifeboats either side */
+ const house=(x,len,wid,tiers,th,y,{wing=B+1,boats=true}={})=>{
+  for(let k=0;k<tiers;k++){const yy=y+k*th,ln=len-(k===tiers-1?1.5:0);box(ln,th,wid,x+(len-ln)/2,yy,0,WH);box(ln+.6,.28,wid+.6,x+(len-ln)/2,yy+th-.28,0,TRIM);win(ln+.25,th*.32,wid+.25,x+(len-ln)/2,yy+th*.36,0)}
+  const yb=y+tiers*th,lb=len*.6,xb=x+len/2-lb/2,xf=x+len/2-1.7;
+  box(lb,th*1.05,wid,xb,yb,0,WH);win(lb+.3,th*.5,wid+.3,xb,yb+th*.38,0);box(3.4,th*.95,wing,xf,yb,0,WH);win(3.7,th*.42,wing+.3,xf,yb+th*.42,0);
+  box(lb+1.2,.4,wid+1.2,xb,yb+th*1.05,0,TRIM);box(3.8,.35,wing+.5,xf,yb+th*.95,0,TRIM);radar(xb-lb*.1,yb+th*1.05+.4);
+  if(boats)for(const s of[1,-1]){geo(new THREE.SphereGeometry(1,14,8).scale(4,1.25,1.35).translate(x-len*.1,y+th*1.25,s*(wid/2+1.45)),'#f07a1a');box(7.6,.3,.5,x-len*.1,y+th*1.25+1.2,s*(wid/2+.6),'#bdbdb5')}
+  side=[xf,yb+th*.7,wing/2+.25];mast=[xb-lb*.1,yb+th*1.05+7.4];return yb};
+ if(S.k==='tug'){const b0=-h+30,BL=h-b0,bx=(h+b0)/2;
+  /* the barge: square ends with a short rounded bow, a coaming round the hold, and two or three piles of cargo */
+  const Hb=hullLoft(BL,B,{y0:-2.6,top:3.2,bow:.045,stern:1,sheerF:.5,sheerA:0,bands:[['#4b4139',.5],[RED,-2.6]],deck:'#3a332c',N:16,cam:.1});Hb.g.translate(bx,0,0);G.push(Hb.g);
+  for(const s of[1,-1])box(BL-9,1.5,.7,bx,3.2,s*(b-1.4),'#5d5248');for(const x of[b0+4.5,h-4.5])box(.7,1.5,B-2.8,x,3.2,0,'#5d5248');
+  const np=2+Math.floor(rr()*2),pc=['#c9b07a','#2c2b29','#9b958b'][S.col%3],pw=(BL-12)/np;for(let k=0;k<np;k++)geo(new THREE.SphereGeometry(1,14,8).scale(pw/2+1,2.4+rr()*1.6,b-3.2).translate(b0+6+pw*(k+.5),3.4,0),pc);
+  /* the tug: a high bow with black rubber fenders, push knees into the barge's notch, and a tall wheelhouse to see over the cargo */
+  const Ht=hullLoft(30,11,{y0:-2.4,top:2.6,bow:.3,stern:.8,sheerF:1.5,sheerA:.2,bands:[['#1b1b1b',1.5],[hc,.3],[RED,-2.4]],deck:'#5e5e58',N:20,cam:.15});Ht.g.translate(-h+15,0,0);G.push(Ht.g);
+  for(const s of[1,-1])box(1.4,4.6,1.1,-h+29.3,.4,s*2.8,'#1b1b1b');
+  const xt=-h+13;box(11,3,8,xt,2.6,0,WH);win(11.3,1.1,8.3,xt,3.7,0);box(11.6,.3,8.6,xt,5.6,0,TRIM);box(4.2,4.6,4.2,xt+1.5,5.9,0,WH);
+  box(6.4,2.8,7.6,xt+2,10.5,0,WH);win(6.7,1.5,7.9,xt+2,11.4,0);box(7,.35,8.4,xt+2,13.3,0,TRIM);box(.4,4.2,.4,xt+1,13.6,0,'#d9d9d4');box(.35,.35,3,xt+1,16.6,0,'#d9d9d4');
+  for(const s of[1,-1]){box(1.1,4.4,1.1,xt-4.5,5.6,s*2.1,'#222');box(1.15,.9,1.15,xt-4.5,8.6,s*2.1,hc)}
+  side=[xt+2,12.2,4.1];mast=[xt+1,17.6];stern=[-h+1,4.2]}
+ else{const top=S.k==='box'?12:S.k==='ro'?9:10;
+  if(S.k==='tanker'){const pl=1.2+rr()*2.4,dk=shipLook(S).deck,H=hullLoft(L,B,{top,bow:.16,sheerF:3,sheerA:1,bands:[[hc,pl+.6],['#1c1c1c',pl],[RED,-3]],deck:dk});G.push(H.g);
+   /* pipes along the deck under a raised catwalk, tank hatches, the cargo manifold midships with its hose cranes */
+   const xa=-h+30,xf=h-B*.75;box(xf-xa,.45,1.4,(xa+xf)/2,top+2.4,0,'#d4cfc0');for(let x=xa+4;x<xf;x+=10)box(.3,2.4,.3,x,top+.2,0,'#bdb8aa');
+   for(const z of[2.4,-2.4,4.2,-4.2])box(xf-xa-6,.6,.6,(xa+xf)/2,top+.25,z,Math.abs(z)>3?'#b9b4a6':'#dcd7c8');
+   for(let x=xa+12;x<xf-6;x+=17)for(const z of[7.5,-7.5])box(2.6,.7,2.6,x,top+.2,z,'#a7a39a');
+   box(4,1.6,B-7,-4,top+.2,0,'#dcd7c8');for(const s of[1,-1]){box(1,7,1,-4,top+.2,s*(b-5),'#e0a526');geo(new THREE.BoxGeometry(11,.6,.6).rotateZ(.45).translate(-4+4.6,top+8.4,s*(b-5)),'#e0a526')}
+   box(.9,8,.9,h-12,H.y(h-12)-.2,0,'#e4e0d4');for(const s of[1,-1])box(2.4,1.5,.5,h-B*.55,H.y(h-B*.55)-3.4,s*(H.w(h-B*.55)+.15),'#262626');
+   house(-h+16,19,B-7,4,2.9,H.y(-h+16)-.4);funnel(-h+5.5,H.y(-h+5.5)+9,9.5);box(3.5,.6,4,-h+11,H.y(-h+11)-.4,0,'#8a8a84');mast[1]=Math.max(mast[1],0);stern=[-h+1,top+1.4];
+   mast=[h-12,H.y(h-12)+8]}
+  if(S.k==='box'){const pl=.8+rr()*1.2,H=hullLoft(L,B,{top,bow:.19,sheerF:3,sheerA:.8,bands:[[hc,pl+.6],['#1c1c1c',pl],[RED,-3]],deck:'#6f716e'});G.push(H.g);
+   /* the bridge stands about a fifth of the way from the stern with two bays behind it, and the funnel aft of that */
+   const xh=-h+50,lh=13;house(xh,lh,B-3,5,3,top,{boats:false});funnel(xh-lh/2-5.5,top,22,2.4);
+   for(const s of[1,-1])geo(new THREE.SphereGeometry(1,14,8).scale(4,1.25,1.35).translate(xh-lh/2-5.5,top+7,s*(b-2.2)),'#f07a1a');
+   /* forty-foot containers bay by bay, a row of stacks across the ship each, under lashing bridges, tallest midships */
+   const load=.55+rr()*.45,full=3+Math.floor(rr()*3),bay=x=>{box(12.8,.5,B-3,x,top,0,'#5f666b');if(rr()>load*1.15)return;
+    const tm=full+Math.round((rr()-.4)*2);for(let j=0;j<12;j++){const z=-b+1.7+2.44*(j+.5);if(Math.abs(z)>b-2)continue;const n=Math.max(1,tm-(j<1||j>10?1:0)-(rr()<.18?1+Math.floor(rr()*2):0));
+     const c1=BOXCOL[Math.floor(rr()*BOXCOL.length)],c2=rr()<.5?c1:BOXCOL[Math.floor(rr()*BOXCOL.length)];
+     if(n>1)box(12.2,(n-1)*2.6-.08,2.32,x,top+.5,z,c1);box(12.2,2.5,2.32,x,top+.5+(n-1)*2.6,z,c2)}
+    box(.7,4.6,B-2,x+6.75,top+.5,0,'#c4c8ca')};
+   for(let x=-h+10;x<xh-lh/2-12-6;x+=13.6)bay(x+6.4);for(let x=xh+lh/2+1.2;x<h-B*.85-13;x+=13.6)bay(x+6.4);
+   const xw=h-B*.7;for(const s of[1,-1]){const a=Math.atan2(b-3,7);box(Math.hypot(7,b-3)+.6,3.4,.7,xw-3.5,H.y(xw)-.4,s*(b-3)/2,'#d6d6d0',s*a)}
+   box(.9,9,.9,h-8,H.y(h-8)-.2,0,'#e4e0d4');for(const s of[1,-1])box(2.4,1.5,.5,h-B*.55,H.y(h-B*.55)-3.4,s*(H.w(h-B*.55)+.15),'#262626');stern=[-h+1,top+1.4]}
+  if(S.k==='ro'){const bt=top+23,sc=['#1f3a5f','#b3261e','#2a6b4a','#1f3a5f'][S.col],lo=S.col===1?'#1f3a5f':sc;
+   /* a car carrier: slab sides flush with the hull to the top deck, a blunt rounded bow, a band in the line's colour
+      high up, vents along the top, the bridge across the front, the stern ramp folded up */
+   const H=hullLoft(L,B,{top:bt,bow:.12,stern:.97,sheerF:0,sheerA:0,bands:[[hc,bt-4],[sc,bt-6.2],[hc,top+1],[lo,1],[RED,-3]],deck:'#cfd0cc',cam:.6});G.push(H.g);
+   for(let x=-h+14;x<h-B*.9;x+=11)for(const s of[1,-1])box(3.2,1.3,.45,x,bt-2.8,s*(b+.12),'#b9bcb8');
+   const xf=h-L*.12-4;box(7,3.2,B-2,xf,bt,0,WH);win(7.3,1.5,B-1.7,xf,bt+1.1,0);box(3,2.8,B+3,xf+2,bt+.2,0,WH);win(3.3,1.3,B+3.3,xf+2,bt+1.2,0);box(7.6,.35,B-1.4,xf,bt+3.2,0,TRIM);
+   radar(xf-1.5,bt+3.55);side=[xf+2,bt+2,b+1.75];mast=[xf-1.5,bt+10.6];
+   funnel(-h+16,bt,6.5,2);geo(new THREE.BoxGeometry(7.5,2.6,2.6).rotateZ(-.38).translate(-h+5,bt+1.8,0),'#f07a1a');box(4,1,3.4,-h+5.6,bt,0,'#8a8a84');
+   geo(new THREE.BoxGeometry(1.2,13,15).rotateZ(.12).translate(-h-.2,top+2,-b+9),'#5d6164');stern=[-h+1,bt-1]}}
  const grp=new THREE.Group();const m=new THREE.Mesh(mergeGeometries(G),shipMat);m.castShadow=true;m.receiveShadow=true;grp.add(m);
  if(Wn.length)grp.add(new THREE.Mesh(mergeGeometries(Wn),shipWinMat));
- const wk=new THREE.Shape();wk.moveTo(-h+4,b*.8);wk.lineTo(-h-L*1.1,b*2.2);wk.lineTo(-h-L*1.1,-b*2.2);wk.lineTo(-h+4,-b*.8);wk.lineTo(-h+4,b*.8);const wg=fadeGeo(new THREE.ShapeGeometry(wk),-h+4,-h-L*1.1);wg.rotateX(-Math.PI/2);const wm=new THREE.Mesh(wg,shipWakeMat);wm.position.y=-.12-0.0;grp.add(wm);
+ const wk=new THREE.Shape();wk.moveTo(-h+4,b*.8);wk.lineTo(-h-L*1.1,b*2.2);wk.lineTo(-h-L*1.1,-b*2.2);wk.lineTo(-h+4,-b*.8);wk.lineTo(-h+4,b*.8);const wg=fadeGeo(new THREE.ShapeGeometry(wk),-h+4,-h-L*1.1);wg.rotateX(-Math.PI/2);const wm=new THREE.Mesh(wg,shipWakeMat);wm.position.y=-.12;grp.add(wm);
  const bw=new THREE.Shape();bw.moveTo(h+2,0);bw.lineTo(h-B,b+7);bw.lineTo(h-B,-b-7);bw.lineTo(h+2,0);const bg=fadeGeo(new THREE.ShapeGeometry(bw),h+2,h-B*1.6);bg.rotateX(-Math.PI/2);const bm=new THREE.Mesh(bg,shipWakeMat);bm.position.y=-.12;grp.add(bm);
  const lamp=(col,x,y,z,rad=1.6)=>{const l=new THREE.Mesh(new THREE.SphereGeometry(rad,8,6),shipLampMats[col]);l.position.set(x,y,z);grp.add(l)};
- lamp('r',S.k==='tug'?-h+20:h-B*1.4,S.k==='tug'?12:lampY-6,-b+1);lamp('g',S.k==='tug'?-h+20:h-B*1.4,S.k==='tug'?12:lampY-6,b-1);lamp('w',mast[0],mast[1],0,1.8);lamp('w',-h+3,S.k==='tug'?6:lampY-8,0,1.4);
- if(S.k!=='tug'){box(1,mast[1]-(S.k==='box'?12:10),1,mast[0],S.k==='box'?12:10,0,'#cfcfcf')}
+ lamp('r',side[0],side[1],-side[2]);lamp('g',side[0],side[1],side[2]);lamp('w',mast[0],mast[1],0,1.8);lamp('w',stern[0],stern[1],0,1.4);
  grp.userData.key=S.k+S.seed;return grp}
 const shipObjs=new Map();
 function shipsUpdate(night){const live=new Set();for(const S of SHIPS){let o=shipObjs.get(S);if(!o||o.userData.key!==S.k+S.seed){if(o){scene.remove(o);o.traverse(x=>{if(x.geometry)x.geometry.dispose()})}o=buildShip(S);shipObjs.set(S,o);scene.add(o)}
