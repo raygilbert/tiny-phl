@@ -207,6 +207,8 @@ renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.
 renderer.outputColorSpace=THREE.SRGBColorSpace;
 const scene=new THREE.Scene();
 const camera=new THREE.PerspectiveCamera(38,1,2,90000);
+/* where the airport sounds are heard from: the camera, panned by where a plane sits left or right of the view */
+const sndR=new THREE.Vector3();SND_LISTEN=()=>{sndR.setFromMatrixColumn(camera.matrixWorld,0);const c=camera.position;return{u:c.x,v:-c.z,h:c.y,pan:(u,v,a)=>{const dx=u-c.x,dy=a-c.y,dz=-v-c.z,d=Math.hypot(dx,dy,dz)||1;return(dx*sndR.x+dy*sndR.y+dz*sndR.z)/d}}};
 const controls=new OrbitControls(camera,canvas);
 controls.enableDamping=true;controls.dampingFactor=.08;controls.maxPolarAngle=Math.PI*.485;controls.minDistance=25;controls.maxDistance=16000;controls.screenSpacePanning=false;
 const MAXANI=renderer.capabilities.getMaxAnisotropy();
@@ -1571,7 +1573,7 @@ function buildShip(S){const K_=SHIPK[S.k],L=K_.L,B=K_.B,h=L/2,b=B/2,hc=SHIPCOL[S
 const shipObjs=new Map();
 function shipsUpdate(night){const live=new Set();for(const S of SHIPS){let o=shipObjs.get(S);if(!o||o.userData.key!==S.k+S.seed){if(o){scene.remove(o);o.traverse(x=>{if(x.geometry)x.geometry.dispose()})}o=buildShip(S);shipObjs.set(S,o);scene.add(o)}
   o.position.set(S.u,0,-S.v);o.rotation.y=S.h;o.children[o.children.length-1]&&0;live.add(S)}
- const a=clamp((night-.2)/.4,0,1);for(const k in shipLampMats)shipLampMats[k].opacity=a;shipWakeMat.opacity=.3+.25*(1-night)}
+ const a=clamp((night-.2)/.4,0,1);for(const k in shipLampMats)shipLampMats[k].opacity=a;shipWakeMat.opacity=.2+.16*(1-night)}
 function eagleUpdate(dt,night){const E=EAGLE;perchUpdate(E);if(!E){if(eagleObj)eagleObj.visible=false;return}
  if(!eagleObj){eagleObj=buildEagle();scene.add(eagleObj)}
  const o=eagleObj;o.visible=true;o.position.set(E.u,E.alt,-E.v);o.rotation.y=E.h;eaglePose(o,E,night);

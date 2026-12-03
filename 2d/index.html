@@ -467,19 +467,26 @@ function depBusy(D_){
  return false;
 }
 const freeGate=al=>{const c=GATES.filter(g=>gateFree(g)&&pierOk(al,g));return c.length?pick(c):null};
+const flightNum=al=>al.iata+' '+(al.use==='reg'?4000+Math.floor(Math.random()*1900):al.use==='intl'?(Math.random()<.5?Math.floor(Math.random()*90)+10:700+Math.floor(Math.random()*90)):Math.floor(Math.random()*2800)+100);
 function mkPlane(al,gate,kind){
- const ok=al.types.filter(t=>fits(gate,t)),type=pick(ok.length?ok:al.types),p={id:nextId++,al,type,gate,kind,legs:[],li:0,s:0,spd:0,u:0,v:0,h:0,alt:0,dwell:0,wait:0,num:al.iata+' '+(al.use==='reg'?4000+Math.floor(Math.random()*1900):al.use==='intl'?(Math.random()<.5?Math.floor(Math.random()*90)+10:700+Math.floor(Math.random()*90)):Math.floor(Math.random()*2800)+100)};
+ const ok=al.types.filter(t=>fits(gate,t)),type=pick(ok.length?ok:al.types),p={id:nextId++,al,type,gate,kind,legs:[],li:0,s:0,spd:0,u:0,v:0,h:0,alt:0,dwell:0,wait:0,num:flightNum(al)};
  p.city=pick(CITIES[al.use]);gate.occ=p;return p;
 }
-function spawnArrival(dist){
- const al=pickAirline(),g=freeGate(al);if(!g)return;
- const p=mkPlane(al,g,'arr');p.legs=arrLegs(p);
- p.s=dist!=null?clamp(p.legs[0].len-dist,0,p.legs[0].len-10):0;p.spd=72;planes.push(p);
+/* the next few arrivals are planned ahead (airline, flight, city and the gap before each appears) so the arrivals
+   board can list them before they reach the model; APPR is how long a new arrival takes to reach the runway */
+const ARRQ=[];let APPR=300;
+const arrGap=()=>arrRw().rw===depRw().rw?120+Math.random()*70:65+Math.random()*60;/* one runway for both: fewer arrivals so departures get gaps */
+function arrQ(){while(ARRQ.length<4){const al=pickAirline();ARRQ.push({al,num:flightNum(al),city:pick(CITIES[al.use]),gap:arrGap()})}return ARRQ}
+function spawnArrival(dist,plan){
+ const al=plan?plan.al:pickAirline(),g=freeGate(al);if(!g)return false;
+ const p=mkPlane(al,g,'arr');if(plan){p.num=plan.num;p.city=plan.city}p.legs=arrLegs(p);
+ {let r=0;for(const L of p.legs){if(!(L.air||L.glide))break;r+=L.len}APPR=r/72}
+ p.s=dist!=null?clamp(p.legs[0].len-dist,0,p.legs[0].len-10):0;p.spd=72;planes.push(p);return true
 }
 function parkPlane(p){
- const pp=parkPos(p),g=p.gate;p.u=pp[0];p.v=pp[1];p.h=Math.atan2(-g.ns[1],-g.ns[0]);p.alt=0;p.spd=0;p.kind='gate';p.legs=[];p.li=0;p.s=0;
+ const pp=parkPos(p),g=p.gate;p.u=pp[0];p.v=pp[1];p.h=Math.atan2(-g.ns[1],-g.ns[0]);p.alt=0;p.spd=0;p.kind='gate';p.legs=[];p.li=0;p.s=0;p.std=0;p.nextCity=p.nextNum=null;
 }
-function startDeparture(p){p.kind='dep';p.city=pick(CITIES[p.al.use]);p.legs=depLegs(p);p.li=0;p.s=0;p.spd=0;p.num=p.al.iata+' '+(parseInt(p.num.split(' ')[1])+1)}
+function startDeparture(p){depInfo(p);p.kind='dep';p.city=p.nextCity;p.depGate=p.gate?p.gate.ref:'';p.legs=depLegs(p);p.li=0;p.s=0;p.spd=0;p.num=p.nextNum;p.nextCity=p.nextNum=null}
 
 function initTraffic(){
  const order=GATES.slice().sort(()=>Math.random()-.5);
@@ -490,7 +497,7 @@ function initTraffic(){
 function step(dt){
  simT+=dt;
  if(simT-sepT>=.5){sepT=simT;separate()}
- if(simT-lastArrSpawn>nextArr&&!arrJam()){lastArrSpawn=simT;nextArr=arrRw().rw===depRw().rw?120+Math.random()*70:65+Math.random()*60;/* one runway for both: fewer arrivals so departures get gaps */spawnArrival(null)}
+ if(simT-lastArrSpawn>nextArr&&!arrJam()){lastArrSpawn=simT;const q=arrQ();if(spawnArrival(null,q[0]))q.shift();nextArr=arrQ()[0].gap}
  for(const p of planes){
   if(p.kind==='gate'){p.dwell-=dt;if(p.dwell<=0)startDeparture(p);continue}
   const lg=p.legs[p.li];if(!lg){p.dead=true;continue}
@@ -510,14 +517,16 @@ function step(dt){
    if(lg.stop&&p.spd>0.6&&!lg.takeoff){continue}
    p.s=0;p.li++;p.begun=false;if(lg.after)p.pause=lg.after;
    if(lg===p.legs[p.legs.length-1]){
-    if(p.kind==='arr'){parkPlane(p);p.dwell=240+Math.random()*420}
+    if(p.kind==='arr'){parkPlane(p);p.dwell=240+Math.random()*420;p.arrT=simNow();p.arrNum=p.num;p.arrCity=p.city}
     else p.dead=true;
    }
    if(p.kind==='dep'&&p.li===2&&p.gate){p.gate.occ=null;p.gate=null}
   }
-  if(p.kind==='dep'&&p.alt>900)p.dead=true;
+  if(p.kind==='dep'&&p.alt>2&&!p.offT)p.offT=simNow();if(p.kind==='arr'&&!p.landT&&p.alt<=2&&!(lg.glide||lg.air))p.landT=simNow();
+  if(p.kind==='dep'&&p.alt>900){p.dead=true;BOARD_DONE.push({t:p.std||p.offT,num:p.num,city:p.city,gate:p.depGate||'',off:p.offT||simNow()})}
  }
  planes=planes.filter(p=>!p.dead);
+ while(BOARD_DONE.length&&simNow()-BOARD_DONE[0].off>10*60000)BOARD_DONE.shift();
 }
 function setPose(p,lg){
  const q=legPos(lg,p.s);p.u=q[0];p.v=q[1];
@@ -1066,11 +1075,110 @@ function shipStep(dt){if(!SHIPS.length){for(let i=0;i<5;i++)SHIPS.push(shipMake(
   const q=shipAt(S.s,S.side);S.u=q[0];S.v=q[1];S.h=S.dir>0?q[2]:q[2]+Math.PI}}
 const shipToward=S=>S.dir>0?'Heading upriver to the Port of Philadelphia':'Heading downriver to Delaware Bay';
 
+/* ---------- departures and arrivals board ----------
+   Filled from the simulated planes themselves: a plane at a gate already knows its next flight number, city and the
+   time it will push back, so the board lists it before it moves, and it leaves the board a few minutes after it has
+   gone. Live planes don't broadcast where they are going, so in Live and Recorded modes the board says so. */
+const BOARD_DONE=[];
+function depInfo(p){if(!p.nextCity){p.nextCity=pick(CITIES[p.al.use]);p.nextNum=p.al.iata+' '+(parseInt(p.num.split(' ')[1])+1)}if(p.kind==='gate'&&!p.std)p.std=simNow()+Math.max(0,p.dwell)*1000;return p}
+const hhmm=t=>new Date(t).toLocaleTimeString('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit'});
+function arrEta(p){const L=p.legs;let r=0;const lg=L[p.li];if(!lg)return simNow();r+=lg.len-p.s;for(let i=p.li+1;i<L.length;i++){if(!(L[i].air||L[i].glide))break;r+=L[i].len}return simNow()+r/Math.max(p.spd,70)*1000}
+function boardRows(kind){const now=simNow(),R=[];
+ if(kind==='dep'){
+  for(const p of planes){if(p.live)continue;
+   if(p.kind==='gate'){depInfo(p);const m=(p.std-now)/60000;R.push({t:p.std,num:p.nextNum,city:p.nextCity,gate:p.gate.ref,st:m>12?'On time':m>4?'Boarding':'Final call',c:m>12?'ok':m>4?'go':'last'})}
+   else if(p.kind==='dep'){const lg=p.legs[p.li]||{},st=p.alt>2?'Departed':lg.takeoff?'Taking off':atStand(p)?'Doors closed':p.li===0?'Pushing back':'Taxiing';
+    R.push({t:p.std||now,num:p.num,city:p.city,gate:p.depGate||'',st,c:p.alt>2?'gone':'go'})}}
+  for(const d of BOARD_DONE)R.push({t:d.t,num:d.num,city:d.city,gate:d.gate,st:'Departed',x:hhmm(d.off),c:'gone'})}
+ else{
+  for(const p of planes){if(p.live)continue;
+   if(p.kind==='arr'){const air=p.alt>2,lg=p.legs[p.li]||{};if(air||lg.glide){if(!p.eta||Math.abs(arrEta(p)-p.eta)>90000)p.eta=arrEta(p);const m=(p.eta-now)/60000;R.push({t:p.eta,num:p.num,city:p.city,gate:p.gate?p.gate.ref:'',st:m<2?'Landing':'On time',c:m<2?'go':'ok'})}
+    else R.push({t:p.landT||now,num:p.num,city:p.city,gate:p.gate?p.gate.ref:'',st:'Landed',x:hhmm(p.landT||now),c:'go'})}
+   else if(p.kind==='gate'&&p.arrT&&now-p.arrT<15*60000)R.push({t:p.arrT,num:p.arrNum,city:p.arrCity,gate:p.gate.ref,st:'At gate',c:'gone'})}
+  let at=lastArrSpawn+nextArr;arrQ().forEach((a,i)=>{if(i)at+=a.gap;R.push({t:now+(Math.max(at,simT)-simT+APPR)*1000,num:a.num,city:a.city,gate:'',st:'On time',c:'ok'})})}
+ return R.sort((a,b)=>a.t-b.t)}
+{const css=document.createElement('style');css.textContent=
+ 'dialog.board{width:min(680px,calc(100vw - 24px));padding:16px 16px 14px}'+
+ '.board .tabs{display:flex;gap:6px;margin:0 70px 12px 0}'+
+ '.board .tabs button{font:700 15px/1 var(--cond);letter-spacing:.04em;text-transform:uppercase;background:#000;color:var(--muted);border:1px solid #3d4246;border-radius:4px;padding:8px 12px;cursor:pointer}'+
+ '.board .tabs button[aria-selected=true]{background:#ffd200;color:#111;border-color:#ffd200}'+
+ '.board table{width:100%;border-collapse:separate;border-spacing:0 3px;font:600 15px/1.2 var(--cond);font-variant-numeric:tabular-nums}'+
+ '.board th{text-align:left;font:600 12px/1 var(--cond);color:var(--muted);text-transform:uppercase;letter-spacing:.06em;padding:0 8px 4px}'+
+ '.board td{background:#08090a;color:#ffd200;padding:7px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:190px}'+
+ '.board td:first-child{border-radius:3px 0 0 3px}.board td:last-child{border-radius:0 3px 3px 0}'+
+ '.board td.ok{color:#5fd38a}.board td.go{color:#ffd200}.board td.last{color:#ff9d3b;animation:bdBlink 1.2s steps(2) infinite}.board td.gone{color:#8a9096}'+
+ '.board tr.gone td:not(.gone){color:#9aa0a6}'+
+ '@keyframes bdBlink{50%{opacity:.35}}'+
+ '.board .note{margin:10px 0 0}'+
+ '@media(max-width:520px){.board td,.board th{padding-left:5px;padding-right:5px}.board td{font-size:14px;max-width:110px}.board .gt,.board .xt{display:none}}';
+ document.head.appendChild(css);
+ const d=document.createElement('dialog');d.className='attr board';d.id='board';d.setAttribute('aria-labelledby','boardH');
+ d.innerHTML='<button class="x" id="boardX" aria-label="Close">Close</button><h2 id="boardH" class="vh" style="position:absolute;left:-9999px">Flights</h2><div class="tabs" role="tablist"><button role="tab" data-k="dep" aria-selected="true">Departures</button><button role="tab" data-k="arr" aria-selected="false">Arrivals</button></div><div id="boardBody"></div>';
+ document.body.appendChild(d);
+ const ab=document.getElementById('attrBtn');let bk='dep',iv=0;
+ const b=document.createElement('button');b.className='chip attr';b.id='boardBtn';b.setAttribute('aria-haspopup','dialog');b.textContent='Flights';b.title='Departures and arrivals board';if(ab)ab.parentNode.insertBefore(b,ab);
+ const body=d.querySelector('#boardBody');
+ const draw=()=>{if(mode!=='sim'){body.innerHTML='<p class="note" style="margin-top:4px">Live planes don’t broadcast where they’re going, so the board only fills in with Simulated planes.</p>';return}
+  const R=boardRows(bk).slice(0,24),where=bk==='dep'?'To':'From';
+  body.innerHTML=R.length?'<table><thead><tr><th>Time</th><th>Flight</th><th>'+where+'</th><th class="gt">Gate</th><th>Status</th></tr></thead><tbody>'+R.map(r=>'<tr'+(r.c==='gone'?' class="gone"':'')+'><td>'+esc(hhmm(r.t))+'</td><td>'+esc(r.num)+'</td><td>'+esc(r.city)+'</td><td class="gt">'+esc(r.gate)+'</td><td class="'+r.c+'">'+esc(r.st)+(r.x?'<span class="xt"> '+esc(r.x)+'</span>':'')+'</td></tr>').join('')+'</tbody></table>':'<p class="note">No flights on the board yet.</p>'};
+ d.querySelector('.tabs').addEventListener('click',e=>{const t=e.target.closest('[data-k]');if(!t)return;bk=t.dataset.k;for(const x of d.querySelectorAll('[data-k]'))x.setAttribute('aria-selected',x===t);draw()});
+ const close=()=>{clearInterval(iv);if(d.close)d.close();else d.removeAttribute('open')};
+ b.onclick=()=>{draw();clearInterval(iv);iv=setInterval(draw,1000);if(d.showModal)d.showModal();else d.setAttribute('open','')};
+ d.querySelector('#boardX').onclick=close;d.addEventListener('click',e=>{if(e.target===d)close()});d.addEventListener('close',()=>clearInterval(iv));
+ window.__board={rows:boardRows,open:()=>b.click()}}
+
+/* ---------- airport sounds ----------
+   Off until the speaker button is pressed (browsers only allow sound after a tap). Everything is made in the browser
+   with Web Audio, no recordings: a low airport hum, and up to five engine voices (a roar of filtered noise plus a turbine
+   whine) given to the loudest planes near the listener. A plane is louder the more thrust it uses (taking off, then
+   landing with reverse thrust, then taxiing, idling at the gate) and the closer it is, so zooming in brings the engines
+   up. Each map says where the listener is with SND_LISTEN: {u, v, h (height in metres), pan(u, v, alt) -1 left to 1 right}. */
+let SND=null,SND_LISTEN=null;
+function sndThrust(p){const lg=p.legs&&p.legs[p.li];
+ if(p.live){if(p.alt>2)return .45;if(p.spd>35)return .8;if(p.spd>1)return .22;return .05}
+ if(p.kind==='gate')return .05;
+ if(lg&&lg.takeoff)return p.spd>2||p.begun?1:.3;
+ if(p.alt>2||(lg&&lg.glide))return .45;
+ if(lg&&lg.roll)return p.spd>25?.75:.3;
+ if(lg&&lg.rev)return .14;
+ return p.spd>.5?.24:.12}
+function sndNoise(ctx,sec,brown){const n=ctx.sampleRate*sec,b=ctx.createBuffer(1,n,ctx.sampleRate),d=b.getChannelData(0);let l=0;for(let i=0;i<n;i++){const w=Math.random()*2-1;if(brown){l=(l+.02*w)/1.02;d[i]=l*3.5}else d[i]=w}return b}
+function sndStart(){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return null;const ctx=new AC(),out=ctx.createGain(),cmp=ctx.createDynamicsCompressor();out.gain.value=.7;cmp.threshold.value=-14;cmp.ratio.value=6;out.connect(cmp).connect(ctx.destination);
+ const white=sndNoise(ctx,2,false),brown=sndNoise(ctx,4,true);
+ const hum=ctx.createBufferSource();hum.buffer=brown;hum.loop=true;const hf=ctx.createBiquadFilter();hf.type='lowpass';hf.frequency.value=320;const hg=ctx.createGain();hg.gain.value=0;hum.connect(hf).connect(hg).connect(out);hum.start();
+ const V=[];for(let i=0;i<5;i++){const src=ctx.createBufferSource();src.buffer=white;src.loop=true;src.loopStart=Math.random();const bp=ctx.createBiquadFilter();bp.type='bandpass';bp.Q.value=.7;const lp=ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=1800;
+  const ng=ctx.createGain();ng.gain.value=0;const osc=ctx.createOscillator();osc.type='triangle';const og=ctx.createGain();og.gain.value=0;const pan=ctx.createStereoPanner?ctx.createStereoPanner():ctx.createGain();
+  src.connect(bp).connect(lp).connect(ng).connect(pan);osc.connect(og).connect(pan);pan.connect(out);src.start();osc.start();V.push({bp,lp,ng,osc,og,pan,p:null})}
+ return{ctx,out,hg,V}}
+function sndUpdate(){if(!SND||!SND_LISTEN)return;const L=SND_LISTEN(),t=SND.ctx.currentTime,k=.25;
+ /* the hum fades in as you come down toward the airport */
+ SND.hg.gain.setTargetAtTime(clamp(.09*Math.pow(700/Math.max(L.h,150),.6),0,.12),t,.6);
+ const C=[];for(const p of planes){const d=Math.hypot(p.u-L.u,p.v-L.v,(p.alt||0)-L.h),th=sndThrust(p),g=th*Math.min(1.4,Math.pow(400/Math.max(d,50),1.2));if(g>.004)C.push([g,p,th])}
+ C.sort((a,b)=>b[0]-a[0]);const top=C.slice(0,SND.V.length),keep=new Set(top.map(c=>c[1]));
+ /* a voice keeps its plane while that plane is still among the loudest, so engines don't jump between voices */
+ const free=SND.V.filter(v=>!v.p||!keep.has(v.p));for(const c of top)if(!SND.V.some(v=>v.p===c[1])){const v=free.shift();if(v)v.p=c[1]}
+ for(const v of SND.V){const c=v.p&&top.find(x=>x[1]===v.p);if(!c){v.p=null;v.ng.gain.setTargetAtTime(0,t,.3);v.og.gain.setTargetAtTime(0,t,.3);continue}
+  const[g,p,th]=c;v.bp.frequency.setTargetAtTime(160+th*700,t,k);v.lp.frequency.setTargetAtTime(700+th*2600,t,k);v.osc.frequency.setTargetAtTime(1150+th*1700+(p.id%7)*23,t,k);
+  v.ng.gain.setTargetAtTime(Math.min(.9,g*1.1),t,k);v.og.gain.setTargetAtTime(Math.min(.05,g*.045*(1.2-th*.6)),t,k);
+  if(v.pan.pan)v.pan.pan.setTargetAtTime(clamp(L.pan(p.u,p.v,p.alt||0),-1,1)*.8,t,k)}}
+{const b=document.createElement('button');b.id='sndBtn';b.setAttribute('aria-pressed','false');b.title='Airport sounds';b.setAttribute('aria-label','Airport sounds');
+ const ic=on=>'<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/>'+(on?'<path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/>':'<path d="M16.5 9.5l5 5M21.5 9.5l-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>')+'</svg>';
+ b.innerHTML=ic(false);let iv=0;
+ /* in the 3D page it sits in the dock beside the easter eggs, in the flat map under the zoom buttons */
+ const sp=document.getElementById('speedSeg'),ctl=document.querySelector('.ctl');
+ if(sp){const sg=document.createElement('div');sg.className='seg egg';sg.appendChild(b);sp.parentNode.insertBefore(sg,sp)}else if(ctl){ctl.appendChild(b);const st=document.createElement('style');st.textContent='#sndBtn{display:grid;place-items:center}#sndBtn[aria-pressed=true]{background:var(--sign);color:#000;border-color:var(--sign)}';document.head.appendChild(st)}
+ b.onclick=()=>{const on=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',on);b.innerHTML=ic(on);
+  if(on){if(!SND)SND=sndStart();if(!SND){b.setAttribute('aria-pressed','false');b.innerHTML=ic(false);b.title='This browser can’t play sounds';return}SND.ctx.resume();SND.out.gain.setTargetAtTime(.7,SND.ctx.currentTime,.2);clearInterval(iv);iv=setInterval(sndUpdate,100)}
+  else if(SND){SND.out.gain.setTargetAtTime(0,SND.ctx.currentTime,.15);clearInterval(iv);setTimeout(()=>{if(b.getAttribute('aria-pressed')!=='true')SND.ctx.suspend()},400)}};
+ document.addEventListener('visibilitychange',()=>{if(!SND||b.getAttribute('aria-pressed')!=='true')return;if(document.hidden)SND.ctx.suspend();else SND.ctx.resume()});
+ window.__snd={get S(){return SND},thrust:sndThrust,upd:sndUpdate}}
+
 /* ---------- camera and render ---------- */
 const cv=document.getElementById('cv'),ctx=cv.getContext('2d'),field=document.getElementById('field');
 let W=0,H=0,DPR=1,cam={u:0,v:0,z:.2},sel=null,follow=false,speed=1;
 const BOX=[[-1750,1650,-750,520],[-900,1400,-650,900]];
 function fit(){const b=W<700?BOX[1]:BOX[0];cam.u=(b[0]+b[1])/2;cam.v=(b[2]+b[3])/2;cam.z=Math.min(W/(b[1]-b[0]),H/((b[3]-b[2])*K));dirty=true}
+SND_LISTEN=()=>({u:cam.u,v:cam.v,h:520/cam.z,pan:(u)=>(u-cam.u)*cam.z/Math.max(200,W/2)});
 const sx=(u)=>W/2+(u-cam.u)*cam.z;
 const sy=(v,a=0)=>H/2-(v-cam.v)*cam.z*K-a*cam.z*LIFT;
 let dirty=true;
