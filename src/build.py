@@ -13,6 +13,14 @@ import json, re
 _d = json.loads((root / "src" / "data.json").read_text())
 # the airport's stands (painted lead-in lines) at the terminal piers, which the gates are built from
 _d["stands"] = [s for s in json.loads((root / "src" / "detail.json").read_text())["stand"] if re.match(r"[A-F]\d", s[0] or "")]
+# and the stands on the UPS cargo ramp south of runway 9R/27L, which have no names in the map data
+_d["cargo"] = [s[1] for s in json.loads((root / "src" / "detail.json").read_text())["stand"]
+               if not s[0] and all(-1200 < s[1][i] / 2 < -420 and -1160 < s[1][i + 1] / 2 < -975 for i in range(0, len(s[1]), 2))]
+# and where the control tower stands (the holiday tree goes up on the lawn beside it)
+_d["tower"] = [x / 2 for x in json.loads((root / "src" / "detail.json").read_text())["tower"]]
+# and the outline of that ramp, which the flat map draws (its own aprons are the terminal ones)
+_d["cargoApron"] = [a for a in json.loads((root / "src" / "detail.json").read_text())["apron"]
+                    if min(a[0::2]) / 2 < -830 < max(a[0::2]) / 2 and min(a[1::2]) / 2 < -1060 < max(a[1::2]) / 2]
 # and the taxiways and taxi lanes, which planes follow between the stands and the main taxiway
 _d["taxi"] = [t[2] for t in json.loads((root / "src" / "detail.json").read_text())["taxi"]]
 # and the jet bridges, which a parked plane must not run into

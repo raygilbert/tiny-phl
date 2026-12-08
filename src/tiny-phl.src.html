@@ -99,7 +99,7 @@ dialog.attr .x{position:absolute;top:10px;right:10px;font:600 14px/1 var(--cond)
 </style>
 
 <header class="top">
- <a class="brand" href="../" title="Tiny PHL in 3D" style="text-decoration:none"><span class="l">Tiny</span><span class="r">PHL</span></a>
+ <a class="brand" href="../?3d" title="Tiny PHL in 3D" style="text-decoration:none"><span class="l">Tiny</span><span class="r">PHL</span></a>
  <p class="sub" style="margin:0">A little working model of Philadelphia International. Inspired by <a href="https://tinysfo.com/">Tiny SFO</a> by Eliot Hertenstein.</p>
  <div class="chips">
   <span class="chip" id="clock">PHL time</span>
@@ -127,7 +127,7 @@ dialog.attr .x{position:absolute;top:10px;right:10px;font:600 14px/1 var(--cond)
 </main>
 
 <footer class="credits">
- <strong>3D:</strong> <a href="../">Back to the 3D model</a>. <strong>Idea:</strong> inspired by <a href="https://tinysfo.com/">Tiny SFO</a> by Eliot Hertenstein; this is an independent PHL version with its own code and drawings.
+ <strong>3D:</strong> <a href="../?3d">Back to the 3D model</a>. <strong>Idea:</strong> inspired by <a href="https://tinysfo.com/">Tiny SFO</a> by Eliot Hertenstein; this is an independent PHL version with its own code and drawings.
  <strong>Map:</strong> terminals and aprons © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL); runway ends from <a href="https://ourairports.com/data/">OurAirports</a> (FAA-derived, public domain).
  <strong>Trains:</strong> SEPTA Airport Line positions estimated from SEPTA's published GTFS timetable.
  <strong>ATIS:</strong> runways in use from <a href="https://atis.info/">atis.info</a>.
@@ -313,12 +313,15 @@ const AL=[
  {c:'DLH',iata:'LH',name:'Lufthansa',w:1,types:['A333'],use:'intl',tail:'#0a1d3d',stripe:'#f9b000',body:'#f2f3f5'},
  {c:'EIN',iata:'EI',name:'Aer Lingus',w:1,types:['A21N'],use:'intl',tail:'#00856f',stripe:'#00856f',body:'#f2f3f5'},
  {c:'QTR',iata:'QR',name:'Qatar Airways',w:1,types:['B788'],use:'intl',tail:'#5c0632',stripe:'#5c0632',body:'#e8e6e4'},
- {c:'AAL',iata:'AA',name:'American Airlines',w:2,types:['B772','B788'],use:'intl',tail:'#9fb3c8',stripe:'#c8102e',body:'#d9dde1'}
+ {c:'AAL',iata:'AA',name:'American Airlines',w:2,types:['B772','B788'],use:'intl',tail:'#9fb3c8',stripe:'#c8102e',body:'#d9dde1'},
+ /* UPS flies only its own night schedule on the cargo ramp (below), so it never comes up as a passenger airline */
+ {c:'UPS',iata:'5X',name:'UPS Airlines',w:0,types:['B763','B752','A306'],use:'ups',tail:'#351c15',stripe:'#ffb500',body:'#4a2c1f',cargo:true}
 ];
-const CITIES={aa:['Charlotte','Dallas–Fort Worth','Chicago O’Hare','Miami','Phoenix','Orlando','Boston','Los Angeles','Tampa','Fort Lauderdale','Atlanta','Nashville','Denver','Las Vegas','San Juan'],reg:['Pittsburgh','Rochester','Syracuse','Norfolk','Hartford','Burlington','Raleigh–Durham','Columbus','Richmond','Portland, Maine','Albany','Charleston'],low:['Orlando','Denver','Atlanta','Chicago Midway','Nashville','Houston','Tampa','Fort Myers','Las Vegas','Newark','Detroit','Minneapolis','Boston','Seattle'],intl:['London Heathrow','Frankfurt','Dublin','Doha','Madrid','Rome','Paris','Zurich','Lisbon','Munich']};
+const UPS=AL[AL.length-1];
+const CITIES={ups:['Louisville','Rockford','Ontario','Columbia','Dallas–Fort Worth','Hartford','Portland, Maine','Manchester','Burlington','Miami','Albany'],aa:['Charlotte','Dallas–Fort Worth','Chicago O’Hare','Miami','Phoenix','Orlando','Boston','Los Angeles','Tampa','Fort Lauderdale','Atlanta','Nashville','Denver','Las Vegas','San Juan'],reg:['Pittsburgh','Rochester','Syracuse','Norfolk','Hartford','Burlington','Raleigh–Durham','Columbus','Richmond','Portland, Maine','Albany','Charleston'],low:['Orlando','Denver','Atlanta','Chicago Midway','Nashville','Houston','Tampa','Fort Myers','Las Vegas','Newark','Detroit','Minneapolis','Boston','Seattle'],intl:['London Heathrow','Frankfurt','Dublin','Doha','Madrid','Rome','Paris','Zurich','Lisbon','Munich']};
 const wsum=AL.reduce((s,a)=>s+a.w,0);
 const pickAirline=()=>{let x=Math.random()*wsum;for(const a of AL){x-=a.w;if(x<=0)return a}return AL[0]};
-const usable={aa:['aa','intl'],intl:['intl','aa'],low:['low'],reg:['reg','aa']};
+const usable={ups:[],aa:['aa','intl'],intl:['intl','aa'],low:['low'],reg:['reg','aa']};
 const pierOk=(al,g)=>(usable[al.use].includes(g.pier.use)||(al.use==='aa'&&g.pier.use==='reg'&&Math.random()<.2))&&al.types.some(t=>fits(g,t));
 buildGates();
 
@@ -344,14 +347,14 @@ const smooth=pts=>{let p=pts;for(let k=0;k<2;k++){const q=[p[0]];for(let i=0;i<p
 const leg=(pts,o)=>{const L=[0];for(let i=1;i<pts.length;i++)L.push(L[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));return Object.assign({pts,L,len:L[L.length-1]},o)};
 const legPos=(lg,s)=>{s=clamp(s,0,lg.len);let i=1;while(i<lg.L.length-1&&lg.L[i]<s)i++;const t=(s-lg.L[i-1])/((lg.L[i]-lg.L[i-1])||1),a=lg.pts[i-1],b=lg.pts[i];return[lerp(a[0],b[0],t),lerp(a[1],b[1],t),Math.atan2(b[1]-a[1],b[0]-a[0])]};
 
-const tname=g=>'gate '+g.ref+', '+g.pier.name;
+const tname=g=>g.cargo?'the UPS ramp, stand '+g.n:'gate '+g.ref+', '+g.pier.name;
 /* The 3D view knows the real taxiways, so there routeTaxi re-draws each simulated taxi leg along them: the legs above
    are laid out on the flat map's simplified taxiways, which in 3D would cut across the grass. Where a leg ends at a
    gate or at a takeoff spot that point stays put; elsewhere it moves onto the nearest taxiway. Runway crossings and
    holds are kept, at the spot where the new route actually crosses. */
 let routeTaxi=null,replanTaxi=null;
 function fitTaxi(legs){if(!routeTaxi)return legs;
- const fixed=lg=>!lg||!lg.taxi||lg.rev||/^Parking/.test(lg.label);
+ const fixed=lg=>!lg||!lg.taxi||lg.rev||lg.own||/^Parking/.test(lg.label);
  for(let i=0;i<legs.length;i++){const lg=legs[i];if(fixed(lg))continue;
   const pv=legs[i-1],a=pv?pv.pts[pv.pts.length-1]:lg.pts[0],b=lg.pts[lg.pts.length-1],path=routeTaxi(a,b,!fixed(legs[i+1])&&!(legs[i+1]&&legs[i+1].air),lg);
   if(!path){if(Math.hypot(lg.pts[0][0]-a[0],lg.pts[0][1]-a[1])>.5)lg.pts=[a,...lg.pts]}else lg.pts=path;
@@ -361,6 +364,7 @@ function fitTaxi(legs){if(!routeTaxi)return legs;
    if(cu===null){lg.cross=null;lg.hold=null}else{lg.cu=cu;lg.hold=()=>rwBusy(r,cu)||!!(lg.room&&lg.room())}}}
  return legs}
 function arrLegs(p){
+ if(p.gate.cargo)return upsArrLegs(p);
  const g=p.gate,A=arrRw(),d=A.d,T=A.T+d*(A.disp||0),Vr=A.V,td=[T+d*380,Vr],n=A.name;
  let ex=T+d*clamp(d*(g.u-d*180-T),1450,2350);
  /* keep clear of the taxiway where departures line up to cross this runway: turn off an exit before it if the
@@ -409,7 +413,8 @@ function parkPos(p){const g=p.gate,k=parkK(g,p.type)??(TYPES[p.type]||TYPES.A320
 function standPath(g,pp){const k=(pp[0]-g.P[0])*g.ns[0]+(pp[1]-g.P[1])*g.ns[1];
  const mid=g.lead.filter(q=>(q[0]-g.P[0])*g.ns[0]+(q[1]-g.P[1])*g.ns[1]>k+3).reverse();return[g.Q,...mid,pp]}
 function depLegs(p){
- const g=p.gate,legs=[],D_=depRw(),d=D_.d,T=D_.T,Vr=D_.V,n=D_.name,hu=T+d*150,lu=T+d*170;
+ if(p.gate.cargo)return upsDepLegs(p);
+ const g=p.gate,legs=[],D_=depRw(),d=D_.d,T=D_.T,Vr=D_.V,n=D_.name,hu=T+d*150;
  legs.push(leg(smooth(standPath(g,parkPos(p))).reverse(),{v:1.4,acc:.4,label:'Pushing back',rev:true,taxi:true,stop:true,after:7,hold:()=>pushBusy(p,g.Q),wait:'Waiting to push back'}));
  let hold;
  if(Vr===V1){
@@ -424,8 +429,12 @@ function depLegs(p){
   legs.push(leg(smooth([[cu,V1+70],[cu,V1],[cu,VM],[hw,VM],[hw,V2+75]]),need?{v:8,acc:1.2,label:'Crossing '+X.name,taxi:true,stop:true,cross:R1,cu,hold:()=>rwBusy(R1,cu)||p.limX<170,room:()=>p.limX<170,wait:'Holding short of '+X.name}:{v:8,acc:1.2,label:'Taxiing to runway '+n,taxi:true,stop:true}));
   hold=[hw,V2+75];
  }
- const lu2=Vr===V1?lu:T+d*470;
- legs.push(leg(smooth(Vr===V1?[hold,[T+d*110,Vr+20],[lu,Vr]]:[hold,[lu2+d*20,Vr+25],[lu2,Vr]]),{v:4,acc:1,label:'Lining up on '+n,taxi:true,hold:()=>depBusy(D_),wait:'Holding short of '+n,onStart:()=>{lastTakeoff=simT}}));
+ return depTail(legs,D_,hold);
+}
+/* the end of every departure: from the hold, line up and take off (sg -1: holding on the runway's south side) */
+function depTail(legs,D_,hold,sg=1){
+ const d=D_.d,T=D_.T,Vr=D_.V,n=D_.name,lu=T+d*170,lu2=Vr===V1?lu:T+d*470;
+ legs.push(leg(smooth(Vr===V1?[hold,[T+d*110,Vr+20*sg],[lu,Vr]]:[hold,[lu2+d*20,Vr+25*sg],[lu2,Vr]]),{v:4,acc:1,label:'Lining up on '+n,taxi:true,hold:()=>depBusy(D_),wait:'Holding short of '+n,onStart:()=>{lastTakeoff=simT}}));
  /* the takeoff roll runs straight down the runway centreline; the plane lifts off about 1.2 km along and holds
     runway heading to 2.4 km before it eases into its turn out, so it never drifts sideways onto the grass */
  const tkOff=-(d<0?1600:900),tkPts=[[lu2,Vr],[lu2+d*2400,Vr]];
@@ -439,6 +448,69 @@ function depLegs(p){
  for(const lg of[lgU,lgT]){const L=[0];for(let k=1;k<lg.pts.length;k++)L.push(L[k-1]+Math.hypot(lg.pts[k][0]-lg.pts[k-1][0],lg.pts[k][1]-lg.pts[k-1][1]));lg.L=L;lg.len=L[L.length-1]}
  return legs;
 }
+/* ---------- UPS night flights ----------
+   PHL is one of UPS's regional air hubs, and its brown jets work the cargo ramp south of runway 9R/27L late at night.
+   The ramp's stands are the map's unnamed stands there, in two rows that face each other: the north row is reached from
+   the lane along the ramp's north edge, the south row from a lane along its south edge, around the ramp's west end.
+   UPS planes use 9R/27L, whichever way the airport is flowing (or the runway everyone else uses while it is closed),
+   and reach the ramp along taxiway U, which crosses 9R/27L just east of the ramp. They fly from 9:30 PM to 6 AM; by
+   day the ones on the ramp stay parked. */
+const UPS_U=-534,UPS_N=-950,UPS_S=-1175,UPS_W=-1200;
+/* the turn-offs from 9R/27L onto taxiway U, from the map data: the first for planes landing west on 27L, the second for 9R */
+const UPS_EXIT={'-1':[[-466,-713],[-496,-716],[-504,-717],[-516,-724],[-521,-728],[-530,-740],[-532,-748],[-534,-757]],
+ '1':[[-596,-713],[-568,-716],[-553,-723],[-546,-730],[-540,-738],[-534,-752]]};
+const UPSG=[];
+{const MID=(UPS_N+UPS_S)/2;
+ for(const f of D.cargo||[]){let pp=[];for(let i=0;i<f.length;i+=2)pp.push([f[i]/2,f[i+1]/2]);if(pp.length<2)continue;
+  const a=pp[0],b=pp[pp.length-1];if(Math.abs(b[1]-a[1])<Math.abs(b[0]-a[0])||Math.min(a[0],b[0])>UPS_U-45)continue;
+  /* the stop end is the one nearer the middle of the ramp; the lead-in line curves in from the lane at the other */
+  if(Math.abs(a[1]-MID)<Math.abs(b[1]-MID))pp.reverse();
+  const S=pp[pp.length-1],Bk=pp[pp.length-2],l=Math.hypot(S[0]-Bk[0],S[1]-Bk[1])||1,ns=[(Bk[0]-S[0])/l,(Bk[1]-S[1])/l],north=S[1]>MID,lane=north?UPS_N:UPS_S;
+  const Q=[S[0]+ns[0]*(lane-S[1])/ns[1],lane];
+  UPSG.push({cargo:true,north,P:S,ns,lead:pp.slice(0,-1).reverse(),Q,fw:0,occ:null,near:[],reach:(Q[0]-S[0])*ns[0]+(Q[1]-S[1])*ns[1]-3,pier:{name:'UPS ramp',use:'ups'},u:Q[0]})}
+ UPSG.sort((a,b)=>b.north-a.north||a.P[0]-b.P[0]);
+ UPSG.forEach((g,i)=>{g.n=i+1;g.ref='UPS '+(i+1);g.maxSpan=Math.min(80,...UPSG.filter(h=>h!==g&&h.north===g.north).map(h=>Math.abs(h.P[0]-g.P[0])))-3})}
+/* across the ramp between the foot of taxiway U and a stand's lane */
+const upsIn=g=>g.north?[g.Q]:[[UPS_W,UPS_N],[UPS_W,UPS_S],g.Q];
+/* the runway UPS uses: 9R/27L the way the airport is flowing, or, while that is closed, the one the others use */
+const upsRw=R=>{const s=RWY[R().d<0?'27L':'9R'];return rwClosed(s.name)?R():s};
+function upsArrLegs(p){
+ const g=p.gate,A=upsRw(arrRw),d=A.d,T=A.T+d*(A.disp||0),Vr=A.V,n=A.name,td=[T+d*380,Vr],legs=[],X2=RWY[d<0?'27L':'9R'].name;
+ legs.push(leg([[T-d*9500,Vr],td],{v:72,vEnd:66,acc:.6,air:true,glide:A,label:'On approach to '+n}));
+ if(Vr===V2){const X=UPS_EXIT[d],ex=X[0][0];
+  legs.push(leg([td,[ex,Vr]],{v:14,acc:2.4,label:'Landing on '+n,roll:A}));
+  legs.push(leg(smooth([[ex,Vr],...X.slice(1),[UPS_U,UPS_N],...upsIn(g)]),{v:9,acc:1.2,label:'Taxiing to '+tname(g),taxi:true,own:true}));
+ }else{const ex=T+d*1700;
+  legs.push(leg([td,[ex,Vr]],{v:14,acc:2.4,label:'Landing on '+n,roll:A}));
+  legs.push(leg(smooth([[ex,Vr],[ex+d*120,Vr-60],[ex+d*120,VM],[UPS_U,VM],[UPS_U,V2+150]]),{v:9,acc:1.2,label:'Taxiing to '+tname(g),taxi:true,stop:true}));
+  legs.push(leg([[UPS_U,V2+150],[UPS_U,V2],[UPS_U,V2-55]],{v:8,acc:1.2,label:'Crossing '+X2,taxi:true,own:true,cross:R2,cu:UPS_U,hold:()=>rwBusy(R2,UPS_U)||p.limX<170,room:()=>p.limX<170,wait:'Holding short of '+X2}));
+  legs.push(leg(smooth([[UPS_U,V2-55],[UPS_U,UPS_N],...upsIn(g)]),{v:9,acc:1.2,label:'Taxiing to '+tname(g),taxi:true,own:true}));
+ }
+ legs.push(leg(smooth(standPath(g,parkPos(p))),{v:3,acc:.8,label:'Parking at '+tname(g),taxi:true,stop:true}));
+ for(const l of legs)l.kind='arr';
+ return fitTaxi(legs)}
+function upsDepLegs(p){
+ const g=p.gate,D_=upsRw(depRw),d=D_.d,T=D_.T,n=D_.name,X2=RWY[d<0?'27L':'9R'].name,legs=[];
+ legs.push(leg(smooth(standPath(g,parkPos(p))).reverse(),{v:1.4,acc:.4,label:'Pushing back',rev:true,taxi:true,stop:true,after:7,hold:()=>pushBusy(p,g.Q),wait:'Waiting to push back'}));
+ legs.push(leg(smooth([...upsIn(g).reverse(),[UPS_U,UPS_N],[UPS_U,V2-55]]),{v:9,acc:1.2,label:'Taxiing to runway '+n,taxi:true,stop:true,own:true}));
+ legs.push(leg([[UPS_U,V2-55],[UPS_U,V2],[UPS_U,V2+150]],{v:8,acc:1.2,label:'Crossing '+X2,taxi:true,stop:true,own:true,cross:R2,cu:UPS_U,hold:()=>rwBusy(R2,UPS_U)||p.limX<170,room:()=>p.limX<170,wait:'Holding short of '+X2}));
+ /* then to the hold: the north side of 9R/27L, or, for the other runway, its south side */
+ const hw=D_.V===V2?T+d*480:T+d*150,hold=D_.V===V2?[hw,V2+75]:[hw,V1-75];
+ legs.push(leg(smooth([[UPS_U,V2+150],[UPS_U,VM],[hw,VM],hold]),{v:9,acc:1.2,label:'Taxiing to runway '+n,taxi:true,stop:true}));
+ return depTail(legs,D_,hold,D_.V===V2?1:-1)}
+let upsN=false,upsNT=-1e9,upsNext=40;
+const upsNight=()=>{const m=nyParts(simNow()+T_SHIFT).min;return m>=21.5*60||m<6*60};
+const upsGate=()=>{const c=UPSG.filter(g=>gateFree(g)&&UPS.types.some(t=>fits(g,t)));return c.length?pick(c):null};
+function upsArrival(dist){const g=upsGate();if(!g)return false;const p=mkPlane(UPS,g,'arr');p.legs=arrLegs(p);
+ p.s=dist!=null?clamp(p.legs[0].len-dist,0,p.legs[0].len-10):0;p.spd=72;planes.push(p);return true}
+/* at night a UPS jet comes in every five to nine minutes, two at most on their way in at once */
+function upsStep(){if(simT-upsNT>=5){upsNT=simT;upsN=upsNight()}
+ if(!upsN||simT<upsNext)return;upsNext=simT+300+Math.random()*240;
+ if(planes.filter(p=>p.cargo&&p.kind==='arr').length<2)upsArrival()}
+function upsInit(){upsN=upsNight();upsNT=simT;upsNext=simT+60;
+ for(const g of UPSG.slice().sort(()=>Math.random()-.5)){if(!gateFree(g)||Math.random()>(upsN?.55:.3)||!UPS.types.some(t=>fits(g,t)))continue;
+  const p=mkPlane(UPS,g,'gate');parkPlane(p);p.dwell=upsN?120+Math.random()*2400:300+Math.random()*1500;planes.push(p)}
+ if(upsN)upsArrival(4000)}
 /* Is anything using runway rw near u: a plane on short final to it, landing or taking off on it
    and not yet past u, or another plane crossing it? */
 function rwBusy(rw,u){
@@ -462,7 +534,7 @@ const freeGate=al=>{const c=GATES.filter(g=>gateFree(g)&&pierOk(al,g));return c.
 const flightNum=al=>al.iata+' '+(al.use==='reg'?4000+Math.floor(Math.random()*1900):al.use==='intl'?(Math.random()<.5?Math.floor(Math.random()*90)+10:700+Math.floor(Math.random()*90)):Math.floor(Math.random()*2800)+100);
 function mkPlane(al,gate,kind){
  const ok=al.types.filter(t=>fits(gate,t)),type=pick(ok.length?ok:al.types),p={id:nextId++,al,type,gate,kind,legs:[],li:0,s:0,spd:0,u:0,v:0,h:0,alt:0,dwell:0,wait:0,num:flightNum(al)};
- p.city=pick(CITIES[al.use]);gate.occ=p;return p;
+ p.city=pick(CITIES[al.use]);p.cargo=!!al.cargo;gate.occ=p;return p;
 }
 /* the next few arrivals are planned ahead (airline, flight, city and the gap before each appears) so the arrivals
    board can list them before they reach the model; APPR is how long a new arrival takes to reach the runway */
@@ -483,15 +555,16 @@ function startDeparture(p){depInfo(p);p.kind='dep';p.city=p.nextCity;p.depGate=p
 function initTraffic(){
  const order=GATES.slice().sort(()=>Math.random()-.5);
  for(const g of order){if(gateFree(g)&&Math.random()<.4){let al;for(let k=0;k<12;k++){al=pickAirline();if(pierOk(al,g))break}if(!pierOk(al,g))continue;const p=mkPlane(al,g,'gate');parkPlane(p);p.dwell=30+Math.random()*1800;planes.push(p)}}
- spawnArrival(1500);spawnArrival(6000);
+ spawnArrival(1500);spawnArrival(6000);upsInit();
 }
 
 function step(dt){
  simT+=dt;
  if(simT-sepT>=.5){sepT=simT;separate()}
  if(simT-lastArrSpawn>nextArr&&!arrJam()){lastArrSpawn=simT;const q=arrQ();if(spawnArrival(null,q[0]))q.shift();nextArr=arrQ()[0].gap}
+ upsStep();
  for(const p of planes){
-  if(p.kind==='gate'){p.dwell-=dt;if(p.dwell<=0)startDeparture(p);continue}
+  if(p.kind==='gate'){if(p.cargo&&!upsN)continue;p.dwell-=dt;if(p.dwell<=0)startDeparture(p);continue}
   const lg=p.legs[p.li];if(!lg){p.dead=true;continue}
   if(!p.begun){if(lg.hold&&lg.hold()){p.spd=0;p.waiting=lg.wait;setPose(p,lg);continue}p.waiting=null;p.begun=true;if(lg.onStart)lg.onStart()}
   if(p.pause>0){p.pause-=dt;continue}
@@ -509,13 +582,13 @@ function step(dt){
    if(lg.stop&&p.spd>0.6&&!lg.takeoff){continue}
    p.s=0;p.li++;p.begun=false;if(lg.after)p.pause=lg.after;
    if(lg===p.legs[p.legs.length-1]){
-    if(p.kind==='arr'){parkPlane(p);p.dwell=240+Math.random()*420;p.arrT=simNow();p.arrNum=p.num;p.arrCity=p.city}
+    if(p.kind==='arr'){parkPlane(p);p.dwell=p.cargo?1500+Math.random()*2100:240+Math.random()*420;p.arrT=simNow();p.arrNum=p.num;p.arrCity=p.city}
     else p.dead=true;
    }
    if(p.kind==='dep'&&p.li===2&&p.gate){p.gate.occ=null;p.gate=null}
   }
   if(p.kind==='dep'&&p.alt>2&&!p.offT)p.offT=simNow();if(p.kind==='arr'&&!p.landT&&p.alt<=2&&!(lg.glide||lg.air))p.landT=simNow();
-  if(p.kind==='dep'&&p.alt>900){p.dead=true;BOARD_DONE.push({t:p.std||p.offT,num:p.num,city:p.city,gate:p.depGate||'',off:p.offT||simNow()})}
+  if(p.kind==='dep'&&p.alt>900){p.dead=true;if(!p.cargo)BOARD_DONE.push({t:p.std||p.offT,num:p.num,city:p.city,gate:p.depGate||'',off:p.offT||simNow()})}
  }
  planes=planes.filter(p=>!p.dead);
  while(BOARD_DONE.length&&simNow()-BOARD_DONE[0].off>10*60000)BOARD_DONE.shift();
@@ -617,12 +690,12 @@ function separate(){
 /* hold new arrivals back while one that has landed is stuck on its runway */
 function arrJam(){for(const q of planes){if(q.live||q.kind!=='arr')continue;const lg=q.legs[q.li];if(lg&&(lg.roll||(lg.taxi&&clearD(q)>0))&&q.spd<1)return true}return false}
 /* departures on their way out but not yet lined up: past a handful, the rest wait at the gate, so the queue for the
-   runway doesn't fill the taxiways arrivals need to reach the terminals */
-const depQueue=()=>{let n=0;for(const q of planes){if(q.live||q.kind!=='dep')continue;const lg=q.legs[q.li];if(lg&&lg.taxi&&!lg.rev&&!/^Lining/.test(lg.label))n++}return n};
+   runway doesn't fill the taxiways arrivals need to reach the terminals (UPS counts its own, two at a time) */
+const depQueue=(cargo=false)=>{let n=0;for(const q of planes){if(q.live||q.kind!=='dep'||!!q.cargo!==cargo)continue;const lg=q.legs[q.li];if(lg&&lg.taxi&&!lg.rev&&!/^Lining/.test(lg.label))n++}return n};
 /* push back only when no plane is close to, or about to taxi past, the spot behind the gate */
 /* a departure still standing at its stand, not yet pushing back: it is parked, like a plane at the gate, so it is in nobody's way */
 const atStand=p=>p.kind==='dep'&&p.li===0&&!p.begun;
-function pushBusy(p,Q){if(depQueue()>=5)return true;for(const q of planes){if(q===p||q.live||q.kind==='gate'||atStand(q)||!(q.ground||q.kind==='dep'&&q.begun))continue;
+function pushBusy(p,Q){if(p.cargo?depQueue(true)>=2:depQueue()>=5)return true;for(const q of planes){if(q===p||q.live||q.kind==='gate'||atStand(q)||!(q.ground||q.kind==='dep'&&q.begun))continue;
  if(Math.hypot(q.u-Q[0],q.v-Q[1])<70)return true;
  if(q.A)for(const t of q.A){if(t[2]>250)break;if(Math.hypot(t[0]-Q[0],t[1]-Q[1])<SEP_C+10)return true}}
  return false}
@@ -643,7 +716,18 @@ const NYF=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hour12:fa
 let SIMLEAD=0;
 /* the simulation's own clock, for everything that moves or blinks: the real time plus that lead, and seconds of simulated time */
 const simNow=()=>Date.now()+SIMLEAD;let SIMT=0;
-const nyParts=()=>{const d=new Date(simNow()),f=NYF.formatToParts(d);const o={};for(const x of f)o[x.type]=x.value;return{wd:o.weekday,min:(+o.hour%24)*60+ +o.minute+(+o.second+d.getMilliseconds()/1000)/60}};
+/* ?t=21:30 shows the model at that time of day: the sky, the lights and the night flights (not the trains or the boards) */
+const T_SHIFT=(()=>{const m=(new URLSearchParams(location.search).get('t')||'').match(/^(\d{1,2}):(\d{2})$/);if(!m)return 0;const pt=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'numeric',hourCycle:'h23'}).formatToParts(new Date());const cur=+pt.find(x=>x.type==='hour').value*60+ +pt.find(x=>x.type==='minute').value;return((+m[1])*60+ +m[2]-cur)*60000})();
+/* holiday lights: from the day after Thanksgiving through January 6, by the date in Philadelphia (?holiday=1 or 0 forces them on or off) */
+const HOLIDAY=(()=>{const q=new URLSearchParams(location.search).get('holiday');if(q!==null)return q!=='0';
+ const o={};for(const x of new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'numeric',month:'numeric',day:'numeric'}).formatToParts(new Date(simNow()+T_SHIFT)))o[x.type]=+x.value;
+ if(o.month===12||o.month===1&&o.day<=6)return true;if(o.month!==11)return false;
+ const thu=1+(4-new Date(o.year,10,1).getDay()+7)%7+21;return o.day>thu})();
+/* the holiday tree's spot: the lawn in front of the terminals, northwest of the tower */
+const XTREE_AT=D.tower?[D.tower[0]-58,D.tower[1]+62]:null;
+/* a string of holiday bulbs: red, green, gold, blue, white */
+const BULBS=[[255,60,50],[60,220,90],[255,190,40],[70,130,255],[255,240,220]];
+const nyParts=(t=simNow())=>{const d=new Date(t),f=NYF.formatToParts(d);const o={};for(const x of f)o[x.type]=x.value;return{wd:o.weekday,min:(+o.hour%24)*60+ +o.minute+(+o.second+d.getMilliseconds()/1000)/60}};
 /* Simulated mode: Depart sends a train standing at a station on its way now. It moves that train's whole run earlier
    by the wait it had left, so it keeps the timetable's running times from there on. A train waiting to turn back at
    Terminals E & F leaves as its next run toward Center City. */
@@ -1077,13 +1161,13 @@ const hhmm=t=>new Date(t).toLocaleTimeString('en-US',{timeZone:'America/New_York
 function arrEta(p){const L=p.legs;let r=0;const lg=L[p.li];if(!lg)return simNow();r+=lg.len-p.s;for(let i=p.li+1;i<L.length;i++){if(!(L[i].air||L[i].glide))break;r+=L[i].len}return simNow()+r/Math.max(p.spd,70)*1000}
 function boardRows(kind){const now=simNow(),R=[];
  if(kind==='dep'){
-  for(const p of planes){if(p.live)continue;
+  for(const p of planes){if(p.live||p.cargo)continue;
    if(p.kind==='gate'){depInfo(p);const m=(p.std-now)/60000;R.push({t:p.std,num:p.nextNum,city:p.nextCity,gate:p.gate.ref,st:m>12?'On time':m>4?'Boarding':'Final call',c:m>12?'ok':m>4?'go':'last'})}
    else if(p.kind==='dep'){const lg=p.legs[p.li]||{},st=p.alt>2?'Departed':lg.takeoff?'Taking off':atStand(p)?'Doors closed':p.li===0?'Pushing back':'Taxiing';
     R.push({t:p.std||now,num:p.num,city:p.city,gate:p.depGate||'',st,c:p.alt>2?'gone':'go'})}}
   for(const d of BOARD_DONE)R.push({t:d.t,num:d.num,city:d.city,gate:d.gate,st:'Departed',x:hhmm(d.off),c:'gone'})}
  else{
-  for(const p of planes){if(p.live)continue;
+  for(const p of planes){if(p.live||p.cargo)continue;
    if(p.kind==='arr'){const air=p.alt>2,lg=p.legs[p.li]||{};if(air||lg.glide){if(!p.eta||Math.abs(arrEta(p)-p.eta)>90000)p.eta=arrEta(p);const m=(p.eta-now)/60000;R.push({t:p.eta,num:p.num,city:p.city,gate:p.gate?p.gate.ref:'',st:m<2?'Landing':'On time',c:m<2?'go':'ok'})}
     else R.push({t:p.landT||now,num:p.num,city:p.city,gate:p.gate?p.gate.ref:'',st:'Landed',x:hhmm(p.landT||now),c:'go'})}
    else if(p.kind==='gate'&&p.arrT&&now-p.arrT<15*60000)R.push({t:p.arrT,num:p.arrNum,city:p.arrCity,gate:p.gate.ref,st:'At gate',c:'gone'})}
@@ -1363,7 +1447,8 @@ function drawShip2D(c,S,night){const K_=SHIPK[S.k],L=K_.L,B=K_.B,h=L/2,b=B/2,hc=
   dot(h-B*.6,-b+1,'#ff3b30',2.2);dot(h-B*.6,b-1,'#33e07a',2.2);dot(h*.4,0,'#fffbe8',2.4);dot(-h+6,0,'#fffbe8',2.2);c.globalAlpha=1}}
 const ROWS=[];for(let u=-2900;u<3600;u+=70){const tv=TOPV(u)+60;for(let v=tv-tv%46+46;v<2600;v+=46){if(rnd()<.12)continue;const off=(Math.floor(v/46)%2)*30;const L=40+rnd()*26;ROWS.push([u+off,v,L,14,rnd()])}}
 const TREES=[];for(let i=0;i<900;i++){const u=-3600+rnd()*1900,v=V2-200+rnd()*2400;TREES.push([u,v,6+rnd()*9,rnd()])}
-const SHORE=[];for(let u=-4200;u<=4200;u+=300)SHORE.push([u,V2-330-Math.sin(u/900)*40-(u>1800?(u-1800)*.18:0)]);
+/* the river's edge, which bends south around the UPS cargo ramp */
+const SHORE=[];for(let u=-4200;u<=4200;u+=100)SHORE.push([u,V2-330-Math.sin(u/900)*40-(u>1800?(u-1800)*.18:0)-250*Math.exp(-Math.pow((u+820)/700,4))]);
 
 /* Philadelphia's big sports venues, miles off: drawn where they stand, lit after dark, and marked at the edge of
    the map with a tag that takes you to them. Outlines from OpenStreetMap (tools/build-stadiums.py). */
@@ -1445,17 +1530,20 @@ function drawStatic(){
  c.fillStyle='#4c86a8';c.beginPath();c.moveTo(-10,H+10);SHORE.forEach(p=>c.lineTo(sx(p[0]),sy(p[1])));c.lineTo(W+10,H+10);c.closePath();c.fill();
  c.strokeStyle='rgba(255,255,255,.18)';c.lineWidth=1;for(let i=0;i<14;i++){const v=V2-420-i*90;line(c,[[-4200,v],[4200,v-120]]);c.setLineDash([18,40+i*3]);c.stroke()}c.setLineDash([]);
  // airfield grass
- const G=[[R2.a[0]-260,V2-260],[TH27R[0]+300,V2-260],[RW[0].b[0]+260,V1+150]];for(let u=RW[0].b[0]+200;u>=R2.a[0]-260;u-=150)G.push([u,TOPV(u)-110]);
+ const G=[[R2.a[0]-260,V2-260],[-1480,V2-260],[-1380,-1250],[-260,-1250],[-160,V2-260],[TH27R[0]+300,V2-260],[RW[0].b[0]+260,V1+150]];for(let u=RW[0].b[0]+200;u>=R2.a[0]-260;u-=150)G.push([u,TOPV(u)-110]);
  c.fillStyle='#86b35f';poly(c,G);c.fill();
  c.save();poly(c,G);c.clip();c.fillStyle='rgba(255,255,255,.06)';for(let v=V2-260;v<2000;v+=60){if(Math.floor(v/60)%2)continue;poly(c,[[-4000,v],[4000,v],[4000,v+30],[-4000,v+30]]);c.fill()}c.restore();
  // aprons
  c.fillStyle='#cdc8bd';for(const a of APR){poly(c,a);c.fill()}
+ for(const f of D.cargoApron||[]){const a=[];for(let i=0;i<f.length;i+=2)a.push([f[i]/2,f[i+1]/2]);poly(c,a);c.fill()}
  // taxiways
  const tw=(pts,w=23)=>{line(c,pts);c.strokeStyle='#8c8f91';c.lineWidth=Math.max(2,w*cam.z);c.lineJoin='round';c.stroke();line(c,pts);c.strokeStyle='#e9c341';c.lineWidth=Math.max(.6,.9*cam.z);c.stroke()};
  tw([[R1.a[0]+60,VN],[TH27R[0]-40,VN]]);tw([[R1.a[0]+80,VL],[crossU+260,VL]]);tw([[R2.a[0]+80,VM],[TH27L[0]-60,VM]]);
  for(let u=-2400;u<=TH27R[0]-300;u+=420){tw([[u,V2],[u,V1]]);tw([[u,V1],[u,VN]])}
  for(const u of[-1900,-1100,-300,500,crossU])tw([[u,VN],[u,VL]]);
  tw([[TH27L[0]-150,V2],[TH27L[0]-150,VM]]);tw([[R2.a[0]+60,V2],[R2.a[0]+60,VM]]);
+ /* taxiway U down to the UPS ramp, and the ramp's lanes */
+ tw([[UPS_U,VM],[UPS_U,UPS_N],[UPS_W,UPS_N],[UPS_W,UPS_S],[UPS_U-40,UPS_S]]);
  // runways
  for(const r of RW){const dx=r.b[0]-r.a[0],dy=r.b[1]-r.a[1],L=Math.hypot(dx,dy),ux=dx/L,uy=dy/L,nx=-uy*r.w/2,ny=ux*r.w/2;
   poly(c,[[r.a[0]+nx,r.a[1]+ny],[r.b[0]+nx,r.b[1]+ny],[r.b[0]-nx,r.b[1]-ny],[r.a[0]-nx,r.a[1]-ny]]);c.fillStyle='#3f4347';c.fill();
@@ -1510,12 +1598,21 @@ function drawStatic(){
  const ws=[TH27R[0]-600,V1-90],wa=((+wdir||0)+180-75.6)*R,wx=Math.sin(wa),wy=Math.cos(wa);
  c.strokeStyle='#555';c.lineWidth=1.2;c.beginPath();c.moveTo(sx(ws[0]),sy(ws[1]));c.lineTo(sx(ws[0]),sy(ws[1],10));c.stroke();
  c.fillStyle='#ff7a1a';c.beginPath();c.moveTo(sx(ws[0]),sy(ws[1],10)-2);c.lineTo(sx(ws[0])+wx*12,sy(ws[1],10)-wy*12*K);c.lineTo(sx(ws[0]),sy(ws[1],10)+2);c.fill();
+ // the holiday tree on the lawn by the tower
+ if(HOLIDAY&&XTREE_AT){const[u,v]=XTREE_AT,x=sx(u);c.fillStyle='#5a3d27';c.fillRect(x-1.2*cam.z,sy(v,5),2.4*cam.z,5*cam.z*LIFT);
+  c.fillStyle='#1e4a2a';for(const[r,h,y]of[[11,13,4],[8.6,11,12],[6,10,19.5],[3.4,7,26]]){c.beginPath();c.moveTo(x-r*cam.z,sy(v,y));c.lineTo(x+r*cam.z,sy(v,y));c.lineTo(x,sy(v,y+h));c.closePath();c.fill()}
+  c.fillStyle='#d9b23a';c.beginPath();c.arc(x,sy(v,34.5),Math.max(1.5,1.8*cam.z),0,7);c.fill()}
  // night lights layer
  const l=lc;l.setTransform(DPR,0,0,DPR,0,0);l.clearRect(0,0,W,H);
  for(const r of RW){if(rwShut(r))continue;const dx=r.b[0]-r.a[0],dy=r.b[1]-r.a[1],L=Math.hypot(dx,dy);for(let s=0;s<=L;s+=60){for(const side of[1,-1]){const u=r.a[0]+dx*s/L-dy/L*r.w/2*side,v=r.a[1]+dy*s/L+dx/L*r.w/2*side;glow(l,sx(u),sy(v),'255,246,214',1.6)}}
   for(const e of[r.a,r.b])for(let k=-3;k<=3;k++)glow(l,sx(e[0]-dy/L*k*8),sy(e[1]+dx/L*k*8),'90,255,120',1.6)}
  for(const v of[VN,VM])for(let u=-2400;u<TH27R[0]-60;u+=55){glow(l,sx(u),sy(v+12),'70,120,255',1.2);glow(l,sx(u),sy(v-12),'70,120,255',1.2)}
- for(const t of TERM){for(let i=0;i<t.p.length;i++){const a=t.p[i],b=t.p[(i+1)%t.p.length],L=Math.hypot(b[0]-a[0],b[1]-a[1]);for(let s=6;s<L;s+=9){const u=lerp(a[0],b[0],s/L),v=lerp(a[1],b[1],s/L);glow(l,sx(u),sy(v,8),'255,200,120',1.3)}}}
+ for(const t of TERM){for(let i=0;i<t.p.length;i++){const a=t.p[i],b=t.p[(i+1)%t.p.length],L=Math.hypot(b[0]-a[0],b[1]-a[1]);for(let s=6;s<L;s+=9){const u=lerp(a[0],b[0],s/L),v=lerp(a[1],b[1],s/L);glow(l,sx(u),sy(v,8),HOLIDAY?BULBS[[0,1,2,4][(s/9|0)%4]].join(','):'255,200,120',1.3)}}}
+ /* holiday strings along the front of about a third of the rowhomes, and the tree's bulbs and star */
+ if(HOLIDAY){for(const r of ROWS){if(r[4]<.35||r[4]>=.68)continue;const x=sx(r[0]),y=sy(r[1])+r[3]*cam.z*K,w=r[2]*cam.z;if(x>W+5||x+w<-5||y<-5||y>H+5)continue;
+   const pal=r[4]<.47?[0,1,2,3]:r[4]<.58?[4]:[3,4],n=Math.max(2,Math.round(w/4));for(let i=0;i<n;i++)glow(l,x+(i+.5)*w/n,y,BULBS[pal[i%pal.length]].join(','),.8)}
+  if(XTREE_AT){const[u,v]=XTREE_AT,x=sx(u);let k=0;for(const[r,h,y0]of[[11,13,4],[8.6,11,12],[6,10,19.5],[3.4,7,26]])for(let t=.15;t<1;t+=.22,k++){const y=y0+h*t*.8,rr=r*(1-t*.8);for(let j=-2;j<=2;j++)glow(l,x+j/2.2*rr*cam.z,sy(v,y),BULBS[(k+j+9)%4].join(','),1)}
+   glow(l,x,sy(v,34.5),'255,220,120',2.6)}}
  for(const r of ROWS){if(r[4]<.35){const x=sx(r[0]+r[2]/2),y=sy(r[1]);if(x>0&&x<W&&y>0&&y<H)glow(l,x,y,'255,190,110',1)}}
  for(const S of STAD2){const x=sx(S.u),y=sy(S.v),m=S.r*cam.z+40;if(x<-m||x>W+m||y<-m||y>H+m)continue;const t=S.kind==='arena'?S.h:S.h*.8,R_=S.kind==='arena'?S.o:S.i;
   if(S.RI){lightBowl(l,S);continue}
@@ -1625,7 +1722,7 @@ function render(now){
 }
 const PS=()=>clamp(.6/cam.z,1,2.4);
 let TR=[];
-function nightFactor(){const d=new Date(simNow()),J=d.getTime()/864e5+2440587.5-2451545,g=(357.529+.98560028*J)*R,q=280.459+.98564736*J,Lm=(q+1.915*Math.sin(g)+.02*Math.sin(2*g))*R,e=23.439*R,dec=Math.asin(Math.sin(e)*Math.sin(Lm)),ra=Math.atan2(Math.cos(e)*Math.sin(Lm),Math.cos(Lm)),gmst=(18.697374558+24.06570982441908*J)%24,ha=(gmst*15-75.24)*R-ra,lat=39.87*R,alt=Math.asin(Math.sin(lat)*Math.sin(dec)+Math.cos(lat)*Math.cos(dec)*Math.cos(ha))/R;return clamp((4-alt)/10,0,1)}
+function nightFactor(){const d=new Date(simNow()+T_SHIFT),J=d.getTime()/864e5+2440587.5-2451545,g=(357.529+.98560028*J)*R,q=280.459+.98564736*J,Lm=(q+1.915*Math.sin(g)+.02*Math.sin(2*g))*R,e=23.439*R,dec=Math.asin(Math.sin(e)*Math.sin(Lm)),ra=Math.atan2(Math.cos(e)*Math.sin(Lm),Math.cos(Lm)),gmst=(18.697374558+24.06570982441908*J)%24,ha=(gmst*15-75.24)*R-ra,lat=39.87*R,alt=Math.asin(Math.sin(lat)*Math.sin(dec)+Math.cos(lat)*Math.cos(dec)*Math.cos(ha))/R;return clamp((4-alt)/10,0,1)}
 
 /* ---------- UI ---------- */
 const selEl=document.getElementById('sel'),listEl=document.getElementById('list'),countsEl=document.getElementById('counts');
