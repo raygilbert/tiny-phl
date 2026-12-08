@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Tiny PHL 3D</title>
-<script>/* phones open the flat map: the 3D view needs a bigger screen. ?3d (the flat map's link back) keeps 3D for the visit. */
-(()=>{try{const q=new URLSearchParams(location.search);if(q.has('3d')){sessionStorage.setItem('tp3d','1');return}if(sessionStorage.getItem('tp3d'))return}catch(e){}
+<script>/* phones open the flat map: the 3D view needs a bigger screen. ?3d (the flat map's link back) keeps 3D for the visit, and so does ?tv, since TV mode is 3D only. */
+(()=>{try{const q=new URLSearchParams(location.search);if(q.has('3d')||q.has('tv')){sessionStorage.setItem('tp3d','1');return}if(sessionStorage.getItem('tp3d'))return}catch(e){}
  const phone=matchMedia('(pointer:coarse)').matches&&Math.min(screen.width,screen.height)<600;if(phone)location.replace('2d/'+location.search+location.hash)})()</script>
 <meta name="description" content="A live 3D model of Philadelphia International. Inspired by Tiny SFO by Eliot Hertenstein.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -85,6 +85,23 @@ code{font-size:11.5px;color:#cfd3d6;word-break:break-all}
 .rfseg{display:none}.is-live .rfseg{display:flex}
 .seg select{font:600 14px/1 var(--cond);background:#000;color:var(--sign);border:1px solid #474c51;border-radius:5px;height:32px;padding:0 6px;cursor:pointer}
 .seg select:focus-visible{outline:2px solid var(--sign)}
+/* TV mode: the panels go, the camera directs itself, and a caption names what is on screen */
+body.tv .top,body.tv .panel,body.tv .dock,body.tv #labels,body.tv #hint{display:none!important}
+body.tv #gl{cursor:none}
+#tvui{position:fixed;inset:0;pointer-events:none;display:none;z-index:5}body.tv #tvui{display:block}
+#tvfade{position:absolute;inset:0;background:#000;opacity:0;transition:opacity .45s}
+#tvfade.on{opacity:1}
+#tvcap{position:absolute;left:max(28px,env(safe-area-inset-left));bottom:max(30px,env(safe-area-inset-bottom));max-width:min(640px,80vw);padding:12px 18px 13px 16px;background:linear-gradient(90deg,rgba(0,0,0,.78),rgba(0,0,0,.5));border-left:4px solid var(--sign);border-radius:3px;transition:opacity .5s,transform .5s}
+body.tv #tvui.ck #tvcap{bottom:auto;top:max(24px,env(safe-area-inset-top))}
+@media (max-width:600px){body.tv #tvui.ck #tvcorner{display:none}}
+#tvcap.hide{opacity:0;transform:translateY(8px)}
+#tvcap .a{font:700 clamp(20px,2.6vw,34px)/1.05 var(--cond);color:var(--sign);letter-spacing:.01em}
+#tvcap .b{font:600 clamp(13px,1.35vw,18px)/1.3 var(--sans);color:var(--ink);margin-top:4px}
+#tvcap .c{font:500 clamp(12px,1.2vw,16px)/1.3 var(--sans);color:var(--muted);margin-top:2px}
+#tvcorner{position:absolute;right:max(24px,env(safe-area-inset-right));top:max(20px,env(safe-area-inset-top));text-align:right;font:600 clamp(13px,1.3vw,17px)/1.35 var(--cond);color:var(--ink);text-shadow:0 1px 3px #000}
+#tvcorner .brand2{font:700 clamp(16px,1.7vw,22px)/1 var(--cond);margin-bottom:4px}#tvcorner .brand2 b{background:var(--sign);color:#111;padding:1px 5px;margin-left:3px}
+#tvcorner .t{color:var(--sign);font-size:1.25em}
+#tvexit{position:absolute;left:50%;top:22px;transform:translateX(-50%);font:500 13px/1 var(--sans);color:#e4e6e8;background:rgba(0,0,0,.6);border-radius:6px;padding:8px 12px;transition:opacity .8s}
 #hint{position:fixed;left:50%;bottom:76px;transform:translateX(-50%);font-size:13px;color:#e4e6e8;background:rgba(0,0,0,.6);border-radius:6px;padding:6px 10px;pointer-events:none;transition:opacity .6s}
 #loading{position:fixed;inset:0;display:grid;place-items:center;background:#0d1013;font:600 18px/1.4 var(--cond);color:var(--muted);transition:opacity .6s;z-index:5}
 #loading b{color:var(--sign)}
@@ -118,6 +135,7 @@ dialog.attr .x{position:absolute;top:10px;right:10px;font:600 14px/1 var(--cond)
 <canvas id="gl" tabindex="0" aria-label="3D model of Philadelphia International Airport with moving aircraft, SEPTA trains, and live weather"></canvas>
 <div id="labels"></div>
 <div id="cockpit" aria-hidden="true"><canvas id="ckc"></canvas></div>
+<div id="tvui" aria-live="polite"><div id="tvfade"></div><div id="tvcorner"><div class="brand2">Tiny<b>PHL</b></div><div class="t" id="tvtime"></div><div id="tvwx"></div></div><div id="tvcap" class="hide"><div class="a" id="tvA"></div><div class="b" id="tvB"></div><div class="c" id="tvC"></div></div><div id="tvexit">Tap or press any key to leave TV mode</div></div>
 <header class="top">
  <a class="brand" href="./" title="Tiny PHL"><span class="l">Tiny</span><span class="r">PHL</span><span class="d">3D</span></a>
  <p class="sub" style="margin:2px 0 0">A live 3D model of Philadelphia International. Inspired by <a href="https://tinysfo.com/">Tiny SFO</a> by Eliot Hertenstein.</p>
@@ -176,6 +194,7 @@ dialog.attr .x{position:absolute;top:10px;right:10px;font:600 14px/1 var(--cond)
  </div>
  <label class="seg rfseg"><span>Update every</span><select id="refresh" aria-label="How often live planes update"></select></label>
  <div class="seg egg"><button id="phanBtn" title="Easter egg: send the big green fan across a runway" aria-label="Easter egg: send the big green fan across a runway"><svg viewBox="0 0 48 48" width="26" height="26" aria-hidden="true"><defs><radialGradient id="pgF" cx=".38" cy=".3" r=".75"><stop offset="0" stop-color="#c3f58a"/><stop offset=".45" stop-color="#5fc743"/><stop offset="1" stop-color="#1f7320"/></radialGradient><radialGradient id="pgS" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#a8ec78"/><stop offset="1" stop-color="#2f8f2c"/></radialGradient><radialGradient id="pgI" cx=".4" cy=".35" r=".65"><stop offset="0" stop-color="#b9783c"/><stop offset="1" stop-color="#5a2f10"/></radialGradient><linearGradient id="pgJ" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f0444c"/><stop offset="1" stop-color="#a50e1b"/></linearGradient></defs><path d="M13.5 9 Q12 4.5 13.8 2.8 Q15.2 5.6 16.8 7 Q17.6 2.6 19.4 1.4 Q20 5 21 7 Q23.4 3.6 25.4 3.4 Q24.6 6.8 24 9.2 Z" fill="#3aa232" stroke="#155a16" stroke-width=".8"/><path d="M33.8 22 L35.4 23.4 Q35.4 23.4 34.5 24 L35.1 26.2 Q35.1 26.2 34.1 26.6 L34.2 28.9 Q34.2 28.9 33.2 29.2 L32.7 31.3 Q32.7 31.3 31.7 31.4 L31.1 33.6 Q31.1 33.6 30.1 33.4 L28.9 35.2 Q28.9 35.2 28 35.1 L26.7 36.8 Q26.7 36.8 25.8 36.5 L24.3 38.1 Q24.3 38.1 23.5 37.6 L21.7 38.6 Q21.7 38.6 20.9 38 L19 39.3 Q19 39.3 18.4 38.3 L16.3 38.5 Q16.3 38.5 15.9 37.7 L13.8 37.8 Q13.8 37.8 13.4 37 L11.3 36.7 Q11.3 36.7 11.1 35.9 L8.8 35.6 Q8.8 35.6 8.9 34.5 L7.1 33.4 Q7.1 33.4 7.2 32.4 L5.1 31.4 Q5.1 31.4 5.5 30.4 L3.7 29 Q3.7 29 4.4 28 L3 26.2 Q3 26.2 3.7 25.4 L2.4 23.4 Q2.4 23.4 3.3 22.7 L2.4 20.6 Q2.4 20.6 3.4 20 L3.3 17.9 Q3.3 17.9 4.1 17.4 L4.2 15.3 Q4.2 15.3 5.1 14.9 L5.6 12.9 Q5.6 12.9 6.4 12.7 L6.9 10.4 Q6.9 10.4 7.9 10.5 L8.9 8.5 Q8.9 8.5 9.9 8.8 L11.3 7.2 Q11.3 7.2 12.2 7.5 L13.7 5.9 Q13.7 5.9 14.5 6.5 L16.3 5.3 Q16.3 5.3 17 6 L19 5.3 Q19 5.3 19.6 6 L21.6 5.6 Q21.6 5.6 22.1 6.3 L24.4 5.7 Q24.4 5.7 24.7 6.7 L26.9 6.9 Q26.9 6.9 27 8 L29.1 8.6 Q29.1 8.6 29.1 9.6 L30.8 10.7 Q30.8 10.7 30.8 11.6 L32.9 12.5 Q32.9 12.5 32.5 13.6 L34.1 15.1 Q34.1 15.1 33.5 16.1 L35.1 17.8 Q35.1 17.8 34.4 18.6 L35.2 20.6Z" fill="url(#pgF)" stroke="#155a16" stroke-width=".8" stroke-linejoin="round"/><path d="M12.6 16.1l-1.4 -0.6M15.2 24.6l-1.5 0.1M17 29.9l-1.1 1.1M25.3 14.6l0.8 -1.2M10 23.7l-1.5 0.1M17.3 29.5l0.1 1.5M11.4 30.4l-1.4 0.5M13.8 17.6l-1.2 -0.9M23.7 25.9l1 1.1M23.3 18.3l1.3 -0.8M20.4 14.3l0.5 -1.4M19.4 16.6l0.4 -1.4M17.6 30.3l-0.7 1.3M16.9 17.6l0.1 -1.5M14.2 16.5l-1.3 -0.7M13.9 21.5l-1.3 -0.7M9.7 25.2l-1.5 0.1M20.8 17l0.6 -1.4M18.3 13.4l-0.3 -1.5M24.5 14.7l1 -1.1M29.3 21.4l1.5 -0.2M14.7 22.2l-1.3 -0.7M25.8 20.2l1.5 -0.3M17.3 14.1l-0.7 -1.3M20.5 15l0.5 -1.4M11.6 27l-1.5 0.3M13.1 16.2l-1.4 -0.6M22.8 29l0.6 1.4M20.7 31.6l0.1 1.5M26 24.9l1.5 -0M22.7 24.3l1.5 0.2M20.9 27.2l1.2 0.9M12.6 24.4l-1.5 0.2M14.6 20.2l-0.8 -1.2M25.8 23l1.5 -0.3M16 24.9l-1.5 0.3M17.6 24.4l-1.2 0.9M25.5 27.4l1.4 0.6M9.9 17.9l-1 -1.1M10.6 27.7l-1.4 0.5M16.3 25.9l-1.1 1M9.4 18.9l-1 -1.1M14.1 19l-0.7 -1.3M22.5 23l1.5 0.1M16 20.4l-1 -1.1M24.1 18.9l1.1 -1M19.8 28.7l-0.5 1.4M11.4 30.1l-1.4 0.5M14.5 19.9l-0.7 -1.3M12.2 23.2l-1.5 0.3M26.4 22.3l1.4 -0.5M15.3 23.5l-1.5 0M13.6 25l-1.5 0.1M19.6 21.9l0.7 -1.3M17.5 33.2l-0.6 1.4M19.1 28.5l0.5 1.4M24.7 22.6l1.5 0.1M10.6 24.4l-1.5 0.1M18.9 19.4l0.3 -1.5M16.6 30.4l-0.2 1.5" stroke="rgba(20,90,20,.35)" stroke-width="0.45" stroke-linecap="round" fill="none"/><path d="M14.4 21.7l-0.3 1.3M11.8 21.5l-0.9 0.9M19.7 17.8l1.3 0.2M22.2 13.8l1.2 -0.6M22.7 17.5l1.3 0M10.3 14.4l-1.1 -0.7M8.7 17.7l-1.3 0.3M10.5 20.9l-0.7 1.1M14 22.9l0.2 1.3M19.3 12.1l0.6 -1.2M14.5 22.9l-0.8 1M19.3 20.7l0.8 1.1M11.6 17.1l-1.2 0.5M10.1 13.9l-1.3 -0.1M16.9 23.1l-0.2 1.3M15.4 16.1l-0.4 -1.2M23.6 16.1l1.3 0.1M22.7 18.9l1.3 0M11.5 11.7l-0.6 -1.2M18.7 19.8l0.4 1.2M19.5 21.3l0.9 1M19.2 21.6l1.1 0.7M19.7 19.6l1.3 0.3M21.4 18.8l1.1 0.7M18 15.3l0.9 -1M13.7 21.8l-0.5 1.2M20.3 15.4l0.9 -1M15 14.5l-0.3 -1.3M8.7 16.8l-1.3 -0.1M13.2 14.6l-0.9 -0.9" stroke="rgba(225,255,190,.45)" stroke-width="0.4" stroke-linecap="round" fill="none"/><path d="M42.8 29.5 L43.6 30.4 Q43.6 30.4 43 30.7 L42.5 32 Q42.5 32 41.7 32.3 L40.6 33.4 Q40.6 33.4 39.7 33.5 L37.9 34.5 Q37.9 34.5 37 34.4 L34.6 34.9 Q34.6 34.9 33.8 34.8 L31.3 35 Q31.3 35 30.6 34.7 L28.1 34.5 Q28.1 34.5 27.7 34.1 L25.6 33.4 Q25.6 33.4 25.3 32.9 L23.7 32 Q23.7 32 23.6 31.5 L22.7 30.4 Q22.7 30.4 22.9 29.9 L22.4 28.6 Q22.4 28.6 23 28.3 L23.7 27 Q23.7 27 24.4 26.8 L25.5 25.6 Q25.5 25.6 26.4 25.5 L28.2 24.6 Q28.2 24.6 29.1 24.6 L31.3 24 Q31.3 24 32.2 24.2 L34.7 24.1 Q34.7 24.1 35.4 24.3 L37.9 24.5 Q37.9 24.5 38.3 24.9 L40.5 25.6 Q40.5 25.6 40.7 26.1 L42.3 27 Q42.3 27 42.3 27.5 L43.6 28.6Z" fill="url(#pgS)" stroke="#155a16" stroke-width=".8" stroke-linejoin="round"/><path d="M33.8 32.1l-0.1 1.3M36.2 30.6l1 0.8M33.8 28.2l0.2 -1.3M32.9 28.8l-0.5 -1.2M36 30.1l1 0.8M34.5 32.3l0.1 1.3M31.3 31.9l0 1.3M33.8 28.8l-0.6 -1.1M39.4 28.8l1.1 -0.7M39 31.5l0.8 1M35.1 28.5l0.7 -1.1M32 30.6l-0.6 1.1M31 28.3l-1.1 -0.7M38.1 31.6l0.7 1.1M35.5 27.7l0.8 -1M28.8 29.2l-1.3 -0.2M33.7 27.6l-0.6 -1.2M37 29.8l1.3 -0.3M37.6 28.2l1.2 -0.5M38.7 29.5l1.2 0.5M30.7 28.2l-1 -0.9M36.2 30.2l1.2 0.4" stroke="rgba(20,90,20,.35)" stroke-width="0.45" stroke-linecap="round" fill="none"/><ellipse cx="41.3" cy="29.3" rx="2.3" ry="3" fill="#2b7f28"/><ellipse cx="41.6" cy="28.6" rx=".9" ry="1.1" fill="#123d12"/><ellipse cx="13.5" cy="19.5" rx="4" ry="4.5" fill="#fbfaf5" stroke="rgba(20,60,20,.6)" stroke-width=".45"/><circle cx="14.6" cy="20.7" r="2.2" fill="url(#pgI)"/><circle cx="14.8" cy="20.9" r="1" fill="#111"/><circle cx="14.1" cy="20.1" r=".55" fill="#fff"/><path d="M9.5 18.9 A4 4.5 0 0 1 17.5 18.9 Q13.5 20.2 9.5 18.9Z" fill="#8fb4f4" stroke="#5677d0" stroke-width=".4"/><path d="M10.5 19.5l-0.5 1.3M12.5 19.9l-0.2 1.3M14.5 19.9l0.2 1.3M16.5 19.5l0.5 1.3" stroke="#1b2a6b" stroke-width=".6" stroke-linecap="round"/><path d="M9.9 14.6 Q13.5 11.8 17.7 14" stroke="#2448b8" stroke-width="2.3" stroke-linecap="round" fill="none"/><ellipse cx="24" cy="18.8" rx="4.3" ry="4.9" fill="#fbfaf5" stroke="rgba(20,60,20,.6)" stroke-width=".45"/><circle cx="25.2" cy="20.1" r="2.4" fill="url(#pgI)"/><circle cx="25.4" cy="20.3" r="1.1" fill="#111"/><circle cx="24.6" cy="19.4" r=".55" fill="#fff"/><path d="M19.7 18.2 A4.3 4.9 0 0 1 28.3 18.2 Q24 19.6 19.7 18.2Z" fill="#8fb4f4" stroke="#5677d0" stroke-width=".4"/><path d="M20.8 18.8l-0.5 1.3M22.9 19.3l-0.2 1.3M25.1 19.3l0.2 1.3M27.2 18.8l0.5 1.3" stroke="#1b2a6b" stroke-width=".6" stroke-linecap="round"/><path d="M20.1 13.5 Q24 10.7 28.5 12.9" stroke="#2448b8" stroke-width="2.3" stroke-linecap="round" fill="none"/><path d="M4 48 C5.5 41.5 11.5 38.4 20 38.4 C28.5 38.4 33.8 41.5 35.5 48 Z" fill="url(#pgJ)" stroke="#5c0710" stroke-width=".7"/><path d="M7.8 42.6 C12 39.6 27.5 39.6 31.8 42.6" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M8.6 41.6 L9.6 39.6 M12 40.2 L12.6 38.2 M27.8 40.2 L27.2 38.2 M31 41.6 L30 39.6" stroke="#4cb83a" stroke-width=".9" stroke-linecap="round"/></svg></button><button id="eagleBtn" title="Easter egg: fly the bald eagle over the airport" aria-label="Easter egg: fly the bald eagle over the airport"><svg viewBox="0 0 48 48" width="26" height="26" aria-hidden="true"><defs><linearGradient id="egH" x1="0" y1="0" x2=".4" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".65" stop-color="#eeebe3"/><stop offset="1" stop-color="#cdc7ba"/></linearGradient><linearGradient id="egB" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd659"/><stop offset=".55" stop-color="#f0ad1c"/><stop offset="1" stop-color="#b9780a"/></linearGradient><linearGradient id="egD" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6a4524"/><stop offset="1" stop-color="#2a180a"/></linearGradient><radialGradient id="egI" cx=".4" cy=".4" r=".6"><stop offset="0" stop-color="#fff2a6"/><stop offset="1" stop-color="#e7b92a"/></radialGradient></defs><path d="M0 48 L0 39 C4 35.5 10 34.5 15 36.5 C20 33.8 27 33 31.5 34.6 C35 36 37.5 40 38.5 48 Z" fill="url(#egD)" stroke="#1c1006" stroke-width=".7"/><path d="M3 43 q3 -2.4 6 0 M8 39.5 q3 -2.4 6 0 M12 44.5 q3 -2.4 6 0 M18 40 q3 -2.4 6 0 M23 44 q3 -2.4 6 0 M26 38.8 q2.6 -2 5 0" stroke="#8a6036" stroke-width=".8" fill="none"/><path d="M6 41.5 C5 31 8.5 18.5 17.5 13 C23 9.6 30.5 9.8 35 13.4 L35.6 22.6 C32.5 26.8 28.5 29.4 24.5 31.4 C21.5 33 19.4 36 18.6 39.8 L16.6 38.2 L15.4 41.4 L13.2 38.8 L11.4 42.2 L9.6 39.2 L7.6 42.6 Z" fill="url(#egH)" stroke="#6f6a60" stroke-width=".7" stroke-linejoin="round"/><path d="M11 21q2 0.4 3.6 1.6M14 25.5q2 0.4 3.6 1.6M10 30q2 0.4 3.6 1.6M15 31q2 0.4 3.6 1.6M18 19q2 0.4 3.6 1.6M20 24.5q2 0.4 3.6 1.6M13 35q2 0.4 3.6 1.6M19 29.5q2 0.4 3.6 1.6M23 22q2 0.4 3.6 1.6" stroke="#c9c3b6" stroke-width=".7" fill="none" stroke-linecap="round"/><path d="M34.2 13.3 C38.6 12 43.4 12.8 45.6 16 C47.4 18.6 47.2 22.6 45.3 25.6 C45 23.8 44.1 22.6 42.6 22.3 L35.4 22.9 Z" fill="url(#egB)" stroke="#7a4d05" stroke-width=".7" stroke-linejoin="round"/><path d="M35.4 22.9 L42.6 22.3 C41.6 24.2 39.4 25.3 36.2 25.3 Z" fill="#d9970f" stroke="#7a4d05" stroke-width=".6"/><path d="M34 13.4 C35.8 12.7 37.4 12.6 38.6 12.9 C38.9 16 38.2 19.6 37.2 22.75 L35.4 22.9 Z" fill="#f4d36a"/><ellipse cx="36.9" cy="16.6" rx="1.1" ry=".6" fill="#3a2205" transform="rotate(-15 36.9 16.6)"/><path d="M43 14.6 C44.6 15.8 45.4 17.8 45.4 20" stroke="#fff3b8" stroke-width=".8" fill="none" stroke-linecap="round" opacity=".8"/><path d="M35.4 22.9 C33.2 23.6 30.8 23.4 29.2 22.4" stroke="#b9780a" stroke-width="1" fill="none" stroke-linecap="round"/><circle cx="28.4" cy="17.4" r="2.6" fill="url(#egI)" stroke="#5c4a10" stroke-width=".5"/><circle cx="29" cy="17.5" r="1.25" fill="#111"/><circle cx="28.3" cy="16.8" r=".5" fill="#fff"/><path d="M24 15.2 C27 13.2 30.8 12.9 33.8 14.3 C31 14.4 28.4 14.9 25.4 16.3 Z" fill="#ffffff"/><path d="M25.4 16.2 C28 15 30.6 14.6 33.2 14.6" stroke="rgba(60,50,30,.55)" stroke-width=".8" fill="none" stroke-linecap="round"/></svg></button></div>
+ <div class="seg"><button id="tvBtn" title="TV mode: the camera tours the airport by itself">TV</button></div>
  <div class="seg" role="group" aria-label="Simulation speed" id="speedSeg">
   <span>Speed</span>
   <button data-s="1" aria-pressed="true">1×</button>
@@ -3490,6 +3509,95 @@ let TRV=[];
 /* ---------- departing planes keep climbing out after the model lets them go ---------- */
 const ghosts=[];
 
+/* ---------- TV mode ----------
+   For a spare screen: the panels go, and the camera directs itself, cutting every 20 to 40 seconds between a landing
+   seen from beside the runway, a ride in the cockpit, a takeoff, the tower's view, a ship or a train, and a slow sweep
+   of the airport (after dark, the UPS ramp and the holiday tree too). A plane on short final gets the next cut. Any
+   tap or key gives the controls back; ?tv opens straight into it. */
+const tv={on:false,shot:null,t:0,last:'',lastLand:-1e9,since:0,lock:null,fs:false,t0:0,capT:0,fov:38,tgt:new THREE.Vector3(),fading:false};
+const tvEl={ui:document.getElementById('tvui'),fade:document.getElementById('tvfade'),cap:document.getElementById('tvcap'),A:document.getElementById('tvA'),B:document.getElementById('tvB'),C:document.getElementById('tvC'),time:document.getElementById('tvtime'),wx:document.getElementById('tvwx'),exit:document.getElementById('tvexit')};
+const tvNight=()=>lastNight>.45;
+const tvObj=p=>planeObj.get(p);
+const tvFwd=o=>new THREE.Vector3(Math.cos(o.rotation.y),0,-Math.sin(o.rotation.y));
+const tvSide=o=>new THREE.Vector3(Math.sin(o.rotation.y),0,Math.cos(o.rotation.y));
+const tvType=p=>p.live?p.desc:(TYPES[p.type]||TYPES.A320)[0];
+function tvPlaneCap(p){const c=status(p)+(p.live||!p.city?'':(p.kind==='arr'?', from ':p.kind==='dep'?', to ':', ')+p.city);return[p.num,[p.al&&p.al.name,tvType(p)].filter(Boolean).join(' · '),c]}
+/* who is doing what right now */
+const tvArr=(lo,hi)=>planes.filter(p=>p.kind==='arr'&&p.alt>lo&&p.alt<hi&&tvObj(p));
+/* rolling, or lined up and about to roll: the camera waits beside the runway for it */
+const tvRoll=()=>planes.filter(p=>{const L=p.legs||[],l=L[p.li],n=L[p.li+1];return p.kind==='dep'&&p.alt<3&&(l&&l.takeoff||n&&n.takeoff&&l&&/^Lining up/.test(l.label||'')&&p.spd>1)&&tvObj(p)});
+const tvTaxi=()=>planes.filter(p=>p.alt<1&&p.spd>3&&p.kind!=='gate'&&!(p.legs&&p.legs[p.li]&&p.legs[p.li].takeoff)&&tvObj(p));
+const tvPick=a=>a[Math.floor(Math.random()*a.length)];
+function camTV(){if(camMode==='cockpit'){camera.up.set(0,1,0);ckEl.classList.remove('on')}camMode='tv';follow=null;tween=null;TOWER.group.visible=true;controls.enabled=false}
+/* a camera parked beside the runway that turns to keep the plane in frame as it goes by, zooming like a spotter's lens */
+function shotTrackside(p,kind){const o=tvObj(p),land=kind==='land';let f=tvFwd(o),sd=tvSide(o),pos;
+ if(land){pos=o.position.clone().addScaledVector(f,clamp(p.alt*19*.6,240,1100)).addScaledVector(sd,(Math.random()<.5?1:-1)*170);pos.y=9}
+ else{/* takeoff: stand beside the runway about 700 m down from where the roll starts, so the lift-off happens in front of us */
+  const L=p.legs||[],tk=[L[p.li],L[p.li+1]].find(l=>l&&l.takeoff),a=tk.pts[0],b=tk.pts[1],du=b[0]-a[0],dv=b[1]-a[1],n=Math.hypot(du,dv)||1;
+  f=P3(du/n,dv/n,0).sub(P3(0,0,0)).normalize();sd=new THREE.Vector3(-f.z,0,f.x);pos=P3(a[0]+du/n*700,a[1]+dv/n*700,5).addScaledVector(sd,(Math.random()<.5?1:-1)*130)}
+ const cap=tvPlaneCap(p);return{kind,p,len:34,cap:()=>tvPlaneCap(p),start(){camTV();camera.position.copy(pos);tv.tgt.copy(o.position);tv.fov=30},
+  cam(dt,t){const ob=tvObj(p);if(!ob)return false;const g=ob.position.clone();g.y+=ob.userData.g?ob.userData.g.lift:0;tv.tgt.lerp(g,Math.min(1,dt*6));const d=camera.position.distanceTo(tv.tgt);
+   tv.fov+=(clamp(2*Math.atan(32/d)*180/Math.PI,5,40)-tv.fov)*Math.min(1,dt*2.5);const past=g.clone().sub(camera.position).dot(f)>0;return!(past&&d>(land?700:900))}}}
+function shotCockpit(p){return{kind:'cockpit',p,len:30,cap:()=>tvPlaneCap(p),start(){sel=p;setCam('cockpit');showSel()},cam(){return camMode==='cockpit'&&!!tvObj(p)}}}
+function shotFollow(p){return{kind:'taxi',p,len:22,cap:()=>tvPlaneCap(p),start(){sel=p;setCam('follow');showSel();if(tween)tween.dur=.01},cam(){return camMode==='follow'&&!!tvObj(p)}}}
+function shotTower(){let aim=null;return{kind:'tower',len:26,cap:()=>{const q=aim&&tvObj(aim)?tvPlaneCap(aim):null;return['From the tower',q?q[0]+' · '+q[1]:'PHL’s control tower',q?q[2]:'Looking over the ramps and runways']},
+ start(){sel=null;setCam('tower');showSel();if(tween)tween.dur=.01;tv.fov=24},
+ cam(dt){if(camMode!=='tower')return false;if(!aim||!tvObj(aim)||Math.random()<dt/9){const c=planes.filter(p=>p.alt<200&&p.spd>2&&tvObj(p)).map(p=>{const o=tvObj(p);return[p,Math.hypot(o.position.x-TOWER.u,-o.position.z-TOWER.v)]}).filter(x=>x[1]<2600).sort((a,b)=>a[1]-b[1]);aim=c.length?tvPick(c.slice(0,4))[0]:null}
+  if(aim){const o=tvObj(aim),du=o.position.x-TOWER.u,dv=-o.position.z-TOWER.v,ya=Math.atan2(dv,du),dd=Math.hypot(du,dv);let dy=ya-tower.yaw;dy=Math.atan2(Math.sin(dy),Math.cos(dy));tower.yaw+=dy*Math.min(1,dt*1.2);tower.pitch+=(Math.atan2(o.position.y-(TOWER.top-6),dd)-tower.pitch)*Math.min(1,dt*1.2)}
+  camera.fov+=(tv.fov-camera.fov)*Math.min(1,dt*2);camera.updateProjectionMatrix();return true}}}
+/* a slow circle round something: the whole airport, a ship, the UPS ramp, the tree */
+function shotOrbit(kind,center,R,h,cap,len=26,spin=.05){let a=Math.random()*Math.PI*2;return{kind,len,cap,start(){camTV();tv.fov=38},
+ cam(dt){const c=center();if(!c)return false;a+=spin*dt;tv.tgt.copy(c);camera.position.set(c.x+Math.cos(a)*R,c.y+h,c.z+Math.sin(a)*R);return true}}}
+function shotShip(S){const k=SHIPK[S.k]||{L:180,name:'Ship'};return shotOrbit('ship',()=>{const o=shipObjs.get(S);return o?o.position.clone().setY(8):null},k.L*1.4+70,38,()=>[S.name||k.name,k.name+' on the Delaware River','Passing the airport'],24,.07)}
+function shotTrain(t){return{kind:'train',len:22,cap:()=>{const x=TRV.find(q=>q.n===t.n)||t;return['Train '+x.n,'SEPTA Airport Line',x.label+(x.dest?', toward '+x.dest:'')]},start(){sel={train:true,n:t.n};setCam('follow');showSel();if(tween)tween.dur=.01},cam(){return camMode==='follow'&&!!trainObj(t.n)}}}
+const shotSweep=()=>shotOrbit('sweep',()=>P3(-150,150,0),2900,900,()=>{const air=planes.filter(p=>p.alt>1).length,mov=planes.filter(p=>p.alt<=1&&p.spd>1).length;return['Philadelphia International','PHL from above',air+' in the air, '+mov+' on the move']},30,.03);
+/* the UPS shot circles a brown jet parked on the ramp when there is one, else the middle of the stands */
+function tvUpsJets(){return planes.filter(p=>p.al&&(p.al===UPS||p.al.iata==='5X')&&p.alt<=1&&tvObj(p))}
+function shotUPS(){const J=tvUpsJets(),j=J.length?pick(J):null,cu=UPSG.reduce((s,g)=>s+g.P[0],0)/UPSG.length,cv=UPSG.reduce((s,g)=>s+g.P[1],0)/UPSG.length;
+ return shotOrbit('ups',()=>{const o=j&&tvObj(j);return o?o.position.clone().lerp(P3(cu,cv,4),.5).setY(5):P3(cu,cv,4)},300,95,()=>{const n=tvUpsJets().length;return['UPS cargo ramp','South of runway 9R/27L',n?n+(n>1?' brown jets':' brown jet')+' on the ramp tonight':'Brown jets work the ramp from 9:30 PM to 6 AM']},24,.05)}
+const shotTree=()=>shotOrbit('tree',()=>P3(XTREE.u,XTREE.v,15),80,20,()=>['Holiday tree','On the lawn by the tower','Lit after dark through January 6'],20,.09);
+/* the director: weigh what is worth watching, never the same kind twice running */
+function tvChoose(){const C=[];const add=(w,f)=>{if(w>0)C.push([w,f])};
+ const fin=tvArr(110,600);if(fin.length)add(4,()=>shotTrackside(tvPick(fin),'land'));
+ const ap=tvArr(150,900);if(ap.length)add(2,()=>shotCockpit(tvPick(ap)));
+ const rl=tvRoll();if(rl.length){add(3,()=>shotTrackside(tvPick(rl),'takeoff'));add(1,()=>shotCockpit(tvPick(rl)))}
+ const tx=tvTaxi();if(tx.length)add(1.4,()=>shotFollow(tvPick(tx)));
+ add(1.4,shotTower);add(1,shotSweep);
+ const sh=SHIPS.filter(S=>shipObjs.get(S));if(sh.length)add(1,()=>shotShip(tvPick(sh)));
+ const tr=TRV.filter(t=>trainObj(t.n)&&!/^(Stopped|Waiting)/.test(t.label||''));if(tr.length)add(1,()=>shotTrain(tvPick(tr)));
+ if(tvNight()&&upsNight())add(.8,shotUPS);if(tvNight()&&HOLIDAY&&XTREE)add(.8,shotTree);
+ const ok=C.map(([w,f])=>[w,f]).filter(()=>true);let pool=ok,tries=0,s=null;
+ while(tries++<8){let r=Math.random()*pool.reduce((a,c)=>a+c[0],0);let f=pool[0][1];for(const[w,g]of pool){if((r-=w)<=0){f=g;break}}s=f();if(s&&s.kind!==tv.last&&!(s.kind==='land'&&tv.last==='takeoff'))break}
+ return s||shotSweep()}
+function tvCut(s){if(tv.fading)return;tv.fading=true;tvEl.fade.classList.add('on');tvEl.cap.classList.add('hide');
+ setTimeout(()=>{if(!tv.on){tv.fading=false;tvEl.fade.classList.remove('on');return}s=s||tvChoose();tv.shot=s;tv.t=0;tv.last=s.kind;if(s.kind==='land')tv.lastLand=performance.now();s.start();tvEl.ui.classList.toggle('ck',s.kind==='cockpit');tvCap(true);
+  tvEl.fade.classList.remove('on');tv.fading=false;setTimeout(()=>tv.on&&tvEl.cap.classList.remove('hide'),500)},450)}
+function tvCap(force){const s=tv.shot;if(!s)return;const c=s.cap();tvEl.A.textContent=c[0]||'';tvEl.B.textContent=c[1]||'';tvEl.C.textContent=c[2]||'';
+ tvEl.time.textContent=new Date(simNow()+T_SHIFT).toLocaleTimeString('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit'});
+ const w=document.getElementById('wind'),x=(document.getElementById('wx')||{}).textContent||'',m=x.match(/(-?\d+)°F/);tvEl.wx.textContent=[m?m[1]+'°F':'',w?w.textContent:''].filter(Boolean).join(' · ')}
+function tvTick(dt){if(!tv.on||!tv.shot||tv.fading)return;const s=tv.shot;tv.t+=dt;
+ if((tv.capT+=dt)>.5){tv.capT=0;tvCap()}
+ /* a plane on short final gets the next cut, unless we are already watching one land or riding a cockpit */
+ if(s.kind!=='land'&&s.kind!=='cockpit'&&tv.t>8&&performance.now()-tv.lastLand>40000){const f=tvArr(140,380);if(f.length)return tvCut(shotTrackside(tvPick(f),'land'))}
+ if(tv.t>s.len)tvCut()}
+function tvCam(dt){const s=tv.shot;if(!s||!s.cam(dt,tv.t)){if(!tv.fading&&tv.on)tvCut();return}
+ if(camMode==='tv'){if(Math.abs(camera.fov-tv.fov)>.01){camera.fov=tv.fov;camera.updateProjectionMatrix()}controls.target.copy(tv.tgt);camera.lookAt(tv.tgt)}}
+async function tvWake(){try{if(navigator.wakeLock&&tv.on&&!tv.lock){tv.lock=await navigator.wakeLock.request('screen');tv.lock.addEventListener('release',()=>{tv.lock=null})}}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')tvWake()});
+function tvStart(fs){if(tv.on)return;tv.on=true;tv.t0=performance.now();tv.last='';document.body.classList.add('tv');hideHint();
+ if(fs&&document.documentElement.requestFullscreen)document.documentElement.requestFullscreen().then(()=>{tv.fs=true}).catch(()=>{});
+ tvWake();tvEl.exit.style.opacity=1;setTimeout(()=>{tvEl.exit.style.opacity=0},4000);
+ tvCut(tvArr(110,600).length?null:shotSweep())}
+function tvStop(){if(!tv.on)return;tv.on=false;tv.shot=null;document.body.classList.remove('tv');tvEl.fade.classList.remove('on');tvEl.cap.classList.add('hide');
+ if(tv.lock){tv.lock.release().catch(()=>{});tv.lock=null}if(tv.fs&&document.fullscreenElement)document.exitFullscreen().catch(()=>{});tv.fs=false;
+ controls.enabled=true;sel=null;setCam('overview');showSel()}
+document.getElementById('tvBtn').addEventListener('click',()=>tvStart(true));
+for(const ev of['pointerdown','keydown','wheel'])addEventListener(ev,e=>{if(!tv.on||performance.now()-tv.t0<700)return;e.preventDefault();e.stopPropagation();tvStop()},{capture:true,passive:false});
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&tv.fs&&tv.on){tv.fs=false;tvStop()}});
+if(new URLSearchParams(location.search).has('tv'))setTimeout(()=>tvStart(false),2500);
+/* for the tests: start a given kind of shot */
+window.__tinyTV={tv,planes:()=>planes,shot:k=>{const m={land:()=>{const f=tvArr(110,900);return f.length&&shotTrackside(f[0],'land')},takeoff:()=>{const r=tvRoll();return r.length&&shotTrackside(r[0],'takeoff')},cockpit:()=>{const a=tvArr(150,900);return a.length&&shotCockpit(a[0])},taxi:()=>{const t=tvTaxi();return t.length&&shotFollow(t[0])},tower:shotTower,sweep:shotSweep,ups:shotUPS,tree:()=>XTREE&&shotTree(),ship:()=>{const sh=SHIPS.filter(S=>shipObjs.get(S));return sh.length&&shotShip(sh[0])},train:()=>{const t=TRV.filter(t=>trainObj(t.n));return t.length&&shotTrain(t[0])}};const s=m[k]&&m[k]();if(s)tvCut(s);return!!s}};
+
 /* ---------- main loop ---------- */
 initTraffic();for(let i=0;i<1200;i++)step(.25);
 tryLive();tryMetar();tryAtis();TRV=trains();
@@ -3555,7 +3663,9 @@ function frame(now){
  for(const c of cloudGroup.children){c.position.x+=du*wm;c.position.z-=dv*wm;if(Math.hypot(c.position.x,c.position.z)>15000){c.position.x*=-.98;c.position.z*=-.98}}
  /* camera */
  if(tween){tween.k=Math.min(1,tween.k+dt/tween.dur);const e=tween.k<.5?4*tween.k**3:1-(-2*tween.k+2)**3/2;camera.position.lerpVectors(tween.p0,tween.p1,e);if(tween.t1)controls.target.lerpVectors(tween.t0,tween.t1,e);if(tween.k>=1)tween=null}
- if(camMode==='tower'&&!tween){camera.position.set(TOWER.u,TOWER.top-6,-TOWER.v);const f=new THREE.Vector3(Math.cos(tower.yaw)*Math.cos(tower.pitch),Math.sin(tower.pitch),-Math.sin(tower.yaw)*Math.cos(tower.pitch));camera.lookAt(camera.position.clone().add(f))}
+ if(tv.on)tvTick(dt);
+ if(camMode==='tv')tvCam(dt);
+ else if(camMode==='tower'&&!tween){camera.position.set(TOWER.u,TOWER.top-6,-TOWER.v);const f=new THREE.Vector3(Math.cos(tower.yaw)*Math.cos(tower.pitch),Math.sin(tower.pitch),-Math.sin(tower.yaw)*Math.cos(tower.pitch));camera.lookAt(camera.position.clone().add(f))}
  else if(camMode==='cockpit')cockpitCam(dt);
  else if(camMode==='tower'&&tween){const f=new THREE.Vector3(Math.cos(tower.yaw)*Math.cos(tower.pitch),Math.sin(tower.pitch),-Math.sin(tower.yaw)*Math.cos(tower.pitch));camera.lookAt(camera.position.clone().add(f.multiplyScalar(500)))}
  else{if(camera.fov!==38){camera.fov=38;camera.updateProjectionMatrix()}
