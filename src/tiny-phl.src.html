@@ -1599,9 +1599,23 @@ function drawStatic(){
  c.strokeStyle='#555';c.lineWidth=1.2;c.beginPath();c.moveTo(sx(ws[0]),sy(ws[1]));c.lineTo(sx(ws[0]),sy(ws[1],10));c.stroke();
  c.fillStyle='#ff7a1a';c.beginPath();c.moveTo(sx(ws[0]),sy(ws[1],10)-2);c.lineTo(sx(ws[0])+wx*12,sy(ws[1],10)-wy*12*K);c.lineTo(sx(ws[0]),sy(ws[1],10)+2);c.fill();
  // the holiday tree on the lawn by the tower
- if(HOLIDAY&&XTREE_AT){const[u,v]=XTREE_AT,x=sx(u);c.fillStyle='#5a3d27';c.fillRect(x-1.2*cam.z,sy(v,5),2.4*cam.z,5*cam.z*LIFT);
-  c.fillStyle='#1e4a2a';for(const[r,h,y]of[[11,13,4],[8.6,11,12],[6,10,19.5],[3.4,7,26]]){c.beginPath();c.moveTo(x-r*cam.z,sy(v,y));c.lineTo(x+r*cam.z,sy(v,y));c.lineTo(x,sy(v,y+h));c.closePath();c.fill()}
-  c.fillStyle='#d9b23a';c.beginPath();c.arc(x,sy(v,34.5),Math.max(1.5,1.8*cam.z),0,7);c.fill()}
+ if(HOLIDAY&&XTREE_AT){const[u,v]=XTREE_AT,x=sx(u),z=cam.z;
+  /* red skirt and presents */
+  c.fillStyle='#9e1b22';c.beginPath();c.ellipse(x,sy(v),6*z,6*z*K,0,0,7);c.fill();
+  for(const[dx,dv,w,h,b,rb]of[[-4.6,-1.2,2.6,2.4,'#c8102e','#f2d27a'],[4.2,-1.4,2.8,1.9,'#1f5fbf','#e8e2d0'],[-1.8,-3.6,2.2,1.7,'#e8e2d0','#c8102e'],[1.9,-3.4,2.4,2.6,'#1f6b3a','#f2d27a']]){const px=x+dx*z,py=sy(v+dv),W_=w*z,H_=h*z*LIFT,T_=w*.5*z*K;c.fillStyle=b;c.fillRect(px-W_/2,py-H_,W_,H_);c.fillStyle='rgba(255,255,255,.28)';c.fillRect(px-W_/2,py-H_-T_,W_,T_);c.fillStyle=b;c.globalAlpha=.75;c.fillRect(px-W_/2,py-H_-T_,W_,T_);c.globalAlpha=1;c.fillStyle=rb;c.fillRect(px-.17*z,py-H_-T_,.34*z,H_+T_);c.fillRect(px-W_/2,py-H_-T_/2-.15*z,W_,.3*z);c.beginPath();c.arc(px-.5*z,py-H_-T_/2,.45*z,0,7);c.arc(px+.5*z,py-H_-T_/2,.45*z,0,7);c.fill()}
+  c.fillStyle='#5a3d27';c.fillRect(x-1.1*z,sy(v,5),2.2*z,5*z*LIFT);
+  /* eight tiers, each with drooping branch tips along its hem, lit on the left */
+  for(let i=0;i<8;i++){const y=3.6+i*3.25,h=7.2-i*.25,r=11.6*(1-i/8.6),N=Math.max(4,Math.round(r*.9)),ap=[x,sy(v,y+h)];
+   const hem=[];for(let k=0;k<=N;k++){const f=k/N,px=x+(f*2-1)*r*z;hem.push([px,sy(v,y-.5)],[x+((k+.5)/N*2-1)*r*.86*z,sy(v,y+.7)])}hem.pop();
+   const g=c.createLinearGradient(x-r*z,0,x+r*z,0);g.addColorStop(0,'#3a7d45');g.addColorStop(.45,'#245c31');g.addColorStop(1,'#123a20');
+   c.fillStyle=g;c.beginPath();c.moveTo(ap[0],ap[1]);for(const q of hem)c.lineTo(q[0],q[1]);c.closePath();c.fill();
+   c.strokeStyle='rgba(10,40,20,.55)';c.lineWidth=Math.max(.5,.25*z);c.beginPath();for(let k=1;k<N;k++){const px=x+(k/N*2-1)*r*.9*z;c.moveTo(x+(px-x)*.35,sy(v,y+h*.62));c.lineTo(px,sy(v,y-.3))}c.stroke()}
+  /* a gold garland swagged across the tiers, and glass ornaments */
+  if(z>.7){c.strokeStyle='#d9a92b';c.lineWidth=Math.max(.6,.3*z);for(let i=0;i<7;i++){const y=5+i*3.3,r=11*(1-(y-3)/28);c.beginPath();for(let t=0;t<=1;t+=.05){const px=x+(t*2-1)*r*.9*z,py=sy(v,y+(i%2?t:1-t)*2.4)+Math.sin(t*Math.PI*3)*.5*z;t?c.lineTo(px,py):c.moveTo(px,py)}c.stroke()}
+   let sd=11;const rn=()=>(sd=sd*16807%2147483647)/2147483647,OC=['#c8102e','#d4a017','#c0c6cc','#1f5fbf','#8a1538','#e8e2d0'];
+   for(let k=0;k<44;k++){const y=4.5+(1-Math.sqrt(rn()))*25,r=10.6*(1-(y-3)/29),px=x+(rn()*2-1)*r*.85*z,py=sy(v,y);c.fillStyle=OC[k%6];c.beginPath();c.arc(px,py,Math.max(.8,.5*z),0,7);c.fill();c.fillStyle='rgba(255,255,255,.7)';c.beginPath();c.arc(px-.18*z,py-.18*z,Math.max(.3,.16*z),0,7);c.fill()}}
+  /* the star */
+  const st=sy(v,33.7),sr=Math.max(2.2,2.5*z);c.fillStyle='#e8bc3c';c.strokeStyle='#8a6a14';c.lineWidth=Math.max(.5,.2*z);c.beginPath();for(let k=0;k<10;k++){const a=-Math.PI/2+k*Math.PI/5,rr=k%2?sr*.42:sr;c.lineTo(x+Math.cos(a)*rr,st+Math.sin(a)*rr)}c.closePath();c.fill();c.stroke()}
  // night lights layer
  const l=lc;l.setTransform(DPR,0,0,DPR,0,0);l.clearRect(0,0,W,H);
  for(const r of RW){if(rwShut(r))continue;const dx=r.b[0]-r.a[0],dy=r.b[1]-r.a[1],L=Math.hypot(dx,dy);for(let s=0;s<=L;s+=60){for(const side of[1,-1]){const u=r.a[0]+dx*s/L-dy/L*r.w/2*side,v=r.a[1]+dy*s/L+dx/L*r.w/2*side;glow(l,sx(u),sy(v),'255,246,214',1.6)}}
@@ -1610,9 +1624,9 @@ function drawStatic(){
  for(const t of TERM){for(let i=0;i<t.p.length;i++){const a=t.p[i],b=t.p[(i+1)%t.p.length],L=Math.hypot(b[0]-a[0],b[1]-a[1]);for(let s=6;s<L;s+=9){const u=lerp(a[0],b[0],s/L),v=lerp(a[1],b[1],s/L);glow(l,sx(u),sy(v,8),HOLIDAY?BULBS[[0,1,2,4][(s/9|0)%4]].join(','):'255,200,120',1.3)}}}
  /* holiday strings along the front of about a third of the rowhomes, and the tree's bulbs and star */
  if(HOLIDAY){for(const r of ROWS){if(r[4]<.35||r[4]>=.68)continue;const x=sx(r[0]),y=sy(r[1])+r[3]*cam.z*K,w=r[2]*cam.z;if(x>W+5||x+w<-5||y<-5||y>H+5)continue;
-   const pal=r[4]<.47?[0,1,2,3]:r[4]<.58?[4]:[3,4],n=Math.max(2,Math.round(w/4));for(let i=0;i<n;i++)glow(l,x+(i+.5)*w/n,y,BULBS[pal[i%pal.length]].join(','),.8)}
-  if(XTREE_AT){const[u,v]=XTREE_AT,x=sx(u);let k=0;for(const[r,h,y0]of[[11,13,4],[8.6,11,12],[6,10,19.5],[3.4,7,26]])for(let t=.15;t<1;t+=.22,k++){const y=y0+h*t*.8,rr=r*(1-t*.8);for(let j=-2;j<=2;j++)glow(l,x+j/2.2*rr*cam.z,sy(v,y),BULBS[(k+j+9)%4].join(','),1)}
-   glow(l,x,sy(v,34.5),'255,220,120',2.6)}}
+   const pal=r[4]<.47?[0,1,2,3]:r[4]<.58?[4]:[3,4],n=Math.max(2,Math.round(w/4));for(let i=0;i<n;i++){glow(l,x+(i+.5)*w/n,y,BULBS[pal[i%pal.length]].join(','),.8);if(pal.length===1&&cam.z>1.5)for(let j=1;j<=1+(i*5)%3;j++)glow(l,x+(i+.5)*w/n,y+j*.45*cam.z,'238,244,255',.45)}}
+  if(XTREE_AT){const[u,v]=XTREE_AT,x=sx(u);let k=0;for(let t=0;t<1;t+=1/90,k++){const y=4.5+t*26.5,a=t*Math.PI*2*7,r=(11*(1-(y-3)/29)+.4)*Math.cos(a);if(Math.sin(a)<-.2)continue;glow(l,x+r*cam.z,sy(v,y),BULBS[k%4].join(','),.9)}
+   glow(l,x,sy(v,33.7),'255,230,150',3.4);glow(l,x,sy(v,33.7),'255,250,220',1.6)}}
  for(const r of ROWS){if(r[4]<.35){const x=sx(r[0]+r[2]/2),y=sy(r[1]);if(x>0&&x<W&&y>0&&y<H)glow(l,x,y,'255,190,110',1)}}
  for(const S of STAD2){const x=sx(S.u),y=sy(S.v),m=S.r*cam.z+40;if(x<-m||x>W+m||y<-m||y>H+m)continue;const t=S.kind==='arena'?S.h:S.h*.8,R_=S.kind==='arena'?S.o:S.i;
   if(S.RI){lightBowl(l,S);continue}
