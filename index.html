@@ -1779,6 +1779,39 @@ for(const t of TERM){const h=HEIGHTS(t.k);const g=new THREE.ExtrudeGeometry(shap
  const um=new THREE.Mesh(mergeGeometries(units),mat('#9aa1a6'));um.castShadow=true;um.userData.inside=t;scene.add(um);um.visible=false;
  const ray=new THREE.Raycaster();const keep=[];for(const ug of units){ug.computeBoundingBox();const c=new THREE.Vector3();ug.boundingBox.getCenter(c);ray.set(new THREE.Vector3(c.x,200,c.z),new THREE.Vector3(0,-1,0));const hit=ray.intersectObject(m)[0];if(hit&&hit.point.y>h-1)keep.push(ug)}
  scene.remove(um);if(keep.length){const k=new THREE.Mesh(mergeGeometries(keep),mat('#9aa1a6'));k.castShadow=true;scene.add(k)}}
+/* ---------- gate numbers ----------
+   Every gate gets its number twice, the way the real ramp does it: painted in yellow on a black box across the start
+   of the stand's lead-in line, reading the right way up for a pilot turning in, and on a backlit sign on the terminal wall
+   above where the nose stops. Stands drawn on top of each other share one number. */
+{const seen=[],G=[];for(const g of GATES){const ref=g.ref.replace(/[^A-Z0-9]/gi,'');if(seen.some(s=>s.ref===ref&&Math.hypot(s.P[0]-g.P[0],s.P[1]-g.P[1])<45))continue;seen.push({ref,P:g.P});G.push([ref,g])}
+ const refs=[...new Set(G.map(x=>x[0]))],CW=160,CH=72,COLS=12,ROWS=Math.ceil(refs.length/COLS),AW=CW*COLS,AH=CH*ROWS,cell={};
+ refs.forEach((r,i)=>cell[r]=[(i%COLS)*CW,Math.floor(i/COLS)*CH]);
+ const atlas=canvasTex(AW,AH,(c)=>{c.textAlign='center';c.textBaseline='middle';
+  for(const r of refs){const[x,y]=cell[r];c.fillStyle='#141414';c.fillRect(x+3,y+3,CW-6,CH-6);c.strokeStyle='#f2c230';c.lineWidth=3;c.strokeRect(x+9,y+9,CW-18,CH-18);
+   c.fillStyle='#f6c623';c.font='700 46px "Barlow Semi Condensed","Arial Narrow",Arial,sans-serif';c.fillText(r,x+CW/2,y+CH/2+2,CW-30)}});
+ atlas.generateMipmaps=true;
+ const uvOf=r=>{const[x,y]=cell[r];return[x/AW,(x+CW)/AW,1-(y+CH)/AH,1-y/AH]};
+ /* a flat or upright quad: centre C, unit vectors along the text (R) and up the text (A), size w by h */
+ const quad=(pos,uv,C,R,A,w,h,r)=>{const[u0,u1,v0,v1]=uvOf(r),c=(s,t)=>[C[0]+R[0]*s*w/2+A[0]*t*h/2,C[1]+R[1]*s*w/2+A[1]*t*h/2,C[2]+R[2]*s*w/2+A[2]*t*h/2];
+  const p=[c(-1,-1),c(1,-1),c(1,1),c(-1,1)],q=[[u0,v0],[u1,v0],[u1,v1],[u0,v1]];for(const k of[0,1,2,0,2,3]){pos.push(...p[k]);uv.push(...q[k])}};
+ const geo=(pos,uv)=>{const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.computeVertexNormals();return g};
+ const gp=[],gu=[],sp=[],su=[],box=[];
+ for(const[r,g]of G){
+  /* painted: on the lead-in line, a little in from where it leaves the taxi lane; the top of the numbers faces the building */
+  const ln=g.lead,E=ln[ln.length-1];let L=0;for(let i=1;i<ln.length;i++)L+=Math.hypot(ln[i][0]-ln[i-1][0],ln[i][1]-ln[i-1][1]);
+  const k=Math.min(16,L*.3);let C=E,d=k;for(let i=ln.length-1;i>0&&d>0;i--){const a=ln[i],b=ln[i-1],s=Math.hypot(b[0]-a[0],b[1]-a[1]);if(s>=d){C=[a[0]+(b[0]-a[0])*d/s,a[1]+(b[1]-a[1])*d/s];d=0}else{C=b;d-=s}}
+  const a=[-g.ns[0],-g.ns[1]],R=[a[1],-a[0]],w=r.length>3?12.5:10;
+  quad(gp,gu,[C[0],.235,-C[1]],[R[0],0,-R[1]],[a[0],0,-a[1]],w,w*CH/CW,r);
+  /* the sign: on the wall where the jet bridge starts, facing out over the stand */
+  const Wl=[g.P[0]-g.ns[0]*g.fw,g.P[1]-g.ns[1]*g.fw],T=TERM.find(t=>inPoly(Wl[0]-g.ns[0]*2,Wl[1]-g.ns[1]*2,t.p)),th=T?HEIGHTS(T.k):15,y=Math.min(th-2.2,8.5);if(!T)continue;
+  const f=[-g.ns[0],-g.ns[1]],Rs=[f[1],-f[0]],o=[Wl[0]+g.ns[0]*.45,Wl[1]+g.ns[1]*.45],sw=r.length>3?4.6:3.8,sh=sw*CH/CW;
+  quad(sp,su,[o[0]+g.ns[0]*.21,y,-(o[1]+g.ns[1]*.21)],[Rs[0],0,-Rs[1]],[0,1,0],sw,sh,r);
+  box.push(new THREE.BoxGeometry(sw+.3,sh+.3,.4).rotateY(Math.atan2(g.ns[0],-g.ns[1])).translate(o[0],y,-o[1]))}
+ const paint=new THREE.MeshStandardMaterial({map:atlas,roughness:.72,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
+ const gm=new THREE.Mesh(geo(gp,gu),paint);gm.receiveShadow=true;scene.add(gm);
+ const lit=new THREE.MeshStandardMaterial({map:atlas,emissive:'#ffffff',emissiveMap:atlas,emissiveIntensity:.75,roughness:.4,side:THREE.DoubleSide});/* backlit, so lit by day too */
+ scene.add(new THREE.Mesh(geo(sp,su),lit));
+ const bm=new THREE.Mesh(mergeGeometries(box),mat('#2a2d30',{roughness:.5,metalness:.3}));bm.castShadow=true;scene.add(bm)}
 /* jet bridges at every gate */
 {const jb=[],rot=[];for(const f of DET.bridge){const pp=dq(f);if(pp.length<2)continue;for(let i=1;i<pp.length;i++){const a=pp[i-1],b=pp[i],L=Math.hypot(b[0]-a[0],b[1]-a[1]);if(L<1)continue;jb.push(boxAt(L,3,3.2,0,0,0).rotateY(Math.atan2(b[1]-a[1],b[0]-a[0])).translate((a[0]+b[0])/2,4.6,-(a[1]+b[1])/2))}
   const e=pp[pp.length-1],d=pp[pp.length-2];rot.push(boxAt(.8,3.4,.8,lerp(d[0],e[0],.75),1.7,-lerp(d[1],e[1],.75)),boxAt(4,3.6,4,e[0],4.6,-e[1]))}

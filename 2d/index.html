@@ -1616,6 +1616,12 @@ function drawStatic(){
   if(cam.z>.25)for(const S of STAD2)if(vis(S)){let vmin=1e9;for(const p of S.o)vmin=Math.min(vmin,p[1]);sign(c,sx(S.u),sy(vmin)+14,S.name,'loc')}}
  // gate jet bridges
  c.strokeStyle='#5b6167';c.lineWidth=Math.max(1,3*cam.z);for(const g of GATES){line(c,[[g.P[0]-g.ns[0]*g.fw,g.P[1]-g.ns[1]*g.fw],[g.P[0]+g.ns[0]*2,g.P[1]+g.ns[1]*2]],8);c.stroke()}
+ // gate numbers, on the terminal wall above each jet bridge, once zoomed in far enough to read them
+ if(cam.z>=.9){c.save();c.font='700 '+Math.round(clamp(8+cam.z*2.2,10,14))+'px "Barlow Semi Condensed",sans-serif';c.textAlign='center';c.textBaseline='middle';const done=[],boxes=[];
+  for(const g of GATES){const r=g.ref.replace(/[^A-Z0-9]/gi,'');if(done.some(d=>d[0]===r&&Math.hypot(d[1][0]-g.P[0],d[1][1]-g.P[1])<45))continue;done.push([r,g.P]);
+   const x=sx(g.P[0]-g.ns[0]*g.fw),y=sy(g.P[1]-g.ns[1]*g.fw,th),w=c.measureText(r).width+8,h=Math.round(clamp(8+cam.z*2.2,10,14))+5;
+   if(x<-30||x>W+30||y<-30||y>H+30)continue;/* where two would touch, the first one drawn wins; zoom in to see the rest */if(boxes.some(q=>Math.abs(q[0]-x)<(q[2]+w)/2+3&&Math.abs(q[1]-y)<h+2))continue;boxes.push([x,y,w]);c.fillStyle='rgba(12,12,12,.92)';c.fillRect(x-w/2,y-h/2,w,h);c.strokeStyle='#ffcc00';c.lineWidth=1;c.strokeRect(x-w/2+.5,y-h/2+.5,w-1,h-1);c.fillStyle='#ffcc00';c.fillText(r,x,y+.5)}
+  c.restore()}
  // concourse signs
  c.font='700 13px "Barlow Semi Condensed",sans-serif';c.textBaseline='middle';
  const labels=[['A-West',PIERS[0]],['A-East',PIERS[1]],['B',PIERS[2]],['C',PIERS[3]],['D',PIERS[4]],['E',PIERS[5]],['F',PIERS[6]]];
