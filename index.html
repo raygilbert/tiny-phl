@@ -3268,7 +3268,12 @@ const LPOOL=(()=>{const tex=canvasTex(64,128,(g,w,h)=>{const d=g.createImageData
  const M=new THREE.Matrix4(),Q=new THREE.Quaternion(),S=new THREE.Vector3(),T=new THREE.Vector3(),C=new THREE.Color(),UP=new THREE.Vector3(0,1,0);
  return{me,add(x,z,h,len,wid,k){if(me.count>=260)return;T.set(x,.42,z);Q.setFromAxisAngle(UP,h-Math.PI/2);S.set(wid,1,len);M.compose(T,Q,S);me.setMatrixAt(me.count,M);me.setColorAt(me.count,C.setRGB(k,k,k));me.count++},
   done(){me.instanceMatrix.needsUpdate=true;if(me.instanceColor)me.instanceColor.needsUpdate=true}}})();
-const tmpLL=new THREE.Vector3();let dn=0;const dpush=(x,y,z,r,g,b)=>{if(dn>=dyn.max)return;dyn.pos[dn*3]=x;dyn.pos[dn*3+1]=y;dyn.pos[dn*3+2]=z;dyn.col[dn*3]=r;dyn.col[dn*3+1]=g;dyn.col[dn*3+2]=b;dn++};
+const tmpLL=new THREE.Vector3();/* real spotlights for the landing and taxi lights of the few planes nearest the camera, so the beam lights the pavement,
+   markings and grass it falls on instead of laying a flat glow over them. The count stays fixed (unused ones sit at zero)
+   so materials never recompile; planes farther off keep the cheap glow pool. */
+const NSPOT=4,SPOTS=[],spotCand=[];
+for(let i=0;i<NSPOT;i++){const L=new THREE.SpotLight('#fff1dc',0,700,.4,.7,.8);L.castShadow=false;scene.add(L);scene.add(L.target);SPOTS.push(L)}
+let dn=0;const dpush=(x,y,z,r,g,b)=>{if(dn>=dyn.max)return;dyn.pos[dn*3]=x;dyn.pos[dn*3+1]=y;dyn.pos[dn*3+2]=z;dyn.col[dn*3]=r;dyn.col[dn*3+1]=g;dyn.col[dn*3+2]=b;dn++};
 
 /* ---------- weather: clouds, rain, snow, fog ---------- */
 const WX={vis:16000,cover:0,base:1500,precip:null,ovc:0,storm:false};
@@ -3686,7 +3691,12 @@ function frame(now){
     dpush(nxp,ny,nzp,lit,lit,lit*.92);lpush(nxp,ny,nzp,(.05+1.6*head)*lit)}
    else{dpush(nxp,ny,nzp,.75*lit,.75*lit,.68*lit);lpush(nxp,ny,nzp,(.03+.9*head)*nf)}
    const gk=nf*clamp(1-p.alt/70,0,1);if(gk>.02){const L0=landL?g.L*2.2+40:g.L*.9+28,W0=landL?g.S*.7+14:g.S*.4+8,rx=lx+fx*g.L*.36,rz=lz+fz*g.L*.36;
-    LPOOL.add(rx,rz,p.h,L0,W0,gk*(landL?1:.75))}}}
+    spotCand.push({d:dist,rx,rz,h:p.h,L0,W0,k:gk*(landL?1:.75),landL,x:nxp,y:ny,z:nzp,fx,fz})}}}
+ /* nearest planes get a real spotlight (with a faint haze pool), the rest the glow pool alone */
+ spotCand.sort((a,b)=>a.d-b.d);let si=0;
+ for(const q of spotCand){if(si<NSPOT&&q.d<1600){const L=SPOTS[si++],reach=q.L0*(q.landL?.75:.7);L.position.set(q.x,q.y,q.z);L.target.position.set(q.x+q.fx*reach,0,q.z+q.fz*reach);
+   L.angle=q.landL?.3:.42;L.intensity=(q.landL?3200:750)*q.k;LPOOL.add(q.rx,q.rz,q.h,q.L0,q.W0,q.k*.22)}else LPOOL.add(q.rx,q.rz,q.h,q.L0,q.W0,q.k)}
+ for(;si<NSPOT;si++)SPOTS[si].intensity=0;spotCand.length=0;
  LL.geo.setDrawRange(0,LL.n);LL.geo.attributes.position.needsUpdate=true;LL.geo.attributes.color.needsUpdate=true;LPOOL.done();
  cg.n=0;if(nf>0)for(const c of CARS){const p=carPos(c),x=p[0],z=-p[1],f=c.spd>0?1:-1,dx=Math.cos(p[2])*f,dz=-Math.sin(p[2])*f,sx=-dz,sz=dx,fr=c.truck?5.5:2.35,bk=c.truck?5.65:2.35,w=c.truck?.9:.6,hy=c.truck?1.05:.82;
   for(const sd of[w,-w]){cpush(x+dx*fr+sx*sd,hy,z+dz*fr+sz*sd,nf,nf*.95,nf*.8);cpush(x-dx*bk+sx*sd,hy+.02,z-dz*bk+sz*sd,nf*.9,0,0)}}
