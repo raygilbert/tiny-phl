@@ -486,12 +486,28 @@ function parkPos(p){const g=p.gate,k=parkK(g,p.type)??(TYPES[p.type]||TYPES.A320
 /* from the lane, in along the stand's lead-in line to the parking spot (reversed, it is the push back) */
 function standPath(g,pp){const k=(pp[0]-g.P[0])*g.ns[0]+(pp[1]-g.P[1])*g.ns[1];
  const mid=g.lead.filter(q=>(q[0]-g.P[0])*g.ns[0]+(q[1]-g.P[1])*g.ns[1]>k+3).reverse();return[g.Q,...mid,pp]}
+/* PHL's deicing apron is at the far west end of the field, beside the start of 9L, so in an east flow departures
+   stop there on the way to the runway. Four spots, nose east toward the runway. In a west flow the pad is at the
+   wrong end, so the trucks come to the gate instead, after the doors close and before the push. */
+const DEICE_PAD=[[-2115,-440],[-2115,-345],[-2115,-250],[-2115,-155]].map(q=>({u:q[0],v:q[1],p:null,n:0}));
+const deiceDur=()=>300+Math.random()*240;
+function deiceSlot(){let b=DEICE_PAD[0];for(const s of DEICE_PAD)if(s.n<b.n)b=s;b.n++;return b}
 function depLegs(p){
  if(p.gate.cargo)return upsDepLegs(p);
  const g=p.gate,legs=[],D_=depRw(),d=D_.d,T=D_.T,Vr=D_.V,n=D_.name,hu=T+d*150;
- legs.push(leg(smooth(standPath(g,parkPos(p))).reverse(),{v:1.4,acc:.4,label:'Pushing back',rev:true,taxi:true,stop:true,after:7,hold:()=>pushBusy(p,g.Q),wait:'Waiting to push back'}));
+ const padIce=deiceOn&&d>0&&Vr===V1,gateIce=deiceOn&&!padIce;p.deiceEnd=gateIce?simT+deiceDur():0;p.deicing=null;
+ const push=leg(smooth(standPath(g,parkPos(p))).reverse(),{v:1.4,acc:.4,label:'Pushing back',rev:true,taxi:true,stop:true,after:7,wait:'Waiting to push back'});
+ push.hold=()=>{if(simT<p.deiceEnd){push.wait='Deicing at the gate';p.deicing='gate';return true}p.deicing=null;push.wait='Waiting to push back';return pushBusy(p,g.Q)};
+ legs.push(push);
  let hold;
- if(Vr===V1){
+ if(padIce){
+  const S=deiceSlot(),pre=[S.u-45,S.v],at=[S.u,S.v];
+  legs.push(leg(smooth([...g.out,[hu,VL],pre]),{v:9,acc:1.2,label:'Taxiing to the deicing pad',taxi:true,stop:true}));
+  legs.push(leg([pre,at],{v:3,acc:.8,label:'Pulling onto the deicing pad',taxi:true,stop:true,own:true,after:deiceDur(),hold:()=>!!(S.p&&S.p!==p&&!S.p.dead),wait:'Waiting for the deicing pad',onStart:()=>{S.p=p}}));
+  legs.push(leg([at,[S.u+1.5,S.v]],{v:.3,acc:.3,label:'Deicing on the west pad',taxi:true,own:true,deice:true}));
+  legs.push(leg(smooth([[S.u+1.5,S.v],[S.u+60,S.v],[hu,V1+75]]),{v:9,acc:1.2,label:'Taxiing to runway '+n,taxi:true,stop:true,onStart:()=>{if(S.p===p)S.p=null;S.n=Math.max(0,S.n-1)}}));
+  hold=[hu,V1+75];
+ }else if(Vr===V1){
   legs.push(leg(smooth([...g.out,[hu,VL],[hu,V1+75]]),{v:9,acc:1.2,label:'Taxiing to runway '+n,taxi:true,stop:true}));
   hold=[hu,V1+75];
  }else{
@@ -861,10 +877,16 @@ const trainDesc=n=>{const k=trainKind(n);return'Silverliner '+k.cls+', '+k.cars+
 /* ---------- weather ---------- */
 let wdir='—',wspd=0,wg=0,wxLive=false,wxRec=false;
 let lastM='';
+/* Deicing weather: at or near freezing with snow, sleet, freezing rain or drizzle, or below freezing in fog or mist
+   (frost). Departures then get sprayed before takeoff. ?deice=1 or 0 forces it on or off, for testing and for fun. */
+let deiceOn=false;const DEICE_Q=new URLSearchParams(location.search).get('deice');
+function deiceWx(M,tC){if(DEICE_Q!==null)return DEICE_Q!=='0';if(tC==null)return false;
+ const wx=(M.split(/ (?:\d{3}|VRB)\d{2,3}(?:G\d{2,3})?KT/)[1]||'').split(/ (?:M?\d{2})\/(?:M?\d{2}) /)[0];
+ return /FZ(?:RA|DZ|FG)/.test(wx)||(tC<=3&&/(?:SN|PL|GS|SG|IC|UP|RA|DZ)/.test(wx))||(tC<=0&&/(?:BR|FG)/.test(wx))}
 function setWx(M){lastM=M;
  const mw=M.match(/ (\d{3}|VRB)(\d{2,3})(G(\d{2,3}))?KT/),mt=M.match(/ (M?\d{2})\/(M?\d{2}) /),mz=M.match(/KPHL (\d{2})(\d{2})(\d{2})Z/),mv=M.match(/ (\d{1,2}|\d\/\d|\d \d\/\d|M1\/4)SM/);
  wdir=mw?mw[1]:'—';wspd=mw?+mw[2]:0;wg=mw&&mw[4]?+mw[4]:0;
- const tC=mt?+mt[1].replace('M','-'):null;
+ const tC=mt?+mt[1].replace('M','-'):null;deiceOn=deiceWx(M,tC);
  const now=new Date();let obs=null;if(mz){obs=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),+mz[1],+mz[2],+mz[3]));if(obs-now>2*864e5)obs.setUTCMonth(obs.getUTCMonth()-1)}
  const obsTxt=obs?obs.toLocaleString('en-US',{timeZone:'America/New_York',weekday:'short',hour:'numeric',minute:'2-digit'}):'at an unknown time';
  const cl=[...M.matchAll(/ (FEW|SCT|BKN|OVC|VV)(\d{3})/g)],ceil=cl.find(x=>x[1]==='BKN'||x[1]==='OVC'||x[1]==='VV');
@@ -2183,6 +2205,81 @@ const STADIUMS=[];
   const k=S.kind==='arena'?.6:1;sp.position.set(S.u,S.h*.9,-S.v);sp.scale.set(S.r*2.8*k,S.r*1.6*k,1);sp.renderOrder=2;
   sp.onBeforeRender=(r,s,cam)=>{const n=Math.max(0,lastNight),d=cam.position.distanceTo(sp.position),f=d*(s.fog?s.fog.density:0);sp.material.opacity=(S.kind==='arena'?.25:.5)*n*Math.exp(-f*f)};scene.add(sp)}
 }
+/* ---------- the Center City skyline on the northeast horizon ----------
+   Center City sits about 7 miles northeast of the terminals, so from the airfield its towers stand low on the
+   horizon, softened by the same haze as everything else, and light up after dark. Positions are from the street
+   addresses and heights are rounded public figures (metres): rough, but in the right order and place.
+   Built from a handful of simple shapes per tower: a straight or tapered shaft, then a flat, stepped,
+   pyramid or spire top. City Hall gets its tower, clock and William Penn on top. */
+const SKYLINE={beacons:[],c:uv(-75.1668,39.9535)};
+{let sd=7;const rnd=()=>(sd=sd*16807%2147483647)/2147483647;
+ /* the city grid runs a few degrees off true east; work out "east" in map space */
+ const e0=uv(-75.17,39.953),e1=uv(-75.16,39.953),gridA=Math.atan2(e1[1]-e0[1],e1[0]-e0[0])-9*R;
+ const ca=Math.cos(gridA),sa=Math.sin(gridA);
+ /* window tiles: one tile is 4 windows across by 8 floors up, about 14 m by 30 m */
+ const TW=14,TH=30;
+ const winTex=(lit,base='#7d8a96',pane=['#4d5d6c','#5b6b7a'],on_=.3)=>canvasTex(64,128,(g,w,h)=>{g.fillStyle=lit?'#000':base;g.fillRect(0,0,w,h);
+   for(let fy=0;fy<8;fy++)for(let fx=0;fx<4;fx++){const x=fx*16+2,y=fy*16+3;
+     if(lit){const on=rnd()<on_;g.fillStyle=on?(rnd()<.8?'#ffe3b0':'#cfe4ff'):'#000';if(on)g.fillRect(x,y,12,10)}
+     else{g.fillStyle=pane[rnd()<.5?0:1];g.fillRect(x,y,12,10)}}},{repeat:[1,1]});
+ const glassM=new THREE.MeshStandardMaterial({color:'#ffffff',map:winTex(false,'#8ea3b8',['#5f7894','#6d86a0']),roughness:.3,metalness:.4,emissive:'#ffffff',emissiveMap:winTex(true),emissiveIntensity:0});
+ const midM=new THREE.MeshStandardMaterial({color:'#ffffff',map:winTex(false,'#b9b2a4',['#6b7078','#7a7f86']),roughness:.8,emissive:'#ffffff',emissiveMap:winTex(true,'',[],.18),emissiveIntensity:0});
+ const stoneM=new THREE.MeshStandardMaterial({color:'#c9c0ae',roughness:.85,emissive:'#ffe2b0',emissiveIntensity:0});
+ const crownM=new THREE.MeshStandardMaterial({color:'#aab4bd',roughness:.4,metalness:.5,emissive:'#eaf4ff',emissiveIntensity:0});
+ const clockM=new THREE.MeshStandardMaterial({color:'#f3ecd8',roughness:.6,emissive:'#fff1c8',emissiveIntensity:0});
+ NIGHTMATS.push([glassM,.75],[midM,.6],[stoneM,.32],[crownM,1.5],[clockM,2.2]);
+ const G={glass:[],mid:[],stone:[],crown:[],clock:[]};
+ /* a prism on a rectangle w x d centred at (u,v), from y0 to y1, shrinking to scale k at the top; uvs in window tiles */
+ const prism=(arr,u,v,w,d,y0,y1,k=1,rot=0,cap=true)=>{const c=Math.cos(gridA+rot),s=Math.sin(gridA+rot);
+  const at=(x,z,y,kk)=>{x*=kk;z*=kk;return[u+x*c-z*s,y,-(v+x*s+z*c)]};
+  const cs=[[-w/2,-d/2],[w/2,-d/2],[w/2,d/2],[-w/2,d/2]],p=[],t=[];
+  for(let i=0;i<4;i++){const[a,b]=[cs[i],cs[(i+1)%4]],len=Math.hypot(b[0]-a[0],b[1]-a[1]),A0=at(a[0],a[1],y0,1),B0=at(b[0],b[1],y0,1),A1=at(a[0],a[1],y1,k),B1=at(b[0],b[1],y1,k);
+   p.push(...A0,...B0,...B1,...A0,...B1,...A1);const U=len/TW,V0=y0/TH,V1=y1/TH;t.push(0,V0,U,V0,U,V1,0,V0,U,V1,0,V1)}
+  if(cap){const q=cs.map(([x,z])=>at(x,z,y1,k));p.push(...q[0],...q[2],...q[1],...q[0],...q[3],...q[2]);t.push(0,0,0,0,0,0,0,0,0,0,0,0)}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(t,2));g.computeVertexNormals();arr.push(g)};
+ const pyr=(arr,u,v,w,d,y0,y1,rot=0)=>prism(arr,u,v,w,d,y0,y1,.02,rot,false);
+ const spire=(arr,u,v,r,y0,y1)=>{const g=new THREE.ConeGeometry(r,y1-y0,6).translate(u,(y0+y1)/2,-v);arr.push(g.toNonIndexed())};
+ const beacon=(u,v,y)=>SKYLINE.beacons.push([u,y+2,-v]);
+ /* the named towers, tallest first: [lon, lat, width, depth, height, top] */
+ const TOWERS=[
+  ['Comcast Technology Center',-75.1703,39.9555,52,52,342,'ctc'],
+  ['Comcast Center',-75.1686,39.9546,56,40,297,'taper'],
+  ['One Liberty Place',-75.1679,39.9524,48,48,288,'liberty'],
+  ['Two Liberty Place',-75.1672,39.9515,44,40,258,'slant'],
+  ['BNY Mellon Center',-75.1700,39.9535,46,46,240,'step'],
+  ['Three Logan Square',-75.1691,39.9559,42,36,225,'crown'],
+  ['FMC Tower',-75.1836,39.9548,46,38,223,'flat'],
+  ['Mellon Bank Center',-75.1662,39.9513,34,34,180,'step'],
+  ['Commerce Square I',-75.1745,39.9542,38,38,172,'pyr'],
+  ['Commerce Square II',-75.1752,39.9536,38,38,172,'pyr'],
+  ['Centre Square',-75.1650,39.9528,40,32,160,'flat'],
+  ['Cira Centre',-75.1820,39.9571,44,30,133,'slant'],
+  ['1500 Market',-75.1657,39.9520,40,30,150,'flat'],
+  ['Residences at the Ritz',-75.1640,39.9512,30,30,158,'flat']];
+ for(const[nm,lon,lat,w,d,h,top]of TOWERS){const[u,v]=uv(lon,lat);
+  if(top==='ctc'){prism(G.glass,u,v,w,d,0,h-24,.97);prism(G.crown,u,v,w*.97,d*.97,h-24,h,1,0,true);beacon(u,v,h)}
+  else if(top==='taper'){prism(G.glass,u,v,w,d,0,h,.72);prism(G.crown,u,v,w*.72,d*.72,h,h+6,.9);beacon(u,v,h+6)}
+  else if(top==='liberty'){prism(G.glass,u,v,w,d,0,h*.66,1);prism(G.glass,u,v,w*.8,d*.8,h*.66,h*.76,1);prism(G.crown,u,v,w*.62,d*.62,h*.76,h*.84,1);pyr(G.crown,u,v,w*.62,d*.62,h*.84,h*.95,Math.PI/4);spire(G.crown,u,v,1.2,h*.95,h);beacon(u,v,h)}
+  else if(top==='slant'){prism(G.glass,u,v,w,d,0,h*.82,1);prism(G.crown,u,v,w,d,h*.82,h*.9,.82);pyr(G.crown,u,v,w*.82,d*.82,h*.9,h,Math.PI/4);beacon(u,v,h)}
+  else if(top==='step'){prism(G.glass,u,v,w,d,0,h*.8,1);prism(G.glass,u,v,w*.8,d*.8,h*.8,h*.9,1);pyr(G.crown,u,v,w*.8,d*.8,h*.9,h);beacon(u,v,h)}
+  else if(top==='crown'){prism(G.glass,u,v,w,d,0,h*.93,1);prism(G.crown,u,v,w*.85,d*.85,h*.93,h,1);beacon(u,v,h)}
+  else if(top==='pyr'){prism(G.glass,u,v,w,d,0,h*.88,1);pyr(G.crown,u,v,w,d,h*.88,h,Math.PI/4);beacon(u,v,h)}
+  else{prism(G.glass,u,v,w,d,0,h,1);if(h>150)beacon(u,v,h)}}
+ /* City Hall: the stone block around its courtyard, the tower with its clocks, the dome and William Penn on top */
+ {const[u,v]=uv(-75.1636,39.9524);prism(G.stone,u,v,148,140,0,40,1);prism(G.stone,u,v,30,30,40,100,1);prism(G.stone,u,v,26,26,100,112,.95);
+  for(let k=0;k<4;k++){const a=gridA+k*Math.PI/2,ox=Math.cos(a)*13.4,oz=Math.sin(a)*13.4;G.clock.push(new THREE.CylinderGeometry(7,7,.6,20).rotateX(Math.PI/2).rotateY(-a+Math.PI/2).translate(u+ox,106,-(v+oz)).toNonIndexed())}
+  prism(G.stone,u,v,22,22,112,126,.85);G.stone.push(new THREE.SphereGeometry(10,14,8,0,Math.PI*2,0,Math.PI/2).scale(1,1.6,1).translate(u,126,-v).toNonIndexed());
+  G.stone.push(new THREE.CylinderGeometry(1.2,1.6,11,8).translate(u,152.5,-v).toNonIndexed(),new THREE.CylinderGeometry(2.4,.4,1.2,10).translate(u,158.6,-v).toNonIndexed());beacon(u,v,159)}
+ /* the rest of the downtown mass: mid-rises from the Schuylkill to Broad and a little beyond, shortest at the edges */
+ {const c0=uv(-75.168,39.953);for(let i=0;i<150;i++){const lon=-75.184+rnd()*.036,lat=39.946+rnd()*.016,[u,v]=uv(lon,lat),dd=Math.hypot(u-c0[0],v-c0[1]);
+   const h=Math.max(22,(25+rnd()*120)*Math.max(.2,1-dd/1900)),w=18+rnd()*26,d=18+rnd()*26;let clash=false;for(const T of TOWERS){const q=uv(T[1],T[2]);if(Math.hypot(q[0]-u,q[1]-v)<45)clash=true}
+   const[qu,qv]=uv(-75.1636,39.9524);if(Math.abs(qu-u)<95&&Math.abs(qv-v)<95)clash=true;if(clash)continue;prism(h>90?G.glass:G.mid,u,v,w,d,0,h,1)}}
+ const mk=(gs,m)=>{if(!gs.length)return;const me=new THREE.Mesh(mergeGeometries(gs),m);me.castShadow=false;me.receiveShadow=false;scene.add(me)};
+ mk(G.glass,glassM);mk(G.mid,midM);mk(G.stone,stoneM);mk(G.crown,crownM);mk(G.clock,clockM);
+ /* red aircraft warning beacons on the tops, slow-blinking at night */
+ {const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(SKYLINE.beacons.flat(),3));
+  const m=new THREE.PointsMaterial({color:'#ff3020',size:5,sizeAttenuation:false,map:glowTex,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,fog:false,opacity:0});
+  const pts=new THREE.Points(g,m);pts.renderOrder=3;const C0=new THREE.Vector3(...SKYLINE.beacons[0]);pts.onBeforeRender=(r,s,cam)=>{const t=performance.now()/1000,f=cam.position.distanceTo(C0)*(s.fog?s.fog.density:0);m.opacity=Math.max(0,lastNight)*Math.exp(-f*f)*(Math.sin(t*2.1)>-.2?1:.15)};scene.add(pts)}}
 /* ---------- ground equipment at the gates: tugs and baggage carts, belt loaders, catering trucks, pushback tractors ---------- */
 {const near=(p)=>{let best=1e18;for(const t of TERM)for(const q of t.p){const d=(q[0]-p[0])**2+(q[1]-p[1])**2;if(d<best)best=d}return best};
  const items={tug:[],cart:[],belt:[],cater:[],push:[],uld:[]};
@@ -3273,6 +3370,20 @@ const tmpLL=new THREE.Vector3();/* real spotlights for the landing and taxi ligh
    so materials never recompile; planes farther off keep the cheap glow pool. */
 const NSPOT=4,SPOTS=[],spotCand=[];
 for(let i=0;i<NSPOT;i++){const L=new THREE.SpotLight('#fff1dc',0,700,.4,.7,.8);L.castShadow=false;scene.add(L);scene.add(L.target);SPOTS.push(L)}
+/* deicing: two boom trucks, one each side, and a spray of orange fluid over the wings while a departure is being
+   deiced, on the west pad or at its gate. A small fixed pool of trucks and droplets, placed each frame. */
+const DICE={trucks:[],N:1800,n:0,pos:null,vel:null,life:null};
+{const body=mat('#eef0f1',{roughness:.5}),tank=mat('#f2b31b',{roughness:.5}),dark=mat('#2a2e32',{roughness:.7}),glass=mat('#9fc3d8',{roughness:.2,metalness:.3});
+ for(let i=0;i<6;i++){const g=new THREE.Group();const add=(geo,m,x,y,z)=>{const me=new THREE.Mesh(geo,m);me.position.set(x,y,z);me.castShadow=true;g.add(me);return me};
+  add(new THREE.BoxGeometry(9,1,2.5),dark,0,.9,0);add(new THREE.BoxGeometry(2.4,2.2,2.5),body,3.4,2.4,0);add(new THREE.BoxGeometry(2.3,.9,2.4),glass,3.55,2.9,0);
+  add(new THREE.BoxGeometry(5.2,2,2.4),tank,-.8,2.4,0);for(const x of[-3,-1.4,3.2])for(const z of[-1.1,1.1])add(new THREE.CylinderGeometry(.5,.5,.4,10).rotateX(Math.PI/2),dark,x,.5,z);
+  const arm=new THREE.Group();arm.position.set(-2.6,3.5,0);g.add(arm);const boom=new THREE.Mesh(new THREE.BoxGeometry(11,.5,.5).translate(5.5,0,0),tank);boom.castShadow=true;arm.add(boom);
+  const bk=new THREE.Mesh(new THREE.BoxGeometry(1.6,1.6,1.6),body);bk.position.set(11.2,-.2,0);bk.castShadow=true;arm.add(bk);
+  g.userData={arm,bk};g.visible=false;scene.add(g);DICE.trucks.push(g)}
+ const geo=new THREE.BufferGeometry();DICE.pos=new Float32Array(DICE.N*3);DICE.vel=new Float32Array(DICE.N*3);DICE.life=new Float32Array(DICE.N);
+ geo.setAttribute('position',new THREE.BufferAttribute(DICE.pos,3));DICE.geo=geo;
+ const pm=new THREE.PointsMaterial({color:'#ff8a1e',size:.55,transparent:true,opacity:.8,depthWrite:false});DICE.pts=new THREE.Points(geo,pm);DICE.pts.frustumCulled=false;scene.add(DICE.pts)}
+const tmpIce=new THREE.Vector3();
 let dn=0;const dpush=(x,y,z,r,g,b)=>{if(dn>=dyn.max)return;dyn.pos[dn*3]=x;dyn.pos[dn*3+1]=y;dyn.pos[dn*3+2]=z;dyn.col[dn*3]=r;dyn.col[dn*3+1]=g;dyn.col[dn*3+2]=b;dn++};
 
 /* ---------- weather: clouds, rain, snow, fog ---------- */
@@ -3583,6 +3694,13 @@ const shotSweep=()=>shotOrbit('sweep',()=>P3(-150,150,0),2900,900,()=>{const air
 function tvUpsJets(){return planes.filter(p=>p.al&&(p.al===UPS||p.al.iata==='5X')&&p.alt<=1&&tvObj(p))}
 function shotUPS(){const J=tvUpsJets(),j=J.length?pick(J):null,cu=UPSG.reduce((s,g)=>s+g.P[0],0)/UPSG.length,cv=UPSG.reduce((s,g)=>s+g.P[1],0)/UPSG.length;
  return shotOrbit('ups',()=>{const o=j&&tvObj(j);return o?o.position.clone().lerp(P3(cu,cv,4),.5).setY(5):P3(cu,cv,4)},300,95,()=>{const n=tvUpsJets().length;return['UPS cargo ramp','South of runway 9R/27L',n?n+(n>1?' brown jets':' brown jet')+' on the ramp tonight':'Brown jets work the ramp from 9:30 PM to 6 AM']},24,.05)}
+/* the skyline: a long lens from the north side of the field, drifting slowly across the towers */
+function shotSkyline(){const c=SKYLINE.c,o=[-150,150],du=c[0]-o[0],dv=c[1]-o[1],n=Math.hypot(du,dv),f=[du/n,dv/n],s0=[-f[1],f[0]];let a=(Math.random()<.5?-1:1);
+ const pos=P3(o[0]+f[0]*900,o[1]+f[1]*900,60);return{kind:'skyline',len:22,cap:()=>['Center City skyline','About 7 miles northeast of the terminals',tvNight()?'Lit up for the night':'Comcast Technology Center tops out at 1,121 ft'],
+ start(){camTV();camera.position.copy(pos);tv.fov=9;tv.tgt.copy(P3(c[0]+s0[0]*a*500,c[1]+s0[1]*a*500,110))},cam(dt){tv.tgt.add(P3(-s0[0]*a*40*dt,-s0[1]*a*40*dt,0).sub(P3(0,0,0)));return true}}}
+/* a departure being deiced: circle it slowly with the trucks and spray in view */
+const tvIcing=()=>planes.filter(p=>{const l=p.legs&&p.legs[p.li];return(p.deicing==='gate'||l&&l.deice&&p.s<1)&&tvObj(p)});
+function shotDeice(p){const g=tvObj(p).userData.g;return shotOrbit('deice',()=>{const o=tvObj(p),l=p.legs&&p.legs[p.li];return o&&(p.deicing==='gate'||l&&l.deice&&p.s<1)?o.position.clone().setY(g.lift+2):null},g.S*1.3+40,22,()=>tvPlaneCap(p),24,.06)}
 const shotTree=()=>shotOrbit('tree',()=>P3(XTREE.u,XTREE.v,15),80,20,()=>['Holiday tree','On the lawn by the tower','Lit after dark through January 6'],20,.09);
 /* the director: weigh what is worth watching, never the same kind twice running */
 function tvChoose(){const C=[];const add=(w,f)=>{if(w>0)C.push([w,f])};
@@ -3590,7 +3708,7 @@ function tvChoose(){const C=[];const add=(w,f)=>{if(w>0)C.push([w,f])};
  const ap=tvArr(150,900);if(ap.length)add(2,()=>shotCockpit(tvPick(ap)));
  const rl=tvRoll();if(rl.length){add(3,()=>shotTrackside(tvPick(rl),'takeoff'));add(1,()=>shotCockpit(tvPick(rl)))}
  const tx=tvTaxi();if(tx.length)add(1.4,()=>shotFollow(tvPick(tx)));
- add(1.4,shotTower);add(1,shotSweep);
+ add(1.4,shotTower);add(1,shotSweep);add(.8,shotSkyline);{const di=tvIcing();if(di.length)add(2,()=>shotDeice(tvPick(di)))}
  const sh=SHIPS.filter(S=>shipObjs.get(S));if(sh.length)add(1,()=>shotShip(tvPick(sh)));
  const tr=TRV.filter(t=>trainObj(t.n)&&!/^(Stopped|Waiting)/.test(t.label||''));if(tr.length)add(1,()=>shotTrain(tvPick(tr)));
  if(tvNight()&&upsNight())add(.8,shotUPS);if(tvNight()&&HOLIDAY&&XTREE)add(.8,shotTree);
@@ -3624,7 +3742,7 @@ for(const ev of['pointerdown','keydown','wheel'])addEventListener(ev,e=>{if(!tv.
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&tv.fs&&tv.on){tv.fs=false;tvStop()}});
 if(new URLSearchParams(location.search).has('tv'))setTimeout(()=>tvStart(false),2500);
 /* for the tests: start a given kind of shot */
-window.__tinyTV={tv,planes:()=>planes,shot:k=>{const m={land:()=>{const f=tvArr(110,900);return f.length&&shotTrackside(f[0],'land')},takeoff:()=>{const r=tvRoll();return r.length&&shotTrackside(r[0],'takeoff')},cockpit:()=>{const a=tvArr(150,900);return a.length&&shotCockpit(a[0])},taxi:()=>{const t=tvTaxi();return t.length&&shotFollow(t[0])},tower:shotTower,sweep:shotSweep,ups:shotUPS,tree:()=>XTREE&&shotTree(),ship:()=>{const sh=SHIPS.filter(S=>shipObjs.get(S));return sh.length&&shotShip(sh[0])},train:()=>{const t=TRV.filter(t=>trainObj(t.n));return t.length&&shotTrain(t[0])}};const s=m[k]&&m[k]();if(s)tvCut(s);return!!s}};
+window.__tinyTV={tv,planes:()=>planes,shot:k=>{const m={land:()=>{const f=tvArr(110,900);return f.length&&shotTrackside(f[0],'land')},takeoff:()=>{const r=tvRoll();return r.length&&shotTrackside(r[0],'takeoff')},cockpit:()=>{const a=tvArr(150,900);return a.length&&shotCockpit(a[0])},taxi:()=>{const t=tvTaxi();return t.length&&shotFollow(t[0])},tower:shotTower,sweep:shotSweep,skyline:shotSkyline,deice:()=>{const d=tvIcing();return d.length&&shotDeice(d[0])},ups:shotUPS,tree:()=>XTREE&&shotTree(),ship:()=>{const sh=SHIPS.filter(S=>shipObjs.get(S));return sh.length&&shotShip(sh[0])},train:()=>{const t=TRV.filter(t=>trainObj(t.n));return t.length&&shotTrain(t[0])}};const s=m[k]&&m[k]();if(s)tvCut(s);return!!s}};
 
 /* ---------- main loop ---------- */
 initTraffic();for(let i=0;i<1200;i++)step(.25);
@@ -3698,6 +3816,21 @@ function frame(now){
    L.angle=q.landL?.3:.42;L.intensity=(q.landL?3200:750)*q.k;LPOOL.add(q.rx,q.rz,q.h,q.L0,q.W0,q.k*.22)}else LPOOL.add(q.rx,q.rz,q.h,q.L0,q.W0,q.k)}
  for(;si<NSPOT;si++)SPOTS[si].intensity=0;spotCand.length=0;
  LL.geo.setDrawRange(0,LL.n);LL.geo.attributes.position.needsUpdate=true;LL.geo.attributes.color.needsUpdate=true;LPOOL.done();
+ /* deicing trucks and spray */
+ {let ti=0;const dtI=Math.min(.1,dt),P=DICE.pos,V=DICE.vel,Lf=DICE.life;
+  for(const [p,o] of planeObj){if(ti>=DICE.trucks.length)break;const lg=p.legs&&p.legs[p.li];if(!(p.deicing==='gate'||(lg&&lg.deice&&p.s<1)))continue;
+   const g=o.userData.g,c=Math.cos(p.h),s=Math.sin(p.h),fx=c,fz=-s,rx=s,rz=c,y=o.position.y+g.lift-g.r*.4;
+   for(const side of[1,-1]){if(ti>=DICE.trucks.length)break;const T=DICE.trucks[ti++],wo=g.S*.28,out=wo+13;
+    T.visible=true;T.position.set(o.position.x+rx*out*side-fx*g.L*.04,0,o.position.z+rz*out*side-fz*g.L*.04);T.rotation.y=p.h+(side>0?Math.PI/2:-Math.PI/2);
+    const sw=Math.sin(SIMT*.35+ti)*.18;T.userData.arm.rotation.z=.42+sw*.3;T.userData.arm.rotation.y=sw;
+    T.userData.bk.getWorldPosition(tmpIce);if(nf>0)dpush(tmpIce.x,tmpIce.y+1,tmpIce.z,nf,nf*.85,nf*.5);
+    /* new droplets from the basket, fanned down and in over the wing */
+    for(let k=0;k<Math.ceil(240*dtI);k++){const i=DICE.n++%DICE.N;P[i*3]=tmpIce.x;P[i*3+1]=tmpIce.y-.5;P[i*3+2]=tmpIce.z;
+     const sp=6+Math.random()*4,a=(Math.random()-.5)*.9,inx=-rx*side,inz=-rz*side;
+     V[i*3]=(inx*Math.cos(a)-inz*Math.sin(a)*0)*sp+fx*(Math.random()-.5)*5;V[i*3+1]=-2-Math.random()*3;V[i*3+2]=(inz*Math.cos(a))*sp+fz*(Math.random()-.5)*5;Lf[i]=1.1+Math.random()*.5}}}
+  for(;ti<DICE.trucks.length;ti++)DICE.trucks[ti].visible=false;
+  for(let i=0;i<DICE.N;i++){if(Lf[i]<=0){P[i*3+1]=-999;continue}Lf[i]-=dtI;V[i*3+1]-=9.8*dtI;P[i*3]+=V[i*3]*dtI;P[i*3+1]=Math.max(.05,P[i*3+1]+V[i*3+1]*dtI);P[i*3+2]+=V[i*3+2]*dtI}
+  DICE.geo.attributes.position.needsUpdate=true}
  cg.n=0;if(nf>0)for(const c of CARS){const p=carPos(c),x=p[0],z=-p[1],f=c.spd>0?1:-1,dx=Math.cos(p[2])*f,dz=-Math.sin(p[2])*f,sx=-dz,sz=dx,fr=c.truck?5.5:2.35,bk=c.truck?5.65:2.35,w=c.truck?.9:.6,hy=c.truck?1.05:.82;
   for(const sd of[w,-w]){cpush(x+dx*fr+sx*sd,hy,z+dz*fr+sz*sd,nf,nf*.95,nf*.8);cpush(x-dx*bk+sx*sd,hy+.02,z-dz*bk+sz*sd,nf*.9,0,0)}}
  cg.geo.setDrawRange(0,cg.n);cg.geo.attributes.position.needsUpdate=true;cg.geo.attributes.color.needsUpdate=true;
@@ -3737,6 +3870,109 @@ document.getElementById('eagleBtn').addEventListener('click',()=>{const E=eagleG
 document.getElementById('phanBtn').addEventListener('click',()=>{const P=phanGo();phanUpdate(0,lastNight>0?lastNight:0);sel=P;document.querySelector('[data-cam=follow]').disabled=false;hideHint();showSel();updateList();setCam('follow')});
 requestAnimationFrame(t=>{last=t;document.getElementById('loading').style.opacity=0;setTimeout(()=>document.getElementById('loading').remove(),700);frame(t)});
 window.__tiny3d={buildPlane,TYPES,stepSim:(n,h)=>{for(let i=0;i<n;i++)step(h)},rw:()=>RW.map(r=>({le:r.le,he:r.he,a:r.a,b:r.b})),cars:()=>CARS.map(c=>[...carPos(c),c.truck,c.spd]),planes:()=>planes,scene,camera,renderer,controls,setCam,trains:()=>TRV,trainCars:()=>trainPool.map(g=>g.visible?g.children.map(c=>[c.position.x,c.position.z,c.rotation.y]):[]),sel:()=>sel,pick:p=>{sel=p;showSel();updateList()},pickAt,phan:()=>PHAN,phanGo,phanObj:()=>phanObj,eagle:()=>EAGLE,eagleGo,eagleObj:()=>eagleObj,look:(a,b)=>{camMode='free';tween=null;camera.position.copy(P3(...a));controls.target.copy(P3(...b));controls.update()}};
+</script>
+<!-- Philly guide: a cartoon Liberty Bell that pops up now and then with a fact about Philadelphia and a link to
+     Visit Philadelphia (visitphilly.com), the city's official tourism group. The bell is our own drawing; nothing here
+     uses their name as a logo or their artwork. build.py adds this to both pages. ?guide=0 turns it off for the visit,
+     ?guide=1 shows it straight away. -->
+<style>
+#pguide{position:fixed;left:max(14px,env(safe-area-inset-left));bottom:max(14px,env(safe-area-inset-bottom));z-index:6;display:flex;align-items:flex-end;gap:8px;max-width:min(380px,calc(100vw - 28px));font:14px/1.4 var(--sans,system-ui,sans-serif);color:var(--ink,#f3f2ec);opacity:0;transform:translateY(14px);transition:opacity .45s,transform .45s;pointer-events:none}
+#pguide.dock3{bottom:calc(max(14px,env(safe-area-inset-bottom)) + 62px)}
+#pguide.f2{position:absolute;left:12px;bottom:58px;max-width:min(380px,calc(100% - 76px))}
+#pguide.on{opacity:1;transform:none;pointer-events:auto}
+#pguide[hidden]{display:none}
+#pguide .bell{flex:0 0 auto;width:60px;height:68px;filter:drop-shadow(0 3px 6px rgba(0,0,0,.5));transform-origin:50% 8%}
+#pguide.on .bell{animation:pgSwing 1.6s ease-in-out 1}
+@keyframes pgSwing{0%{transform:rotate(0)}20%{transform:rotate(14deg)}45%{transform:rotate(-10deg)}70%{transform:rotate(5deg)}100%{transform:rotate(0)}}
+#pguide .say{position:relative;background:rgba(17,20,23,.92);border:1px solid rgba(255,204,0,.55);border-radius:10px;padding:10px 34px 10px 12px;margin-bottom:22px;box-shadow:0 6px 18px rgba(0,0,0,.45)}
+#pguide .say::before{content:"";position:absolute;left:-7px;bottom:14px;width:12px;height:12px;background:inherit;border-left:1px solid rgba(255,204,0,.55);border-bottom:1px solid rgba(255,204,0,.55);transform:rotate(45deg)}
+#pguide .h{margin:0 0 2px;font:700 12px/1.2 var(--cond,system-ui,sans-serif);letter-spacing:.06em;text-transform:uppercase;color:var(--sign,#ffcc00)}
+#pguide .f{margin:0}
+#pguide .more{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;font-size:13px}
+#pguide .more a{color:var(--sign,#ffcc00)}
+#pguide .more button{all:unset;cursor:pointer;color:var(--muted,#aeb4b9);text-decoration:underline;text-underline-offset:2px}
+#pguide .x{all:unset;position:absolute;right:6px;top:6px;width:24px;height:24px;display:grid;place-items:center;border-radius:5px;cursor:pointer;color:var(--muted,#aeb4b9);font-size:18px;line-height:1}
+#pguide .x:hover,#pguide .x:focus-visible,#pguide .more button:focus-visible{color:var(--ink,#f3f2ec);outline:1px solid rgba(255,204,0,.6)}
+body.tv #pguide{display:none!important}
+@media (prefers-reduced-motion:reduce){#pguide,#pguide .bell{transition:none;animation:none!important}}
+</style>
+<aside id="pguide" role="status" aria-live="polite" aria-label="Philly fact" hidden>
+ <svg class="bell" viewBox="0 0 60 68" aria-hidden="true">
+  <rect x="8" y="2" width="44" height="7" rx="2" fill="#5b3a22"/><rect x="26" y="8" width="8" height="6" fill="#4a2f1b"/>
+  <path d="M30 12c-11 0-16 8-17 19-1 9-3 17-9 23-1 2 0 4 3 4h46c3 0 4-2 3-4-6-6-8-14-9-23-1-11-6-19-17-19z" fill="#b07a3c"/>
+  <path d="M30 12c-11 0-16 8-17 19-1 9-3 17-9 23h8c4-6 6-14 7-23 1-9 4-16 11-19z" fill="#c8904c" opacity=".55"/>
+  <rect x="5" y="53" width="50" height="5" rx="2.5" fill="#8a5a2b"/>
+  <path d="M35 58l-2-6 3-4-3-6 2-5-2-5" fill="none" stroke="#3a2412" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <ellipse cx="24" cy="33" rx="2.6" ry="3.4" fill="#1d130b"/><ellipse cx="36" cy="33" rx="2.6" ry="3.4" fill="#1d130b"/>
+  <circle cx="25" cy="32" r=".9" fill="#fff"/><circle cx="37" cy="32" r=".9" fill="#fff"/>
+  <path d="M24 41q6 5 12 0" fill="none" stroke="#1d130b" stroke-width="2" stroke-linecap="round"/>
+  <circle cx="19" cy="39" r="2.4" fill="#e0795a" opacity=".5"/><circle cx="41" cy="39" r="2.4" fill="#e0795a" opacity=".5"/>
+  <ellipse cx="30" cy="62" rx="5" ry="3.5" fill="#6d4522"/>
+ </svg>
+ <div class="say">
+  <p class="h">Philly fact</p>
+  <p class="f" id="pgFact"></p>
+  <div class="more"><a href="https://www.visitphilly.com/" target="_blank" rel="noopener">Plan a visit at visitphilly.com</a><button type="button" id="pgNext">Another fact</button></div>
+  <button type="button" class="x" id="pgX" aria-label="Close the Philly fact">×</button>
+ </div>
+</aside>
+<script>
+(()=>{
+ const q=new URLSearchParams(location.search).get('guide');if(q==='0')return;
+ const FACTS=[
+  "The Liberty Bell hasn't rung since 1846, when its famous crack spread as it rang for George Washington's birthday.",
+  "The Declaration of Independence and the U.S. Constitution were both debated and signed in Independence Hall.",
+  "Philadelphia was the nation's capital from 1790 to 1800, while Washington, D.C. was being built.",
+  "The bronze William Penn on top of City Hall is 37 feet tall. Until 1987, no building in the city rose above his hat.",
+  "William Penn founded Philadelphia in 1682. Its name comes from Greek words for brotherly love.",
+  "Reading Terminal Market has been feeding the city since 1893, under the old train shed on 12th Street.",
+  "Elfreth's Alley, lived on since the early 1700s, is often called the oldest residential street in the country.",
+  "Rocky Balboa made the 72 steps of the Philadelphia Museum of Art famous. People still run them every day.",
+  "Mural Arts Philadelphia has helped paint more than 4,000 murals across the city since 1984.",
+  "The Philadelphia Zoo opened in 1874 as America's first zoo.",
+  "Ben Franklin helped start the country's first lending library in 1731, and Philadelphia's first volunteer fire company.",
+  "Pennsylvania Hospital, founded in 1751 by Ben Franklin and Dr. Thomas Bond, was the nation's first hospital.",
+  "People toss pennies on Ben Franklin's grave at Christ Church Burial Ground, a nod to “a penny saved is a penny earned.”",
+  "The Mummers Parade has marched through the city every New Year's Day since 1901.",
+  "The cheesesteak goes back to the 1930s in South Philadelphia, when Pat Olivieri put grilled beef on a roll.",
+  "Boathouse Row lights up the Schuylkill River at night. The rowing clubs there go back to the 1800s.",
+  "Eastern State Penitentiary opened in 1829. Its wheel-shaped design was copied around the world, and today it's a museum.",
+  "The first U.S. Mint opened in Philadelphia in 1792. The Philadelphia Mint still makes coins and has free tours.",
+  "Independence Hall is a UNESCO World Heritage Site, and in 2015 Philadelphia became the first World Heritage City in the U.S.",
+  "The Franklin Institute has a giant model heart you can walk through.",
+  "The Italian Market on 9th Street is one of the oldest open-air markets in the country.",
+  "Fairmount Park stretches along both banks of the Schuylkill and is one of the largest city parks in the country.",
+  "Gritty, the Flyers' googly-eyed orange mascot, first showed up in 2018 and became a city icon almost overnight.",
+  "PHL's longest runway, 9R/27L, is about 12,000 feet long. SEPTA's Airport Line links the terminals with Center City.",
+  "Philadelphia's 30th Street Station is one of the busiest stops on Amtrak's Northeast Corridor."
+ ];
+ const el=document.getElementById('pguide'),fact=document.getElementById('pgFact');if(!el)return;
+ /* 3D: just above the camera buttons. Flat map: inside the map, just above the speed buttons */
+ if(document.querySelector('nav.dock'))el.classList.add('dock3');
+ else{const f=document.getElementById('field');if(f){f.appendChild(el);el.classList.add('f2')}}
+ const store=(k,v)=>{try{if(v===undefined)return sessionStorage.getItem(k);sessionStorage.setItem(k,v)}catch(e){return null}};
+ /* go through the facts in a shuffled order, without repeats, for the visit */
+ let order;try{order=JSON.parse(store('pgOrder')||'null')}catch(e){}
+ if(!Array.isArray(order)||order.length!==FACTS.length){order=FACTS.map((_,i)=>i);for(let i=order.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[order[i],order[j]]=[order[j],order[i]]}store('pgOrder',JSON.stringify(order))}
+ let at=+(store('pgAt')||0)||0;
+ const nextFact=()=>{fact.textContent=FACTS[order[at%order.length]];at++;store('pgAt',String(at))};
+ const FIRST=q==='1'?1500:45000,EVERY=4*60000,STAY=25000;
+ let hideT=0,showT=0,closes=0;
+ const hide=()=>{clearTimeout(hideT);el.classList.remove('on');setTimeout(()=>{if(!el.classList.contains('on'))el.hidden=true},500)};
+ const show=()=>{if(document.hidden||document.body.classList.contains('tv')){schedule(30000);return}
+  nextFact();el.hidden=false;requestAnimationFrame(()=>requestAnimationFrame(()=>el.classList.add('on')));
+  clearTimeout(hideT);hideT=setTimeout(hide,STAY);schedule(EVERY)};
+ const schedule=ms=>{clearTimeout(showT);showT=setTimeout(show,ms)};
+ /* hovering or focusing keeps it up while someone reads it */
+ el.addEventListener('pointerenter',()=>clearTimeout(hideT));
+ el.addEventListener('pointerleave',()=>{clearTimeout(hideT);hideT=setTimeout(hide,8000)});
+ el.addEventListener('focusin',()=>clearTimeout(hideT));
+ document.getElementById('pgNext').addEventListener('click',()=>{nextFact();clearTimeout(hideT)});
+ /* closing it waits longer before the next one; closing it twice stops it for the rest of the visit */
+ document.getElementById('pgX').addEventListener('click',()=>{hide();closes++;if(closes>=2)clearTimeout(showT);else schedule(EVERY*2)});
+ window.__tinyGuide={show,hide,count:FACTS.length};
+ schedule(FIRST);
+})();
 </script>
 </body>
 </html>

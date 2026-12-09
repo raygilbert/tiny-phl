@@ -45,7 +45,9 @@ head = (
     "<style>body{margin:0}</style>\n</head>\n<body>\n"
 )
 (root / "2d").mkdir(exist_ok=True)
-(root / "2d" / "index.html").write_text(head + body + "\n</body>\n</html>\n")
+# the Philly guide (a cartoon Liberty Bell with facts and a Visit Philadelphia link) goes on both pages
+guide = (root / "src" / "guide.html").read_text()
+(root / "2d" / "index.html").write_text(head + body + "\n" + guide + "</body>\n</html>\n")
 print("wrote 2d/index.html")
 
 # 3D page: the same map, traffic, train, weather and live-feed code, drawn with three.js.
@@ -58,6 +60,8 @@ core = "\n".join(lines[start:end] + ["/* scenery shared with the 2D map */"] + l
 three = (root / "src" / "3d.src.html").read_text()
 detail = (root / "src" / "detail.json").read_text().replace("<", "\\u003c")
 three = three.replace("__CORE__", core, 1).replace("__DATA__", data, 1).replace("__DETAIL__", detail, 1)
+i = three.rindex("</body>")
+three = three[:i] + guide + three[i:]
 (root / "index.html").write_text(three)
 print("wrote index.html")
 # The 3D model used to live at /3d/; keep that address working, with its ?replay or ?t= settings.

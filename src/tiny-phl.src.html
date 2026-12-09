@@ -413,12 +413,28 @@ function parkPos(p){const g=p.gate,k=parkK(g,p.type)??(TYPES[p.type]||TYPES.A320
 /* from the lane, in along the stand's lead-in line to the parking spot (reversed, it is the push back) */
 function standPath(g,pp){const k=(pp[0]-g.P[0])*g.ns[0]+(pp[1]-g.P[1])*g.ns[1];
  const mid=g.lead.filter(q=>(q[0]-g.P[0])*g.ns[0]+(q[1]-g.P[1])*g.ns[1]>k+3).reverse();return[g.Q,...mid,pp]}
+/* PHL's deicing apron is at the far west end of the field, beside the start of 9L, so in an east flow departures
+   stop there on the way to the runway. Four spots, nose east toward the runway. In a west flow the pad is at the
+   wrong end, so the trucks come to the gate instead, after the doors close and before the push. */
+const DEICE_PAD=[[-2115,-440],[-2115,-345],[-2115,-250],[-2115,-155]].map(q=>({u:q[0],v:q[1],p:null,n:0}));
+const deiceDur=()=>300+Math.random()*240;
+function deiceSlot(){let b=DEICE_PAD[0];for(const s of DEICE_PAD)if(s.n<b.n)b=s;b.n++;return b}
 function depLegs(p){
  if(p.gate.cargo)return upsDepLegs(p);
  const g=p.gate,legs=[],D_=depRw(),d=D_.d,T=D_.T,Vr=D_.V,n=D_.name,hu=T+d*150;
- legs.push(leg(smooth(standPath(g,parkPos(p))).reverse(),{v:1.4,acc:.4,label:'Pushing back',rev:true,taxi:true,stop:true,after:7,hold:()=>pushBusy(p,g.Q),wait:'Waiting to push back'}));
+ const padIce=deiceOn&&d>0&&Vr===V1,gateIce=deiceOn&&!padIce;p.deiceEnd=gateIce?simT+deiceDur():0;p.deicing=null;
+ const push=leg(smooth(standPath(g,parkPos(p))).reverse(),{v:1.4,acc:.4,label:'Pushing back',rev:true,taxi:true,stop:true,after:7,wait:'Waiting to push back'});
+ push.hold=()=>{if(simT<p.deiceEnd){push.wait='Deicing at the gate';p.deicing='gate';return true}p.deicing=null;push.wait='Waiting to push back';return pushBusy(p,g.Q)};
+ legs.push(push);
  let hold;
- if(Vr===V1){
+ if(padIce){
+  const S=deiceSlot(),pre=[S.u-45,S.v],at=[S.u,S.v];
+  legs.push(leg(smooth([...g.out,[hu,VL],pre]),{v:9,acc:1.2,label:'Taxiing to the deicing pad',taxi:true,stop:true}));
+  legs.push(leg([pre,at],{v:3,acc:.8,label:'Pulling onto the deicing pad',taxi:true,stop:true,own:true,after:deiceDur(),hold:()=>!!(S.p&&S.p!==p&&!S.p.dead),wait:'Waiting for the deicing pad',onStart:()=>{S.p=p}}));
+  legs.push(leg([at,[S.u+1.5,S.v]],{v:.3,acc:.3,label:'Deicing on the west pad',taxi:true,own:true,deice:true}));
+  legs.push(leg(smooth([[S.u+1.5,S.v],[S.u+60,S.v],[hu,V1+75]]),{v:9,acc:1.2,label:'Taxiing to runway '+n,taxi:true,stop:true,onStart:()=>{if(S.p===p)S.p=null;S.n=Math.max(0,S.n-1)}}));
+  hold=[hu,V1+75];
+ }else if(Vr===V1){
   legs.push(leg(smooth([...g.out,[hu,VL],[hu,V1+75]]),{v:9,acc:1.2,label:'Taxiing to runway '+n,taxi:true,stop:true}));
   hold=[hu,V1+75];
  }else{
@@ -788,10 +804,16 @@ const trainDesc=n=>{const k=trainKind(n);return'Silverliner '+k.cls+', '+k.cars+
 /* ---------- weather ---------- */
 let wdir='—',wspd=0,wg=0,wxLive=false,wxRec=false;
 let lastM='';
+/* Deicing weather: at or near freezing with snow, sleet, freezing rain or drizzle, or below freezing in fog or mist
+   (frost). Departures then get sprayed before takeoff. ?deice=1 or 0 forces it on or off, for testing and for fun. */
+let deiceOn=false;const DEICE_Q=new URLSearchParams(location.search).get('deice');
+function deiceWx(M,tC){if(DEICE_Q!==null)return DEICE_Q!=='0';if(tC==null)return false;
+ const wx=(M.split(/ (?:\d{3}|VRB)\d{2,3}(?:G\d{2,3})?KT/)[1]||'').split(/ (?:M?\d{2})\/(?:M?\d{2}) /)[0];
+ return /FZ(?:RA|DZ|FG)/.test(wx)||(tC<=3&&/(?:SN|PL|GS|SG|IC|UP|RA|DZ)/.test(wx))||(tC<=0&&/(?:BR|FG)/.test(wx))}
 function setWx(M){lastM=M;
  const mw=M.match(/ (\d{3}|VRB)(\d{2,3})(G(\d{2,3}))?KT/),mt=M.match(/ (M?\d{2})\/(M?\d{2}) /),mz=M.match(/KPHL (\d{2})(\d{2})(\d{2})Z/),mv=M.match(/ (\d{1,2}|\d\/\d|\d \d\/\d|M1\/4)SM/);
  wdir=mw?mw[1]:'—';wspd=mw?+mw[2]:0;wg=mw&&mw[4]?+mw[4]:0;
- const tC=mt?+mt[1].replace('M','-'):null;
+ const tC=mt?+mt[1].replace('M','-'):null;deiceOn=deiceWx(M,tC);
  const now=new Date();let obs=null;if(mz){obs=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),+mz[1],+mz[2],+mz[3]));if(obs-now>2*864e5)obs.setUTCMonth(obs.getUTCMonth()-1)}
  const obsTxt=obs?obs.toLocaleString('en-US',{timeZone:'America/New_York',weekday:'short',hour:'numeric',minute:'2-digit'}):'at an unknown time';
  const cl=[...M.matchAll(/ (FEW|SCT|BKN|OVC|VV)(\d{3})/g)],ceil=cl.find(x=>x[1]==='BKN'||x[1]==='OVC'||x[1]==='VV');

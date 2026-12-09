@@ -1026,6 +1026,81 @@ const STADIUMS=[];
   const k=S.kind==='arena'?.6:1;sp.position.set(S.u,S.h*.9,-S.v);sp.scale.set(S.r*2.8*k,S.r*1.6*k,1);sp.renderOrder=2;
   sp.onBeforeRender=(r,s,cam)=>{const n=Math.max(0,lastNight),d=cam.position.distanceTo(sp.position),f=d*(s.fog?s.fog.density:0);sp.material.opacity=(S.kind==='arena'?.25:.5)*n*Math.exp(-f*f)};scene.add(sp)}
 }
+/* ---------- the Center City skyline on the northeast horizon ----------
+   Center City sits about 7 miles northeast of the terminals, so from the airfield its towers stand low on the
+   horizon, softened by the same haze as everything else, and light up after dark. Positions are from the street
+   addresses and heights are rounded public figures (metres): rough, but in the right order and place.
+   Built from a handful of simple shapes per tower: a straight or tapered shaft, then a flat, stepped,
+   pyramid or spire top. City Hall gets its tower, clock and William Penn on top. */
+const SKYLINE={beacons:[],c:uv(-75.1668,39.9535)};
+{let sd=7;const rnd=()=>(sd=sd*16807%2147483647)/2147483647;
+ /* the city grid runs a few degrees off true east; work out "east" in map space */
+ const e0=uv(-75.17,39.953),e1=uv(-75.16,39.953),gridA=Math.atan2(e1[1]-e0[1],e1[0]-e0[0])-9*R;
+ const ca=Math.cos(gridA),sa=Math.sin(gridA);
+ /* window tiles: one tile is 4 windows across by 8 floors up, about 14 m by 30 m */
+ const TW=14,TH=30;
+ const winTex=(lit,base='#7d8a96',pane=['#4d5d6c','#5b6b7a'],on_=.3)=>canvasTex(64,128,(g,w,h)=>{g.fillStyle=lit?'#000':base;g.fillRect(0,0,w,h);
+   for(let fy=0;fy<8;fy++)for(let fx=0;fx<4;fx++){const x=fx*16+2,y=fy*16+3;
+     if(lit){const on=rnd()<on_;g.fillStyle=on?(rnd()<.8?'#ffe3b0':'#cfe4ff'):'#000';if(on)g.fillRect(x,y,12,10)}
+     else{g.fillStyle=pane[rnd()<.5?0:1];g.fillRect(x,y,12,10)}}},{repeat:[1,1]});
+ const glassM=new THREE.MeshStandardMaterial({color:'#ffffff',map:winTex(false,'#8ea3b8',['#5f7894','#6d86a0']),roughness:.3,metalness:.4,emissive:'#ffffff',emissiveMap:winTex(true),emissiveIntensity:0});
+ const midM=new THREE.MeshStandardMaterial({color:'#ffffff',map:winTex(false,'#b9b2a4',['#6b7078','#7a7f86']),roughness:.8,emissive:'#ffffff',emissiveMap:winTex(true,'',[],.18),emissiveIntensity:0});
+ const stoneM=new THREE.MeshStandardMaterial({color:'#c9c0ae',roughness:.85,emissive:'#ffe2b0',emissiveIntensity:0});
+ const crownM=new THREE.MeshStandardMaterial({color:'#aab4bd',roughness:.4,metalness:.5,emissive:'#eaf4ff',emissiveIntensity:0});
+ const clockM=new THREE.MeshStandardMaterial({color:'#f3ecd8',roughness:.6,emissive:'#fff1c8',emissiveIntensity:0});
+ NIGHTMATS.push([glassM,.75],[midM,.6],[stoneM,.32],[crownM,1.5],[clockM,2.2]);
+ const G={glass:[],mid:[],stone:[],crown:[],clock:[]};
+ /* a prism on a rectangle w x d centred at (u,v), from y0 to y1, shrinking to scale k at the top; uvs in window tiles */
+ const prism=(arr,u,v,w,d,y0,y1,k=1,rot=0,cap=true)=>{const c=Math.cos(gridA+rot),s=Math.sin(gridA+rot);
+  const at=(x,z,y,kk)=>{x*=kk;z*=kk;return[u+x*c-z*s,y,-(v+x*s+z*c)]};
+  const cs=[[-w/2,-d/2],[w/2,-d/2],[w/2,d/2],[-w/2,d/2]],p=[],t=[];
+  for(let i=0;i<4;i++){const[a,b]=[cs[i],cs[(i+1)%4]],len=Math.hypot(b[0]-a[0],b[1]-a[1]),A0=at(a[0],a[1],y0,1),B0=at(b[0],b[1],y0,1),A1=at(a[0],a[1],y1,k),B1=at(b[0],b[1],y1,k);
+   p.push(...A0,...B0,...B1,...A0,...B1,...A1);const U=len/TW,V0=y0/TH,V1=y1/TH;t.push(0,V0,U,V0,U,V1,0,V0,U,V1,0,V1)}
+  if(cap){const q=cs.map(([x,z])=>at(x,z,y1,k));p.push(...q[0],...q[2],...q[1],...q[0],...q[3],...q[2]);t.push(0,0,0,0,0,0,0,0,0,0,0,0)}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(t,2));g.computeVertexNormals();arr.push(g)};
+ const pyr=(arr,u,v,w,d,y0,y1,rot=0)=>prism(arr,u,v,w,d,y0,y1,.02,rot,false);
+ const spire=(arr,u,v,r,y0,y1)=>{const g=new THREE.ConeGeometry(r,y1-y0,6).translate(u,(y0+y1)/2,-v);arr.push(g.toNonIndexed())};
+ const beacon=(u,v,y)=>SKYLINE.beacons.push([u,y+2,-v]);
+ /* the named towers, tallest first: [lon, lat, width, depth, height, top] */
+ const TOWERS=[
+  ['Comcast Technology Center',-75.1703,39.9555,52,52,342,'ctc'],
+  ['Comcast Center',-75.1686,39.9546,56,40,297,'taper'],
+  ['One Liberty Place',-75.1679,39.9524,48,48,288,'liberty'],
+  ['Two Liberty Place',-75.1672,39.9515,44,40,258,'slant'],
+  ['BNY Mellon Center',-75.1700,39.9535,46,46,240,'step'],
+  ['Three Logan Square',-75.1691,39.9559,42,36,225,'crown'],
+  ['FMC Tower',-75.1836,39.9548,46,38,223,'flat'],
+  ['Mellon Bank Center',-75.1662,39.9513,34,34,180,'step'],
+  ['Commerce Square I',-75.1745,39.9542,38,38,172,'pyr'],
+  ['Commerce Square II',-75.1752,39.9536,38,38,172,'pyr'],
+  ['Centre Square',-75.1650,39.9528,40,32,160,'flat'],
+  ['Cira Centre',-75.1820,39.9571,44,30,133,'slant'],
+  ['1500 Market',-75.1657,39.9520,40,30,150,'flat'],
+  ['Residences at the Ritz',-75.1640,39.9512,30,30,158,'flat']];
+ for(const[nm,lon,lat,w,d,h,top]of TOWERS){const[u,v]=uv(lon,lat);
+  if(top==='ctc'){prism(G.glass,u,v,w,d,0,h-24,.97);prism(G.crown,u,v,w*.97,d*.97,h-24,h,1,0,true);beacon(u,v,h)}
+  else if(top==='taper'){prism(G.glass,u,v,w,d,0,h,.72);prism(G.crown,u,v,w*.72,d*.72,h,h+6,.9);beacon(u,v,h+6)}
+  else if(top==='liberty'){prism(G.glass,u,v,w,d,0,h*.66,1);prism(G.glass,u,v,w*.8,d*.8,h*.66,h*.76,1);prism(G.crown,u,v,w*.62,d*.62,h*.76,h*.84,1);pyr(G.crown,u,v,w*.62,d*.62,h*.84,h*.95,Math.PI/4);spire(G.crown,u,v,1.2,h*.95,h);beacon(u,v,h)}
+  else if(top==='slant'){prism(G.glass,u,v,w,d,0,h*.82,1);prism(G.crown,u,v,w,d,h*.82,h*.9,.82);pyr(G.crown,u,v,w*.82,d*.82,h*.9,h,Math.PI/4);beacon(u,v,h)}
+  else if(top==='step'){prism(G.glass,u,v,w,d,0,h*.8,1);prism(G.glass,u,v,w*.8,d*.8,h*.8,h*.9,1);pyr(G.crown,u,v,w*.8,d*.8,h*.9,h);beacon(u,v,h)}
+  else if(top==='crown'){prism(G.glass,u,v,w,d,0,h*.93,1);prism(G.crown,u,v,w*.85,d*.85,h*.93,h,1);beacon(u,v,h)}
+  else if(top==='pyr'){prism(G.glass,u,v,w,d,0,h*.88,1);pyr(G.crown,u,v,w,d,h*.88,h,Math.PI/4);beacon(u,v,h)}
+  else{prism(G.glass,u,v,w,d,0,h,1);if(h>150)beacon(u,v,h)}}
+ /* City Hall: the stone block around its courtyard, the tower with its clocks, the dome and William Penn on top */
+ {const[u,v]=uv(-75.1636,39.9524);prism(G.stone,u,v,148,140,0,40,1);prism(G.stone,u,v,30,30,40,100,1);prism(G.stone,u,v,26,26,100,112,.95);
+  for(let k=0;k<4;k++){const a=gridA+k*Math.PI/2,ox=Math.cos(a)*13.4,oz=Math.sin(a)*13.4;G.clock.push(new THREE.CylinderGeometry(7,7,.6,20).rotateX(Math.PI/2).rotateY(-a+Math.PI/2).translate(u+ox,106,-(v+oz)).toNonIndexed())}
+  prism(G.stone,u,v,22,22,112,126,.85);G.stone.push(new THREE.SphereGeometry(10,14,8,0,Math.PI*2,0,Math.PI/2).scale(1,1.6,1).translate(u,126,-v).toNonIndexed());
+  G.stone.push(new THREE.CylinderGeometry(1.2,1.6,11,8).translate(u,152.5,-v).toNonIndexed(),new THREE.CylinderGeometry(2.4,.4,1.2,10).translate(u,158.6,-v).toNonIndexed());beacon(u,v,159)}
+ /* the rest of the downtown mass: mid-rises from the Schuylkill to Broad and a little beyond, shortest at the edges */
+ {const c0=uv(-75.168,39.953);for(let i=0;i<150;i++){const lon=-75.184+rnd()*.036,lat=39.946+rnd()*.016,[u,v]=uv(lon,lat),dd=Math.hypot(u-c0[0],v-c0[1]);
+   const h=Math.max(22,(25+rnd()*120)*Math.max(.2,1-dd/1900)),w=18+rnd()*26,d=18+rnd()*26;let clash=false;for(const T of TOWERS){const q=uv(T[1],T[2]);if(Math.hypot(q[0]-u,q[1]-v)<45)clash=true}
+   const[qu,qv]=uv(-75.1636,39.9524);if(Math.abs(qu-u)<95&&Math.abs(qv-v)<95)clash=true;if(clash)continue;prism(h>90?G.glass:G.mid,u,v,w,d,0,h,1)}}
+ const mk=(gs,m)=>{if(!gs.length)return;const me=new THREE.Mesh(mergeGeometries(gs),m);me.castShadow=false;me.receiveShadow=false;scene.add(me)};
+ mk(G.glass,glassM);mk(G.mid,midM);mk(G.stone,stoneM);mk(G.crown,crownM);mk(G.clock,clockM);
+ /* red aircraft warning beacons on the tops, slow-blinking at night */
+ {const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(SKYLINE.beacons.flat(),3));
+  const m=new THREE.PointsMaterial({color:'#ff3020',size:5,sizeAttenuation:false,map:glowTex,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,fog:false,opacity:0});
+  const pts=new THREE.Points(g,m);pts.renderOrder=3;const C0=new THREE.Vector3(...SKYLINE.beacons[0]);pts.onBeforeRender=(r,s,cam)=>{const t=performance.now()/1000,f=cam.position.distanceTo(C0)*(s.fog?s.fog.density:0);m.opacity=Math.max(0,lastNight)*Math.exp(-f*f)*(Math.sin(t*2.1)>-.2?1:.15)};scene.add(pts)}}
 /* ---------- ground equipment at the gates: tugs and baggage carts, belt loaders, catering trucks, pushback tractors ---------- */
 {const near=(p)=>{let best=1e18;for(const t of TERM)for(const q of t.p){const d=(q[0]-p[0])**2+(q[1]-p[1])**2;if(d<best)best=d}return best};
  const items={tug:[],cart:[],belt:[],cater:[],push:[],uld:[]};
@@ -2116,6 +2191,20 @@ const tmpLL=new THREE.Vector3();/* real spotlights for the landing and taxi ligh
    so materials never recompile; planes farther off keep the cheap glow pool. */
 const NSPOT=4,SPOTS=[],spotCand=[];
 for(let i=0;i<NSPOT;i++){const L=new THREE.SpotLight('#fff1dc',0,700,.4,.7,.8);L.castShadow=false;scene.add(L);scene.add(L.target);SPOTS.push(L)}
+/* deicing: two boom trucks, one each side, and a spray of orange fluid over the wings while a departure is being
+   deiced, on the west pad or at its gate. A small fixed pool of trucks and droplets, placed each frame. */
+const DICE={trucks:[],N:1800,n:0,pos:null,vel:null,life:null};
+{const body=mat('#eef0f1',{roughness:.5}),tank=mat('#f2b31b',{roughness:.5}),dark=mat('#2a2e32',{roughness:.7}),glass=mat('#9fc3d8',{roughness:.2,metalness:.3});
+ for(let i=0;i<6;i++){const g=new THREE.Group();const add=(geo,m,x,y,z)=>{const me=new THREE.Mesh(geo,m);me.position.set(x,y,z);me.castShadow=true;g.add(me);return me};
+  add(new THREE.BoxGeometry(9,1,2.5),dark,0,.9,0);add(new THREE.BoxGeometry(2.4,2.2,2.5),body,3.4,2.4,0);add(new THREE.BoxGeometry(2.3,.9,2.4),glass,3.55,2.9,0);
+  add(new THREE.BoxGeometry(5.2,2,2.4),tank,-.8,2.4,0);for(const x of[-3,-1.4,3.2])for(const z of[-1.1,1.1])add(new THREE.CylinderGeometry(.5,.5,.4,10).rotateX(Math.PI/2),dark,x,.5,z);
+  const arm=new THREE.Group();arm.position.set(-2.6,3.5,0);g.add(arm);const boom=new THREE.Mesh(new THREE.BoxGeometry(11,.5,.5).translate(5.5,0,0),tank);boom.castShadow=true;arm.add(boom);
+  const bk=new THREE.Mesh(new THREE.BoxGeometry(1.6,1.6,1.6),body);bk.position.set(11.2,-.2,0);bk.castShadow=true;arm.add(bk);
+  g.userData={arm,bk};g.visible=false;scene.add(g);DICE.trucks.push(g)}
+ const geo=new THREE.BufferGeometry();DICE.pos=new Float32Array(DICE.N*3);DICE.vel=new Float32Array(DICE.N*3);DICE.life=new Float32Array(DICE.N);
+ geo.setAttribute('position',new THREE.BufferAttribute(DICE.pos,3));DICE.geo=geo;
+ const pm=new THREE.PointsMaterial({color:'#ff8a1e',size:.55,transparent:true,opacity:.8,depthWrite:false});DICE.pts=new THREE.Points(geo,pm);DICE.pts.frustumCulled=false;scene.add(DICE.pts)}
+const tmpIce=new THREE.Vector3();
 let dn=0;const dpush=(x,y,z,r,g,b)=>{if(dn>=dyn.max)return;dyn.pos[dn*3]=x;dyn.pos[dn*3+1]=y;dyn.pos[dn*3+2]=z;dyn.col[dn*3]=r;dyn.col[dn*3+1]=g;dyn.col[dn*3+2]=b;dn++};
 
 /* ---------- weather: clouds, rain, snow, fog ---------- */
@@ -2426,6 +2515,13 @@ const shotSweep=()=>shotOrbit('sweep',()=>P3(-150,150,0),2900,900,()=>{const air
 function tvUpsJets(){return planes.filter(p=>p.al&&(p.al===UPS||p.al.iata==='5X')&&p.alt<=1&&tvObj(p))}
 function shotUPS(){const J=tvUpsJets(),j=J.length?pick(J):null,cu=UPSG.reduce((s,g)=>s+g.P[0],0)/UPSG.length,cv=UPSG.reduce((s,g)=>s+g.P[1],0)/UPSG.length;
  return shotOrbit('ups',()=>{const o=j&&tvObj(j);return o?o.position.clone().lerp(P3(cu,cv,4),.5).setY(5):P3(cu,cv,4)},300,95,()=>{const n=tvUpsJets().length;return['UPS cargo ramp','South of runway 9R/27L',n?n+(n>1?' brown jets':' brown jet')+' on the ramp tonight':'Brown jets work the ramp from 9:30 PM to 6 AM']},24,.05)}
+/* the skyline: a long lens from the north side of the field, drifting slowly across the towers */
+function shotSkyline(){const c=SKYLINE.c,o=[-150,150],du=c[0]-o[0],dv=c[1]-o[1],n=Math.hypot(du,dv),f=[du/n,dv/n],s0=[-f[1],f[0]];let a=(Math.random()<.5?-1:1);
+ const pos=P3(o[0]+f[0]*900,o[1]+f[1]*900,60);return{kind:'skyline',len:22,cap:()=>['Center City skyline','About 7 miles northeast of the terminals',tvNight()?'Lit up for the night':'Comcast Technology Center tops out at 1,121 ft'],
+ start(){camTV();camera.position.copy(pos);tv.fov=9;tv.tgt.copy(P3(c[0]+s0[0]*a*500,c[1]+s0[1]*a*500,110))},cam(dt){tv.tgt.add(P3(-s0[0]*a*40*dt,-s0[1]*a*40*dt,0).sub(P3(0,0,0)));return true}}}
+/* a departure being deiced: circle it slowly with the trucks and spray in view */
+const tvIcing=()=>planes.filter(p=>{const l=p.legs&&p.legs[p.li];return(p.deicing==='gate'||l&&l.deice&&p.s<1)&&tvObj(p)});
+function shotDeice(p){const g=tvObj(p).userData.g;return shotOrbit('deice',()=>{const o=tvObj(p),l=p.legs&&p.legs[p.li];return o&&(p.deicing==='gate'||l&&l.deice&&p.s<1)?o.position.clone().setY(g.lift+2):null},g.S*1.3+40,22,()=>tvPlaneCap(p),24,.06)}
 const shotTree=()=>shotOrbit('tree',()=>P3(XTREE.u,XTREE.v,15),80,20,()=>['Holiday tree','On the lawn by the tower','Lit after dark through January 6'],20,.09);
 /* the director: weigh what is worth watching, never the same kind twice running */
 function tvChoose(){const C=[];const add=(w,f)=>{if(w>0)C.push([w,f])};
@@ -2433,7 +2529,7 @@ function tvChoose(){const C=[];const add=(w,f)=>{if(w>0)C.push([w,f])};
  const ap=tvArr(150,900);if(ap.length)add(2,()=>shotCockpit(tvPick(ap)));
  const rl=tvRoll();if(rl.length){add(3,()=>shotTrackside(tvPick(rl),'takeoff'));add(1,()=>shotCockpit(tvPick(rl)))}
  const tx=tvTaxi();if(tx.length)add(1.4,()=>shotFollow(tvPick(tx)));
- add(1.4,shotTower);add(1,shotSweep);
+ add(1.4,shotTower);add(1,shotSweep);add(.8,shotSkyline);{const di=tvIcing();if(di.length)add(2,()=>shotDeice(tvPick(di)))}
  const sh=SHIPS.filter(S=>shipObjs.get(S));if(sh.length)add(1,()=>shotShip(tvPick(sh)));
  const tr=TRV.filter(t=>trainObj(t.n)&&!/^(Stopped|Waiting)/.test(t.label||''));if(tr.length)add(1,()=>shotTrain(tvPick(tr)));
  if(tvNight()&&upsNight())add(.8,shotUPS);if(tvNight()&&HOLIDAY&&XTREE)add(.8,shotTree);
@@ -2467,7 +2563,7 @@ for(const ev of['pointerdown','keydown','wheel'])addEventListener(ev,e=>{if(!tv.
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&tv.fs&&tv.on){tv.fs=false;tvStop()}});
 if(new URLSearchParams(location.search).has('tv'))setTimeout(()=>tvStart(false),2500);
 /* for the tests: start a given kind of shot */
-window.__tinyTV={tv,planes:()=>planes,shot:k=>{const m={land:()=>{const f=tvArr(110,900);return f.length&&shotTrackside(f[0],'land')},takeoff:()=>{const r=tvRoll();return r.length&&shotTrackside(r[0],'takeoff')},cockpit:()=>{const a=tvArr(150,900);return a.length&&shotCockpit(a[0])},taxi:()=>{const t=tvTaxi();return t.length&&shotFollow(t[0])},tower:shotTower,sweep:shotSweep,ups:shotUPS,tree:()=>XTREE&&shotTree(),ship:()=>{const sh=SHIPS.filter(S=>shipObjs.get(S));return sh.length&&shotShip(sh[0])},train:()=>{const t=TRV.filter(t=>trainObj(t.n));return t.length&&shotTrain(t[0])}};const s=m[k]&&m[k]();if(s)tvCut(s);return!!s}};
+window.__tinyTV={tv,planes:()=>planes,shot:k=>{const m={land:()=>{const f=tvArr(110,900);return f.length&&shotTrackside(f[0],'land')},takeoff:()=>{const r=tvRoll();return r.length&&shotTrackside(r[0],'takeoff')},cockpit:()=>{const a=tvArr(150,900);return a.length&&shotCockpit(a[0])},taxi:()=>{const t=tvTaxi();return t.length&&shotFollow(t[0])},tower:shotTower,sweep:shotSweep,skyline:shotSkyline,deice:()=>{const d=tvIcing();return d.length&&shotDeice(d[0])},ups:shotUPS,tree:()=>XTREE&&shotTree(),ship:()=>{const sh=SHIPS.filter(S=>shipObjs.get(S));return sh.length&&shotShip(sh[0])},train:()=>{const t=TRV.filter(t=>trainObj(t.n));return t.length&&shotTrain(t[0])}};const s=m[k]&&m[k]();if(s)tvCut(s);return!!s}};
 
 /* ---------- main loop ---------- */
 initTraffic();for(let i=0;i<1200;i++)step(.25);
@@ -2541,6 +2637,21 @@ function frame(now){
    L.angle=q.landL?.3:.42;L.intensity=(q.landL?3200:750)*q.k;LPOOL.add(q.rx,q.rz,q.h,q.L0,q.W0,q.k*.22)}else LPOOL.add(q.rx,q.rz,q.h,q.L0,q.W0,q.k)}
  for(;si<NSPOT;si++)SPOTS[si].intensity=0;spotCand.length=0;
  LL.geo.setDrawRange(0,LL.n);LL.geo.attributes.position.needsUpdate=true;LL.geo.attributes.color.needsUpdate=true;LPOOL.done();
+ /* deicing trucks and spray */
+ {let ti=0;const dtI=Math.min(.1,dt),P=DICE.pos,V=DICE.vel,Lf=DICE.life;
+  for(const [p,o] of planeObj){if(ti>=DICE.trucks.length)break;const lg=p.legs&&p.legs[p.li];if(!(p.deicing==='gate'||(lg&&lg.deice&&p.s<1)))continue;
+   const g=o.userData.g,c=Math.cos(p.h),s=Math.sin(p.h),fx=c,fz=-s,rx=s,rz=c,y=o.position.y+g.lift-g.r*.4;
+   for(const side of[1,-1]){if(ti>=DICE.trucks.length)break;const T=DICE.trucks[ti++],wo=g.S*.28,out=wo+13;
+    T.visible=true;T.position.set(o.position.x+rx*out*side-fx*g.L*.04,0,o.position.z+rz*out*side-fz*g.L*.04);T.rotation.y=p.h+(side>0?Math.PI/2:-Math.PI/2);
+    const sw=Math.sin(SIMT*.35+ti)*.18;T.userData.arm.rotation.z=.42+sw*.3;T.userData.arm.rotation.y=sw;
+    T.userData.bk.getWorldPosition(tmpIce);if(nf>0)dpush(tmpIce.x,tmpIce.y+1,tmpIce.z,nf,nf*.85,nf*.5);
+    /* new droplets from the basket, fanned down and in over the wing */
+    for(let k=0;k<Math.ceil(240*dtI);k++){const i=DICE.n++%DICE.N;P[i*3]=tmpIce.x;P[i*3+1]=tmpIce.y-.5;P[i*3+2]=tmpIce.z;
+     const sp=6+Math.random()*4,a=(Math.random()-.5)*.9,inx=-rx*side,inz=-rz*side;
+     V[i*3]=(inx*Math.cos(a)-inz*Math.sin(a)*0)*sp+fx*(Math.random()-.5)*5;V[i*3+1]=-2-Math.random()*3;V[i*3+2]=(inz*Math.cos(a))*sp+fz*(Math.random()-.5)*5;Lf[i]=1.1+Math.random()*.5}}}
+  for(;ti<DICE.trucks.length;ti++)DICE.trucks[ti].visible=false;
+  for(let i=0;i<DICE.N;i++){if(Lf[i]<=0){P[i*3+1]=-999;continue}Lf[i]-=dtI;V[i*3+1]-=9.8*dtI;P[i*3]+=V[i*3]*dtI;P[i*3+1]=Math.max(.05,P[i*3+1]+V[i*3+1]*dtI);P[i*3+2]+=V[i*3+2]*dtI}
+  DICE.geo.attributes.position.needsUpdate=true}
  cg.n=0;if(nf>0)for(const c of CARS){const p=carPos(c),x=p[0],z=-p[1],f=c.spd>0?1:-1,dx=Math.cos(p[2])*f,dz=-Math.sin(p[2])*f,sx=-dz,sz=dx,fr=c.truck?5.5:2.35,bk=c.truck?5.65:2.35,w=c.truck?.9:.6,hy=c.truck?1.05:.82;
   for(const sd of[w,-w]){cpush(x+dx*fr+sx*sd,hy,z+dz*fr+sz*sd,nf,nf*.95,nf*.8);cpush(x-dx*bk+sx*sd,hy+.02,z-dz*bk+sz*sd,nf*.9,0,0)}}
  cg.geo.setDrawRange(0,cg.n);cg.geo.attributes.position.needsUpdate=true;cg.geo.attributes.color.needsUpdate=true;
