@@ -109,7 +109,7 @@ body.tv #pguide{display:none!important}
  if(!Array.isArray(order)||order.length!==FACTS.length){order=FACTS.map((_,i)=>i);for(let i=order.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[order[i],order[j]]=[order[j],order[i]]}store('pgOrder',JSON.stringify(order))}
  let at=+(store('pgAt')||0)||0;
  const nextFact=()=>{fact.textContent=FACTS[order[at%order.length]];at++;store('pgAt',String(at))};
- const FIRST=q==='1'?1500:45000,EVERY=4*60000,STAY=25000;
+ const FIRST=q==="1"?1500:3000,EVERY=4*60000,STAY=25000;
  let hideT=0,showT=0,closes=0;
  const hide=()=>{clearTimeout(hideT);el.classList.remove('on');setTimeout(()=>{if(!el.classList.contains('on'))el.hidden=true},500)};
  const show=()=>{if(document.hidden||document.body.classList.contains('tv')){schedule(30000);return}
