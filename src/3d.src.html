@@ -2097,7 +2097,21 @@ const cg={geo:new THREE.BufferGeometry(),max:2400,n:0};cg.pos=new Float32Array(c
 const carGlow=new THREE.Points(cg.geo,new THREE.PointsMaterial({size:2.4,map:glowTex,vertexColors:true,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,sizeAttenuation:true}));carGlow.frustumCulled=false;scene.add(carGlow);
 const cpush=(x,y,z,r,g,b)=>{if(cg.n>=cg.max)return;const k=cg.n*3;cg.pos[k]=x;cg.pos[k+1]=y;cg.pos[k+2]=z;cg.col[k]=r;cg.col[k+1]=g;cg.col[k+2]=b;cg.n++};
 const dynPts=new THREE.Points(dyn.geo,new THREE.PointsMaterial({size:7,map:glowTex,vertexColors:true,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,sizeAttenuation:true}));dynPts.frustumCulled=false;scene.add(dynPts);
-let dn=0;const dpush=(x,y,z,r,g,b)=>{if(dn>=dyn.max)return;dyn.pos[dn*3]=x;dyn.pos[dn*3+1]=y;dyn.pos[dn*3+2]=z;dyn.col[dn*3]=r;dyn.col[dn*3+1]=g;dyn.col[dn*3+2]=b;dn++};
+/* landing-light glare: drawn at a fixed size on screen, so a plane on final shows as a bright star from miles out, the
+   way arrivals line up over the river at night. Each light is brightest seen head on and fades as the plane turns away. */
+const LL={geo:new THREE.BufferGeometry(),max:900,n:0};LL.pos=new Float32Array(LL.max*3);LL.col=new Float32Array(LL.max*3);
+LL.geo.setAttribute('position',new THREE.BufferAttribute(LL.pos,3));LL.geo.setAttribute('color',new THREE.BufferAttribute(LL.col,3));
+const llPts=new THREE.Points(LL.geo,new THREE.PointsMaterial({size:40,map:glowTex,vertexColors:true,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,sizeAttenuation:false,fog:false}));llPts.frustumCulled=false;llPts.renderOrder=3;scene.add(llPts);
+const lpush=(x,y,z,k)=>{if(LL.n>=LL.max)return;const i=LL.n*3;LL.pos[i]=x;LL.pos[i+1]=y;LL.pos[i+2]=z;LL.col[i]=k;LL.col[i+1]=k*.97;LL.col[i+2]=k*.9;LL.n++};
+/* the pool a landing or taxi light throws on the pavement ahead of the nose: a long soft teardrop, brightest near the plane */
+const LPOOL=(()=>{const tex=canvasTex(64,128,(g,w,h)=>{const d=g.createImageData(w,h);for(let y=0;y<h;y++)for(let x=0;x<w;x++){const v=1-y/(h-1),u=(x+.5)/w*2-1,half=.18+.82*Math.sin(Math.min(1,v*1.15)*Math.PI/2),q=Math.abs(u)/half,k=v<.02?0:Math.pow(Math.max(0,1-q*q),1.6)*Math.pow(1-v,1.3)*Math.min(1,v*9),i=(y*w+x)*4;d.data[i]=d.data[i+1]=d.data[i+2]=Math.round(255*k);d.data[i+3]=255}g.putImageData(d,0,0)});
+ const geo=new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2).translate(0,0,-.5);/* one unit long, running from the origin forward along -z */
+ const m=new THREE.MeshBasicMaterial({color:'#fff1d8',map:tex,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,fog:false,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-3});
+ const me=new THREE.InstancedMesh(geo,m,260);me.count=0;me.frustumCulled=false;me.renderOrder=2;me.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(260*3),3);scene.add(me);
+ const M=new THREE.Matrix4(),Q=new THREE.Quaternion(),S=new THREE.Vector3(),T=new THREE.Vector3(),C=new THREE.Color(),UP=new THREE.Vector3(0,1,0);
+ return{me,add(x,z,h,len,wid,k){if(me.count>=260)return;T.set(x,.42,z);Q.setFromAxisAngle(UP,h-Math.PI/2);S.set(wid,1,len);M.compose(T,Q,S);me.setMatrixAt(me.count,M);me.setColorAt(me.count,C.setRGB(k,k,k));me.count++},
+  done(){me.instanceMatrix.needsUpdate=true;if(me.instanceColor)me.instanceColor.needsUpdate=true}}})();
+const tmpLL=new THREE.Vector3();let dn=0;const dpush=(x,y,z,r,g,b)=>{if(dn>=dyn.max)return;dyn.pos[dn*3]=x;dyn.pos[dn*3+1]=y;dyn.pos[dn*3+2]=z;dyn.col[dn*3]=r;dyn.col[dn*3+1]=g;dyn.col[dn*3+2]=b;dn++};
 
 /* ---------- weather: clouds, rain, snow, fog ---------- */
 const WX={vis:16000,cover:0,base:1500,precip:null,ovc:0,storm:false};
@@ -2498,12 +2512,25 @@ function frame(now){
  /* water ripples */
  waterNorm.offset.x=(SIMT*.004)%1;waterNorm.offset.y=(SIMT*.0025)%1;
  /* dynamic lights: plane nav lights, strobes, landing lights, car lights */
- dn=0;const nf=clamp((NIGHT-.1)/.5,0,1),blink=SIMT%1.2<.12,strobe=SIMT%1.0<.06;
+ dn=0;LL.n=0;LPOOL.me.count=0;const nf=clamp((NIGHT-.1)/.5,0,1),blink=SIMT%1.2<.12,strobe=SIMT%1.0<.06;
  for(const [p,o] of planeObj){const ud=o.userData,g=ud.g,c=Math.cos(p.h),s=Math.sin(p.h),y=o.position.y+g.lift;
   const lx=o.position.x,lz=o.position.z;const wx=(-s)*g.S/2,wz=(-c)*g.S/2;
   if(nf>0){dpush(lx+wx,y-g.r*.4,lz+wz,1*nf,.15*nf,.1*nf);dpush(lx-wx,y-g.r*.4,lz-wz,.1*nf,1*nf,.3*nf);dpush(lx-c*g.L*.5,y+g.r*.6,lz+s*g.L*.5,.9*nf,.9*nf,.9*nf)}
   if(blink)dpush(lx,y+g.r+.4,lz,1,.15,.1);
-  if(p.alt>1||p.spd>30){if(strobe){dpush(lx+wx,y-g.r*.4,lz+wz,1,1,1);dpush(lx-wx,y-g.r*.4,lz-wz,1,1,1)}if(nf>0||p.alt<600)dpush(lx+c*g.L*.52,y-g.r*.5,lz-s*g.L*.52,nf+.25,nf+.25,(nf+.25)*.9)}}
+  if(p.alt>1||p.spd>30){if(strobe){dpush(lx+wx,y-g.r*.4,lz+wz,1,1,1);dpush(lx-wx,y-g.r*.4,lz-wz,1,1,1)}}
+  /* landing lights: on below 10,000 ft whenever the plane is flying or on its takeoff or landing roll. Taxi light: on the
+     nose gear while taxiing (not during pushback or parked). Both light the pavement ahead when near the ground. */
+  const leg=p.legs&&p.legs[p.li],push=leg&&/^Push/.test(leg.label||''),landL=p.alt<3050&&(p.alt>1||p.spd>30),taxiL=!landL&&p.alt<=1&&p.spd>1.5&&p.kind!=='gate'&&!push;
+  if(landL||taxiL){const fx=c,fz=-s,ny=y-g.r*.95,nxp=lx+fx*g.L*.34,nzp=lz+fz*g.L*.34;
+   tmpLL.set(camera.position.x-nxp,camera.position.y-ny,camera.position.z-nzp);const dist=tmpLL.length(),face=Math.max(0,(tmpLL.x*fx+tmpLL.z*fz)/dist),
+    head=Math.pow(face,landL?3:6),lit=.22+.78*nf;
+   if(landL){const rx=-s*g.S*.16,rz=-c*g.S*.16,wy=y-g.r*.55;
+    for(const q of[1,-1]){dpush(lx+fx*g.L*.12+rx*q,wy,lz+fz*g.L*.12+rz*q,lit,lit,lit*.92);lpush(lx+fx*g.L*.12+rx*q,wy,lz+fz*g.L*.12+rz*q,(.08+2.2*head)*lit)}
+    dpush(nxp,ny,nzp,lit,lit,lit*.92);lpush(nxp,ny,nzp,(.05+1.6*head)*lit)}
+   else{dpush(nxp,ny,nzp,.75*lit,.75*lit,.68*lit);lpush(nxp,ny,nzp,(.03+.9*head)*nf)}
+   const gk=nf*clamp(1-p.alt/70,0,1);if(gk>.02){const L0=landL?g.L*2.2+40:g.L*.9+28,W0=landL?g.S*.7+14:g.S*.4+8,rx=lx+fx*g.L*.36,rz=lz+fz*g.L*.36;
+    LPOOL.add(rx,rz,p.h,L0,W0,gk*(landL?1:.75))}}}
+ LL.geo.setDrawRange(0,LL.n);LL.geo.attributes.position.needsUpdate=true;LL.geo.attributes.color.needsUpdate=true;LPOOL.done();
  cg.n=0;if(nf>0)for(const c of CARS){const p=carPos(c),x=p[0],z=-p[1],f=c.spd>0?1:-1,dx=Math.cos(p[2])*f,dz=-Math.sin(p[2])*f,sx=-dz,sz=dx,fr=c.truck?5.5:2.35,bk=c.truck?5.65:2.35,w=c.truck?.9:.6,hy=c.truck?1.05:.82;
   for(const sd of[w,-w]){cpush(x+dx*fr+sx*sd,hy,z+dz*fr+sz*sd,nf,nf*.95,nf*.8);cpush(x-dx*bk+sx*sd,hy+.02,z-dz*bk+sz*sd,nf*.9,0,0)}}
  cg.geo.setDrawRange(0,cg.n);cg.geo.attributes.position.needsUpdate=true;cg.geo.attributes.color.needsUpdate=true;
