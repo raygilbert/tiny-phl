@@ -33,7 +33,15 @@ head = (
     "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n"
     "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\">\n"
     "<title>Tiny PHL</title>\n"
-    "<meta name=\"description\" content=\"A little working model of Philadelphia International. Inspired by Tiny SFO by Eliot Hertenstein.\">\n"
+    "<meta name=\"description\" content=\"A little working model of Philadelphia International Airport (PHL): planes on the runways and taxiways, SEPTA Airport Line trains, live KPHL weather and the runways in use. Inspired by Tiny SFO by Eliot Hertenstein.\">\n"
+    "<link rel=\"canonical\" href=\"https://raygilbert.github.io/tiny-phl/2d/\">\n"
+    "<meta property=\"og:type\" content=\"website\">\n"
+    "<meta property=\"og:title\" content=\"Tiny PHL\">\n"
+    "<meta property=\"og:description\" content=\"A little working model of Philadelphia International Airport (PHL): planes, runways, SEPTA Airport Line trains and live KPHL weather.\">\n"
+    "<meta property=\"og:url\" content=\"https://raygilbert.github.io/tiny-phl/2d/\">\n"
+    "<meta name=\"twitter:card\" content=\"summary\">\n"
+    "<meta name=\"twitter:title\" content=\"Tiny PHL\">\n"
+    "<meta name=\"twitter:description\" content=\"A little working model of Philadelphia International Airport (PHL): planes, runways, SEPTA trains and live KPHL weather.\">\n"
     "<style>body{margin:0}</style>\n</head>\n<body>\n"
 )
 (root / "2d").mkdir(exist_ok=True)

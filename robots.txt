@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://raygilbert.github.io/tiny-phl/sitemap.xml

@@ -7,7 +7,15 @@
 <script>/* phones open the flat map: the 3D view needs a bigger screen. ?3d (the flat map's link back) keeps 3D for the visit, and so does ?tv, since TV mode is 3D only. */
 (()=>{try{const q=new URLSearchParams(location.search);if(q.has('3d')||q.has('tv')){sessionStorage.setItem('tp3d','1');return}if(sessionStorage.getItem('tp3d'))return}catch(e){}
  const phone=matchMedia('(pointer:coarse)').matches&&Math.min(screen.width,screen.height)<600;if(phone)location.replace('2d/'+location.search+location.hash)})()</script>
-<meta name="description" content="A live 3D model of Philadelphia International. Inspired by Tiny SFO by Eliot Hertenstein.">
+<meta name="description" content="A live 3D model of Philadelphia International Airport (PHL): planes on the runways and taxiways, SEPTA Airport Line trains, live KPHL weather and the runways in use. Inspired by Tiny SFO by Eliot Hertenstein.">
+<link rel="canonical" href="https://raygilbert.github.io/tiny-phl/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Tiny PHL 3D">
+<meta property="og:description" content="A live 3D model of Philadelphia International Airport (PHL): planes, runways, SEPTA Airport Line trains and live KPHL weather.">
+<meta property="og:url" content="https://raygilbert.github.io/tiny-phl/">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Tiny PHL 3D">
+<meta name="twitter:description" content="A live 3D model of Philadelphia International Airport (PHL): planes, runways, SEPTA trains and live KPHL weather.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -170,6 +178,7 @@ dialog.attr .x{position:absolute;top:10px;right:10px;font:600 14px/1 var(--cond)
 <dialog class="attr" id="attr" aria-labelledby="attrH">
  <button class="x" id="attrX" aria-label="Close">Close</button>
  <h2 id="attrH">Attribution</h2>
+ <p><strong>About Tiny PHL.</strong> A little working model of Philadelphia International Airport (PHL) in Philadelphia, Pennsylvania: a live 3D airport with planes on the runways and taxiways, SEPTA Airport Line trains on the viaduct, real KPHL weather and the runways in use. Planes can be live ADS-B traffic, a recording of real traffic, or simulated flights following typical PHL airlines and runway use. Inspired by <a href="https://tinysfo.com/">Tiny SFO</a> by Eliot Hertenstein; Tiny PHL is an independent version with its own code and models.</p>
  <dl>
   <dt>Aircraft</dt><dd>Live ADS-B positions from <a href="https://adsb.lol/">adsb.lol</a>, <a href="https://airplanes.live/">airplanes.live</a>, <a href="https://adsb.fi/">adsb.fi</a> and <a href="https://opensky-network.org/">The OpenSky Network</a>, whichever answers our small relay. When none answer, the planes are simulated.</dd>
   <dt>ATIS</dt><dd>Runways in use, closures and weather from PHL's digital ATIS via <a href="https://atis.info/">atis.info</a>.</dd>
