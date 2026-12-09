@@ -599,7 +599,7 @@ function step(dt){
  for(const p of planes){
   if(p.kind==='gate'){if(p.cargo&&!upsN)continue;p.dwell-=dt;if(p.dwell<=0)startDeparture(p);continue}
   const lg=p.legs[p.li];if(!lg){p.dead=true;continue}
-  if(!p.begun){if(lg.hold&&lg.hold()){p.spd=0;p.waiting=lg.wait;setPose(p,lg);continue}p.waiting=null;p.begun=true;if(lg.onStart)lg.onStart()}
+  if(!p.begun){if(lg.hold&&lg.hold()){p.spd=0;p.waiting=lg.wait;setPose(p,lg,dt);continue}p.waiting=null;p.begun=true;if(lg.onStart)lg.onStart()}
   if(p.pause>0){p.pause-=dt;continue}
   let tgt=lg.v;const rem=lg.len-p.s;
   if(lg.stop)tgt=Math.min(tgt,Math.sqrt(2*Math.max(.8,lg.acc)*Math.max(0,rem-2))+.3);
@@ -610,7 +610,7 @@ function step(dt){
   p.spd=p.spd<tgt?Math.min(tgt,p.spd+a*dt):Math.max(tgt,p.spd-a*dt);
   p.s+=p.spd*dt;p.odo=(p.odo||0)+p.spd*dt;
   if(lg.takeoff){if(p.spd>74){p.vs=Math.min(11,(p.vs||0)+3*dt);p.alt+=p.vs*dt}}
-  setPose(p,lg);
+  setPose(p,lg,dt);
   if(p.s>=lg.len-.05){
    if(lg.stop&&p.spd>0.6&&!lg.takeoff){continue}
    p.s=0;p.li++;p.begun=false;if(lg.after)p.pause=lg.after;
@@ -626,9 +626,19 @@ function step(dt){
  planes=planes.filter(p=>!p.dead);
  while(BOARD_DONE.length&&simNow()-BOARD_DONE[0].off>10*60000)BOARD_DONE.shift();
 }
-function setPose(p,lg){
+function setPose(p,lg,dt=0){
  const q=legPos(lg,p.s);p.u=q[0];p.v=q[1];
- let h=lg.rev?q[2]+Math.PI:q[2];let d=h-p.h;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;p.h+=d*Math.min(1,.25);
+ /* the nose points along the route over a short stretch either side of the plane, so a corner in the drawn route
+    becomes a steady turn instead of a jump at each bend (which the cockpit view shows as a turn in steps); then it
+    eases in time, so starting a new leg doesn't snap it either */
+ const r=lg.air?80:clamp(p.spd*1.5,4,14),L=p.legs||[],nx=L[p.li+1],pv=L[p.li-1],same=o=>o&&!o.rev===!lg.rev&&!o.air===!lg.air;
+ /* the stretch runs on into the next leg, or back into the last one, when the plane goes on the same way */
+ const at=s=>s>lg.len&&same(nx)&&L[p.li]===lg?legPos(nx,s-lg.len):s<0&&same(pv)&&L[p.li]===lg?legPos(pv,pv.len+s):legPos(lg,s);
+ const A=at(p.s-r),B=at(p.s+r);
+ let h=(B[0]-A[0])**2+(B[1]-A[1])**2>.01?Math.atan2(B[1]-A[1],B[0]-A[0]):q[2];if(lg.rev)h+=Math.PI;
+ /* what is left (turning from a pushback onto the taxiway, say) is turned at no more than a steady taxiing rate */
+ if(p.h==null)p.h=h;else{let d=h-p.h;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;
+  if(dt>0){const m=(lg.air?.12:.6)*dt;d*=1-Math.exp(-dt/.25);p.h+=clamp(d,-m,m)}else p.h+=d*.25}
  if(lg.glide){p.alt=Math.max(0,(lg.len-p.s))*Math.tan(3*R)}
  else if(!lg.takeoff&&!lg.air)p.alt=Math.max(0,p.alt-6*.016);
 }
@@ -956,8 +966,14 @@ async function tryLive(){
   const type=TYPES[a.t]?a.t:guessType(a,AL.find(x=>cs.startsWith(x.c)),cs);
   const hRep=(90-(a.track??a.true_heading??0))*R,now=performance.now();
   if(!p){p={live:true,hex:a.hex,id:nextId++,u,v,alt,h:hRep};planes.push(p)}
-  if(gnd)groundFix(p,u,v,hRep,now);else{p.gp=null;p.gt=now}
-  Object.assign(p,{al,type,tknown:!!TYPES[a.t],tu:u,tv:v,ta:alt,vs:gnd?0:(+a.baro_rate||0)*.00508,hRep,h:gnd?p.h:hRep,spd:(a.gs||0)*.5144,num:cs||a.r||a.hex,reg:a.r||'',desc:a.desc||(a.t?TYPES[type][0]:'Type not broadcast'),year:a.year,op:a.ownOp||'',kind:gnd?'gnd':'air',upd:performance.now(),
+  if(gnd)groundFix(p,u,v,hRep,now);else{
+   /* in the air the nose turns steadily at the rate the last two reports show, rather than jumping to each new
+      track as it arrives; the same report again changes nothing */
+   const moved=p.tu==null||Math.hypot(u-p.tu,v-p.tv)>1;
+   if(moved){const g=p.gt?(now-p.gt)/1000:0;let d=p.hRep!=null?hRep-p.hRep:0;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;
+    p.trate=p.kind==='air'&&g>1&&g<60?clamp(d/g,-.1,.1):0;p.gt=now;p.hT=now}
+   p.gp=null}
+  Object.assign(p,{al,type,tknown:!!TYPES[a.t],tu:u,tv:v,ta:alt,vs:gnd?0:(+a.baro_rate||0)*.00508,hRep,spd:(a.gs||0)*.5144,num:cs||a.r||a.hex,reg:a.r||'',desc:a.desc||(a.t?TYPES[type][0]:'Type not broadcast'),year:a.year,op:a.ownOp||'',kind:gnd?'gnd':'air',upd:performance.now(),
    status:gnd?((a.gs||0)>4?'Taxiing':'On the ground'):(a.baro_rate<-300?'Descending':a.baro_rate>300?'Climbing':'Flying')+' at '+Math.round((+a.alt_baro||0)/100)*100+' ft'});
  }
  planes=planes.filter(p=>seen.has(p.hex));
@@ -1000,7 +1016,7 @@ function liveMove(dt){const k=1-Math.exp(-dt/.45),now=performance.now();
    p.u=q[0];p.v=q[1];p.alt=lerp(p.alt??0,0,k);continue}
   const age=(now-p.upd)/1000;
   if(p.kind==='air'||age<15){p.tu+=Math.cos(p.h)*p.spd*dt;p.tv+=Math.sin(p.h)*p.spd*dt}
-  if(p.kind==='air'){p.ta=Math.max(0,p.ta+p.vs*dt)}
+  if(p.kind==='air'){p.ta=Math.max(0,p.ta+p.vs*dt);const hd=p.hRep+(p.trate||0)*Math.min((now-(p.hT||p.upd))/1000,20);p.h=angTo(p.h,hd,1-Math.exp(-dt/1.2))}
   p.u=lerp(p.u,p.tu,k);p.v=lerp(p.v,p.tv,k);p.alt=lerp(p.alt??p.ta,p.ta,k)}
  planes=planes.filter(p=>p.kind!=='air'||Math.hypot(p.u,p.v)<40000)}
 
