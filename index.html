@@ -2215,67 +2215,124 @@ const SKYLINE={beacons:[],c:uv(-75.1668,39.9535)};
 {let sd=7;const rnd=()=>(sd=sd*16807%2147483647)/2147483647;
  /* the city grid runs a few degrees off true east; work out "east" in map space */
  const e0=uv(-75.17,39.953),e1=uv(-75.16,39.953),gridA=Math.atan2(e1[1]-e0[1],e1[0]-e0[0])-9*R;
- const ca=Math.cos(gridA),sa=Math.sin(gridA);
- /* window tiles: one tile is 4 windows across by 8 floors up, about 14 m by 30 m */
- const TW=14,TH=30;
- const winTex=(lit,base='#7d8a96',pane=['#4d5d6c','#5b6b7a'],on_=.3)=>canvasTex(64,128,(g,w,h)=>{g.fillStyle=lit?'#000':base;g.fillRect(0,0,w,h);
-   for(let fy=0;fy<8;fy++)for(let fx=0;fx<4;fx++){const x=fx*16+2,y=fy*16+3;
-     if(lit){const on=rnd()<on_;g.fillStyle=on?(rnd()<.8?'#ffe3b0':'#cfe4ff'):'#000';if(on)g.fillRect(x,y,12,10)}
-     else{g.fillStyle=pane[rnd()<.5?0:1];g.fillRect(x,y,12,10)}}},{repeat:[1,1]});
- const glassM=new THREE.MeshStandardMaterial({color:'#ffffff',map:winTex(false,'#8ea3b8',['#5f7894','#6d86a0']),roughness:.3,metalness:.4,emissive:'#ffffff',emissiveMap:winTex(true),emissiveIntensity:0});
- const midM=new THREE.MeshStandardMaterial({color:'#ffffff',map:winTex(false,'#b9b2a4',['#6b7078','#7a7f86']),roughness:.8,emissive:'#ffffff',emissiveMap:winTex(true,'',[],.18),emissiveIntensity:0});
- const stoneM=new THREE.MeshStandardMaterial({color:'#c9c0ae',roughness:.85,emissive:'#ffe2b0',emissiveIntensity:0});
- const crownM=new THREE.MeshStandardMaterial({color:'#aab4bd',roughness:.4,metalness:.5,emissive:'#eaf4ff',emissiveIntensity:0});
- const clockM=new THREE.MeshStandardMaterial({color:'#f3ecd8',roughness:.6,emissive:'#fff1c8',emissiveIntensity:0});
- NIGHTMATS.push([glassM,.75],[midM,.6],[stoneM,.32],[crownM,1.5],[clockM,2.2]);
- const G={glass:[],mid:[],stone:[],crown:[],clock:[]};
- /* a prism on a rectangle w x d centred at (u,v), from y0 to y1, shrinking to scale k at the top; uvs in window tiles */
- const prism=(arr,u,v,w,d,y0,y1,k=1,rot=0,cap=true)=>{const c=Math.cos(gridA+rot),s=Math.sin(gridA+rot);
-  const at=(x,z,y,kk)=>{x*=kk;z*=kk;return[u+x*c-z*s,y,-(v+x*s+z*c)]};
-  const cs=[[-w/2,-d/2],[w/2,-d/2],[w/2,d/2],[-w/2,d/2]],p=[],t=[];
-  for(let i=0;i<4;i++){const[a,b]=[cs[i],cs[(i+1)%4]],len=Math.hypot(b[0]-a[0],b[1]-a[1]),A0=at(a[0],a[1],y0,1),B0=at(b[0],b[1],y0,1),A1=at(a[0],a[1],y1,k),B1=at(b[0],b[1],y1,k);
-   p.push(...A0,...B0,...B1,...A0,...B1,...A1);const U=len/TW,V0=y0/TH,V1=y1/TH;t.push(0,V0,U,V0,U,V1,0,V0,U,V1,0,V1)}
-  if(cap){const q=cs.map(([x,z])=>at(x,z,y1,k));p.push(...q[0],...q[2],...q[1],...q[0],...q[3],...q[2]);t.push(0,0,0,0,0,0,0,0,0,0,0,0)}
-  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(t,2));g.computeVertexNormals();arr.push(g)};
- const pyr=(arr,u,v,w,d,y0,y1,rot=0)=>prism(arr,u,v,w,d,y0,y1,.02,rot,false);
- const spire=(arr,u,v,r,y0,y1)=>{const g=new THREE.ConeGeometry(r,y1-y0,6).translate(u,(y0+y1)/2,-v);arr.push(g.toNonIndexed())};
+ /* facade tiles: one tile is 8 bays across by 8 floors up, about 28 m by 30 m, drawn at 512 by 512 */
+ const TW=28,TH=30,FX=8,FY=8;
+ const rgb=(h,k=0)=>{const n=parseInt(h.slice(1),16),f=c=>Math.max(0,Math.min(255,Math.round(c*(1+k))));return`rgb(${f(n>>16)},${f(n>>8&255)},${f(n&255)})`};
+ /* a glass curtain wall: dark spandrel band at each floor, vision glass shading lighter toward the top
+    (it catches the sky), thin mullions; fins:true gives the strong vertical fins of the Comcast Technology Center */
+ const curtain=(o)=>canvasTex(512,512,(g,w,h)=>{const bw=w/FX,fh=h/FY;g.fillStyle=o.frame;g.fillRect(0,0,w,h);
+   for(let fy=0;fy<FY;fy++)for(let fx=0;fx<FX;fx++){const x=fx*bw,y=fy*fh,t=(rnd()-.5)*.12;
+    const gr=g.createLinearGradient(0,y,0,y+fh);gr.addColorStop(0,rgb(o.sky,t+.1));gr.addColorStop(.75,rgb(o.glass,t));gr.addColorStop(1,rgb(o.glass,t-.15));
+    g.fillStyle=gr;g.fillRect(x+2,y+2,bw-4,fh*.78);g.fillStyle=rgb(o.span,t*.5);g.fillRect(x+2,y+fh*.78+2,bw-4,fh*.22-4)}
+   if(o.fins){g.fillStyle=o.fins;for(let fx=0;fx<=FX;fx++)g.fillRect(fx*bw-4,0,8,h);g.fillStyle='rgba(255,255,255,.18)';for(let fx=0;fx<=FX;fx++)g.fillRect(fx*bw-4,0,2,h)}
+   /* a faint diagonal sheen so big faces don't read as flat */
+   const s=g.createLinearGradient(0,0,w,h);s.addColorStop(0,'rgba(255,255,255,.07)');s.addColorStop(.5,'rgba(255,255,255,0)');s.addColorStop(1,'rgba(255,255,255,.05)');g.fillStyle=s;g.fillRect(0,0,w,h)},{repeat:[1,1]});
+ /* a masonry wall with punched windows: limestone, granite or brick */
+ const punched=(o)=>canvasTex(512,512,(g,w,h)=>{const bw=w/FX,fh=h/FY;g.fillStyle=o.wall;g.fillRect(0,0,w,h);
+   for(let i=0;i<1400;i++){g.fillStyle=`rgba(${rnd()<.5?'0,0,0':'255,255,255'},${.03+rnd()*.05})`;g.fillRect(rnd()*w,rnd()*h,2+rnd()*5,1+rnd()*3)}
+   if(o.brick){g.strokeStyle='rgba(60,30,20,.25)';g.lineWidth=1;for(let y=0;y<h;y+=6){g.beginPath();g.moveTo(0,y+.5);g.lineTo(w,y+.5);g.stroke()}}
+   for(let fy=0;fy<FY;fy++){g.fillStyle='rgba(0,0,0,.12)';g.fillRect(0,fy*fh+fh-3,w,3);
+    for(let fx=0;fx<FX;fx++){const x=fx*bw+bw*.22,y=fy*fh+fh*.2,ww=bw*.56,hh=fh*.58,t=(rnd()-.5)*.15;
+     const gr=g.createLinearGradient(0,y,0,y+hh);gr.addColorStop(0,rgb(o.win,t+.25));gr.addColorStop(1,rgb(o.win,t-.1));g.fillStyle=gr;g.fillRect(x,y,ww,hh);
+     g.fillStyle='rgba(0,0,0,.35)';g.fillRect(x,y,ww,2);g.fillStyle='rgba(255,255,255,.25)';g.fillRect(x-2,y+hh,ww+4,3);
+     if(o.arch){g.fillStyle=o.wall;g.beginPath();g.moveTo(x,y);g.lineTo(x,y+hh*.25);g.quadraticCurveTo(x+ww/2,y-hh*.05,x+ww,y+hh*.25);g.lineTo(x+ww,y);g.fill()}}}},{repeat:[1,1]});
+ /* the same walls at night: offices lit in runs along a floor, some floors dark, a few cooler screens */
+ const lit=(on,cw=1)=>canvasTex(512,512,(g,w,h)=>{const bw=w/FX,fh=h/FY;g.fillStyle='#000';g.fillRect(0,0,w,h);
+   for(let fy=0;fy<FY;fy++){const fl=rnd()<on*1.6;let run=0,warm=rnd()<.75;
+    for(let fx=0;fx<FX;fx++){if(run<=0){run=1+Math.floor(rnd()*4);warm=rnd()<.75;var lt=fl&&rnd()<.75}run--;if(!lt)continue;
+     const x=fx*bw+(cw<1?bw*.22:2),ww=cw<1?bw*.56:bw-4,y=fy*fh+(cw<1?fh*.2:2),hh=cw<1?fh*.58:fh*.76,k=.65+rnd()*.35;
+     const gr=g.createLinearGradient(0,y,0,y+hh);gr.addColorStop(0,warm?`rgba(255,226,170,${k})`:`rgba(200,225,255,${k})`);gr.addColorStop(1,warm?`rgba(255,200,130,${k*.7})`:`rgba(160,200,255,${k*.7})`);g.fillStyle=gr;g.fillRect(x,y,ww,hh)}}},{repeat:[1,1]});
+ const M=(map,em,o={})=>new THREE.MeshStandardMaterial(Object.assign({color:'#ffffff',map,emissive:'#ffffff',emissiveMap:em,emissiveIntensity:0},o));
+ const mats={
+  blue:M(curtain({frame:'#55626e',glass:'#4f6c86',sky:'#a9c3d8',span:'#3a4a58'}),lit(.32),{roughness:.25,metalness:.35}),
+  green:M(curtain({frame:'#5c6a6a',glass:'#4d6f70',sky:'#b5cfd0',span:'#344646'}),lit(.3),{roughness:.25,metalness:.35}),
+  dark:M(curtain({frame:'#3a4048',glass:'#2f3c4a',sky:'#8ea4b8',span:'#262d35'}),lit(.28),{roughness:.22,metalness:.4}),
+  fin:M(curtain({frame:'#6d7882',glass:'#58718a',sky:'#c2d6e6',span:'#465664',fins:'#c9d0d6'}),lit(.34),{roughness:.3,metalness:.3}),
+  lime:M(punched({wall:'#cbbfa8',win:'#55626c'}),lit(.2,.5),{roughness:.85}),
+  granite:M(punched({wall:'#9a8f86',win:'#46525c'}),lit(.24,.5),{roughness:.7}),
+  brick:M(punched({wall:'#8d5a44',win:'#4b545c',brick:true}),lit(.18,.5),{roughness:.9}),
+  hall:M(punched({wall:'#d2c8b2',win:'#4e5860',arch:true}),lit(.22,.5),{roughness:.85}),
+  crown:new THREE.MeshStandardMaterial({color:'#b8c2ca',roughness:.35,metalness:.6,emissive:'#eaf4ff',emissiveIntensity:0}),
+  roof:new THREE.MeshStandardMaterial({color:'#6e7276',roughness:.9,emissive:'#000000'}),
+  slate:new THREE.MeshStandardMaterial({color:'#5d6a72',roughness:.6,metalness:.2,emissive:'#d8e4ee',emissiveIntensity:0}),
+  clock:new THREE.MeshStandardMaterial({color:'#f3ecd8',roughness:.6,emissive:'#fff1c8',emissiveIntensity:0}),
+  bronze:new THREE.MeshStandardMaterial({color:'#6b5a3a',roughness:.5,metalness:.6,emissive:'#ffe2b0',emissiveIntensity:0})};
+ NIGHTMATS.push([mats.blue,.8],[mats.green,.8],[mats.dark,.8],[mats.fin,.85],[mats.lime,.7],[mats.granite,.7],[mats.brick,.65],[mats.hall,.6],[mats.crown,1.4],[mats.slate,.35],[mats.clock,2.2],[mats.bronze,.5]);
+ const G={};for(const k in mats)G[k]=[];
+ /* footprints: a rectangle, or one with cut corners (most of the towers have them) */
+ const rect=(w,d)=>[[-w/2,-d/2],[w/2,-d/2],[w/2,d/2],[-w/2,d/2]];
+ const cham=(w,d,c)=>[[-w/2+c,-d/2],[w/2-c,-d/2],[w/2,-d/2+c],[w/2,d/2-c],[w/2-c,d/2],[-w/2+c,d/2],[-w/2,d/2-c],[-w/2,-d/2+c]];
+ /* a prism on a footprint centred at (u,v), from y0 to y1, shrinking to scale k at the top (dx,dz shift the top);
+    facade uvs in whole tiles so the windows line up floor by floor */
+ const prism=(k_,u,v,fp,y0,y1,k=1,o={})=>{const rot=o.rot||0,c=Math.cos(gridA+rot),s=Math.sin(gridA+rot);
+  const at=(x,z,y,kk,top)=>{x=x*kk+(top?o.dx||0:0);z=z*kk+(top?o.dz||0:0);return[u+x*c-z*s,y,-(v+x*s+z*c)]};
+  const p=[],t=[],n=fp.length;let U0=0;
+  for(let i=0;i<n;i++){const a=fp[i],b=fp[(i+1)%n],len=Math.hypot(b[0]-a[0],b[1]-a[1]),A0=at(a[0],a[1],y0,1),B0=at(b[0],b[1],y0,1),A1=at(a[0],a[1],y1,k,1),B1=at(b[0],b[1],y1,k,1);
+   p.push(...A0,...B0,...B1,...A0,...B1,...A1);const u0=U0/TW,u1=(U0+len)/TW,V0=y0/TH,V1=y1/TH;U0+=len;t.push(u0,V0,u1,V0,u1,V1,u0,V0,u1,V1,u0,V1)}
+  if(o.cap!==false){const top=fp.map(([x,z])=>at(x,z,y1,k,1)),cx=top.reduce((a,q)=>a+q[0],0)/n,cz=top.reduce((a,q)=>a+q[2],0)/n;
+   for(let i=0;i<n;i++)p.push(cx,y1,cz,...top[(i+1)%n],...top[i]),t.push(0,0,0,0,0,0)}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(t,2));g.computeVertexNormals();G[k_].push(g)};
+ const pyr=(k_,u,v,fp,y0,y1,o={})=>prism(k_,u,v,fp,y0,y1,.02,Object.assign({cap:false},o));
+ const cyl=(k_,u,v,r0,r1,y0,y1,seg=12)=>G[k_].push(new THREE.CylinderGeometry(r1,r0,y1-y0,seg).translate(u,(y0+y1)/2,-v).toNonIndexed());
+ const spire=(u,v,r,y0,y1)=>G.crown.push(new THREE.ConeGeometry(r,y1-y0,8).translate(u,(y0+y1)/2,-v).toNonIndexed());
+ /* a thin rooftop frame: four corner posts and two rings (the open crown of the Technology Center) */
+ const frame=(u,v,w,d,y0,y1)=>{const c=Math.cos(gridA),s=Math.sin(gridA),at=(x,z)=>[u+x*c-z*s,v+x*s+z*c];
+  for(const f of[-.5,-.25,0,.25,.5])for(const g of[-.5,.5]){for(const[x,z]of[[f*w,g*d],[g*w,f*d]]){const[a,b]=at(x,z);prism('crown',a,b,rect(1.8,1.8),y0,y1)}}
+  for(const y of[y0+(y1-y0)*.45,y1-1.2])for(const g of[-1,1]){let[a,b]=at(0,g*d/2);prism('crown',a,b,rect(w,1.2),y,y+1.2);[a,b]=at(g*w/2,0);prism('crown',a,b,rect(1.2,d),y,y+1.2)}};
+ /* mechanical penthouse and sometimes a water tank on a flat roof */
+ const roofTop=(u,v,w,d,y)=>{prism('roof',u,v,rect(w*.98,d*.98),y,y+1.2);const pw=w*(.3+rnd()*.25),pd=d*(.3+rnd()*.25);prism('roof',u+(rnd()-.5)*w*.3,v+(rnd()-.5)*d*.3,rect(pw,pd),y,y+3+rnd()*4);
+  if(rnd()<.25)cyl('roof',u+w*.25,v-d*.2,2.4,2.4,y+4,y+8,10)};
  const beacon=(u,v,y)=>SKYLINE.beacons.push([u,y+2,-v]);
- /* the named towers, tallest first: [lon, lat, width, depth, height, top] */
- const TOWERS=[
-  ['Comcast Technology Center',-75.1703,39.9555,52,52,342,'ctc'],
-  ['Comcast Center',-75.1686,39.9546,56,40,297,'taper'],
-  ['One Liberty Place',-75.1679,39.9524,48,48,288,'liberty'],
-  ['Two Liberty Place',-75.1672,39.9515,44,40,258,'slant'],
-  ['BNY Mellon Center',-75.1700,39.9535,46,46,240,'step'],
-  ['Three Logan Square',-75.1691,39.9559,42,36,225,'crown'],
-  ['FMC Tower',-75.1836,39.9548,46,38,223,'flat'],
-  ['Mellon Bank Center',-75.1662,39.9513,34,34,180,'step'],
-  ['Commerce Square I',-75.1745,39.9542,38,38,172,'pyr'],
-  ['Commerce Square II',-75.1752,39.9536,38,38,172,'pyr'],
-  ['Centre Square',-75.1650,39.9528,40,32,160,'flat'],
-  ['Cira Centre',-75.1820,39.9571,44,30,133,'slant'],
-  ['1500 Market',-75.1657,39.9520,40,30,150,'flat'],
-  ['Residences at the Ritz',-75.1640,39.9512,30,30,158,'flat']];
- for(const[nm,lon,lat,w,d,h,top]of TOWERS){const[u,v]=uv(lon,lat);
-  if(top==='ctc'){prism(G.glass,u,v,w,d,0,h-24,.97);prism(G.crown,u,v,w*.97,d*.97,h-24,h,1,0,true);beacon(u,v,h)}
-  else if(top==='taper'){prism(G.glass,u,v,w,d,0,h,.72);prism(G.crown,u,v,w*.72,d*.72,h,h+6,.9);beacon(u,v,h+6)}
-  else if(top==='liberty'){prism(G.glass,u,v,w,d,0,h*.66,1);prism(G.glass,u,v,w*.8,d*.8,h*.66,h*.76,1);prism(G.crown,u,v,w*.62,d*.62,h*.76,h*.84,1);pyr(G.crown,u,v,w*.62,d*.62,h*.84,h*.95,Math.PI/4);spire(G.crown,u,v,1.2,h*.95,h);beacon(u,v,h)}
-  else if(top==='slant'){prism(G.glass,u,v,w,d,0,h*.82,1);prism(G.crown,u,v,w,d,h*.82,h*.9,.82);pyr(G.crown,u,v,w*.82,d*.82,h*.9,h,Math.PI/4);beacon(u,v,h)}
-  else if(top==='step'){prism(G.glass,u,v,w,d,0,h*.8,1);prism(G.glass,u,v,w*.8,d*.8,h*.8,h*.9,1);pyr(G.crown,u,v,w*.8,d*.8,h*.9,h);beacon(u,v,h)}
-  else if(top==='crown'){prism(G.glass,u,v,w,d,0,h*.93,1);prism(G.crown,u,v,w*.85,d*.85,h*.93,h,1);beacon(u,v,h)}
-  else if(top==='pyr'){prism(G.glass,u,v,w,d,0,h*.88,1);pyr(G.crown,u,v,w,d,h*.88,h,Math.PI/4);beacon(u,v,h)}
-  else{prism(G.glass,u,v,w,d,0,h,1);if(h>150)beacon(u,v,h)}}
- /* City Hall: the stone block around its courtyard, the tower with its clocks, the dome and William Penn on top */
- {const[u,v]=uv(-75.1636,39.9524);prism(G.stone,u,v,148,140,0,40,1);prism(G.stone,u,v,30,30,40,100,1);prism(G.stone,u,v,26,26,100,112,.95);
-  for(let k=0;k<4;k++){const a=gridA+k*Math.PI/2,ox=Math.cos(a)*13.4,oz=Math.sin(a)*13.4;G.clock.push(new THREE.CylinderGeometry(7,7,.6,20).rotateX(Math.PI/2).rotateY(-a+Math.PI/2).translate(u+ox,106,-(v+oz)).toNonIndexed())}
-  prism(G.stone,u,v,22,22,112,126,.85);G.stone.push(new THREE.SphereGeometry(10,14,8,0,Math.PI*2,0,Math.PI/2).scale(1,1.6,1).translate(u,126,-v).toNonIndexed());
-  G.stone.push(new THREE.CylinderGeometry(1.2,1.6,11,8).translate(u,152.5,-v).toNonIndexed(),new THREE.CylinderGeometry(2.4,.4,1.2,10).translate(u,158.6,-v).toNonIndexed());beacon(u,v,159)}
- /* the rest of the downtown mass: mid-rises from the Schuylkill to Broad and a little beyond, shortest at the edges */
- {const c0=uv(-75.168,39.953);for(let i=0;i<150;i++){const lon=-75.184+rnd()*.036,lat=39.946+rnd()*.016,[u,v]=uv(lon,lat),dd=Math.hypot(u-c0[0],v-c0[1]);
-   const h=Math.max(22,(25+rnd()*120)*Math.max(.2,1-dd/1900)),w=18+rnd()*26,d=18+rnd()*26;let clash=false;for(const T of TOWERS){const q=uv(T[1],T[2]);if(Math.hypot(q[0]-u,q[1]-v)<45)clash=true}
-   const[qu,qv]=uv(-75.1636,39.9524);if(Math.abs(qu-u)<95&&Math.abs(qv-v)<95)clash=true;if(clash)continue;prism(h>90?G.glass:G.mid,u,v,w,d,0,h,1)}}
- const mk=(gs,m)=>{if(!gs.length)return;const me=new THREE.Mesh(mergeGeometries(gs),m);me.castShadow=false;me.receiveShadow=false;scene.add(me)};
- mk(G.glass,glassM);mk(G.mid,midM);mk(G.stone,stoneM);mk(G.crown,crownM);mk(G.clock,clockM);
+ /* the named towers, tallest first: [name, lon, lat, width, depth, height in metres] with their real silhouettes, roughly */
+ const T=(lon,lat)=>uv(lon,lat),towers=[];
+ {const[u,v]=T(-75.1703,39.9555),h=342;towers.push([u,v]);/* Comcast Technology Center: finned glass, a recessed band, the open crown */
+  prism('fin',u,v,cham(52,52,5),0,h-44,.97);prism('dark',u,v,cham(50,50,5),h-44,h-40,.98);prism('fin',u,v,cham(49,49,5),h-40,h-14,.99);
+  frame(u,v,47,47,h-14,h);prism('roof',u,v,rect(40,40),h-14,h-12);beacon(u,v,h)}
+ {const[u,v]=T(-75.1686,39.9546),h=297;towers.push([u,v]);/* Comcast Center: a tapering glass obelisk with a sloped cap */
+  prism('blue',u,v,cham(56,40,10),0,h,.7);prism('crown',u,v,cham(39,28,7),h,h+7,.92,{dz:-2});beacon(u,v,h+7)}
+ {const[u,v]=T(-75.1679,39.9524),h=288;towers.push([u,v]);/* One Liberty Place: setbacks, a gabled glass crown and a spire */
+  prism('blue',u,v,cham(48,48,10),0,h*.6);prism('blue',u,v,cham(42,42,9),h*.6,h*.68);prism('blue',u,v,cham(36,36,8),h*.68,h*.74);
+  prism('crown',u,v,cham(32,32,7),h*.74,h*.79);pyr('crown',u,v,rect(32,32),h*.79,h*.86);pyr('crown',u,v,rect(32,32),h*.79,h*.86,{rot:Math.PI/4});
+  prism('crown',u,v,cham(20,20,4),h*.83,h*.87);pyr('crown',u,v,cham(20,20,4),h*.87,h*.93);spire(u,v,1.1,h*.93,h);beacon(u,v,h)}
+ {const[u,v]=T(-75.1672,39.9515),h=258;towers.push([u,v]);/* Two Liberty Place: the same family, with a crown that leans */
+  prism('blue',u,v,cham(44,40,9),0,h*.8);prism('crown',u,v,cham(40,36,8),h*.8,h*.88,.8);pyr('crown',u,v,cham(32,29,6),h*.88,h,{dx:4});beacon(u,v,h)}
+ {const[u,v]=T(-75.1700,39.9535),h=240;towers.push([u,v]);/* BNY Mellon Center: granite and glass, stepped up to a pyramid point */
+  prism('granite',u,v,cham(46,46,6),0,h*.78);prism('granite',u,v,cham(40,40,5),h*.78,h*.84);prism('dark',u,v,cham(34,34,4),h*.84,h*.89);
+  pyr('crown',u,v,rect(34,34),h*.89,h*.98,{rot:Math.PI/4});spire(u,v,.8,h*.97,h);beacon(u,v,h)}
+ {const[u,v]=T(-75.1691,39.9559),h=225;towers.push([u,v]);/* Three Logan Square: granite with a lit crown */
+  prism('granite',u,v,cham(42,36,4),0,h*.92);prism('crown',u,v,cham(36,30,4),h*.92,h,1);roofTop(u,v,28,22,h);beacon(u,v,h)}
+ {const[u,v]=T(-75.1836,39.9548),h=223;towers.push([u,v]);/* FMC Tower, across the Schuylkill: glass with a sloping top */
+  prism('green',u,v,cham(46,38,6),0,h*.94);prism('green',u,v,cham(46,38,6),h*.94,h,1,{dz:-3});pyr('crown',u,v,rect(44,6),h,h+5);beacon(u,v,h+5)}
+ {const[u,v]=T(-75.1662,39.9513),h=180;towers.push([u,v]);/* Mellon Bank Center: a stepped top */
+  prism('dark',u,v,cham(34,34,4),0,h*.82);prism('dark',u,v,cham(28,28,3),h*.82,h*.9);pyr('crown',u,v,rect(28,28),h*.9,h);beacon(u,v,h)}
+ for(const[lon,lat]of[[-75.1745,39.9542],[-75.1752,39.9536]]){const[u,v]=T(lon,lat),h=172;towers.push([u,v]);/* Commerce Square: twin granite towers with pyramid tops */
+  prism('granite',u,v,cham(38,38,5),0,h*.86);prism('granite',u,v,cham(30,30,4),h*.86,h*.9);pyr('crown',u,v,rect(30,30),h*.9,h,{rot:Math.PI/4});beacon(u,v,h)}
+ {const[u,v]=T(-75.1650,39.9528),h=160;towers.push([u,v]);prism('dark',u,v,rect(40,32),0,h);roofTop(u,v,40,32,h);beacon(u,v,h)}
+ {const[u,v]=T(-75.1820,39.9571),h=133;towers.push([u,v]);/* Cira Centre: faceted glass, sliced at the top */
+  const fp=[[-22,-15],[18,-15],[24,0],[16,15],[-24,15]];prism('green',u,v,fp,0,h*.85);prism('green',u,v,fp,h*.85,h,.9,{dx:-4});beacon(u,v,h)}
+ {const[u,v]=T(-75.1657,39.9520),h=150;towers.push([u,v]);prism('blue',u,v,rect(40,30),0,h);roofTop(u,v,40,30,h);beacon(u,v,h)}
+ {const[u,v]=T(-75.1640,39.9512),h=158;towers.push([u,v]);prism('lime',u,v,cham(30,30,4),0,h*.9);prism('lime',u,v,cham(24,24,3),h*.9,h);roofTop(u,v,24,24,h);beacon(u,v,h)}
+ /* City Hall: the stone block round its courtyard with pavilions and mansard roofs, the clock tower, the dome and William Penn */
+ {const[u,v]=uv(-75.1636,39.9524),c=Math.cos(gridA),s=Math.sin(gridA),off=(x,z)=>[u+x*c-z*s,v+x*s+z*c];
+  for(const[x,z,w,d]of[[0,-62,148,16],[0,62,148,16],[-66,0,16,140],[66,0,16,140]]){const[a,b]=off(x,z);prism('hall',a,b,rect(w,d),0,34);pyr('slate',a,b,rect(w,d),34,42,{cap:false})}
+  for(const[x,z]of[[-66,-62],[66,-62],[66,62],[-66,62],[0,-62],[0,62],[-66,0],[66,0]]){const[a,b]=off(x,z),k=x&&z?22:20;prism('hall',a,b,rect(k,k),0,40);prism('slate',a,b,rect(k,k),40,48,.6);pyr('slate',a,b,rect(k*.6,k*.6),48,52)}
+  const[tu,tv]=off(0,-62);
+  prism('hall',tu,tv,rect(30,30),0,100);prism('hall',tu,tv,cham(27,27,4),100,112,.97);
+  for(let k=0;k<4;k++){const a=gridA+k*Math.PI/2,ox=Math.cos(a)*13.3,oz=Math.sin(a)*13.3;
+   G.clock.push(new THREE.CylinderGeometry(6.5,6.5,.6,24).rotateX(Math.PI/2).rotateY(-a+Math.PI/2).translate(tu+ox,106,-(tv+oz)).toNonIndexed());
+   G.bronze.push(new THREE.TorusGeometry(6.7,.5,6,24).rotateY(-a+Math.PI/2).translate(tu+ox*1.02,106,-(tv+oz*1.02)).toNonIndexed())}
+  prism('hall',tu,tv,cham(22,22,6),112,124,.9);G.slate.push(new THREE.SphereGeometry(9.5,18,10,0,Math.PI*2,0,Math.PI/2).scale(1,1.7,1).translate(tu,124,-tv).toNonIndexed());
+  cyl('bronze',tu,tv,3,2.2,140,146,10);cyl('bronze',tu,tv,1.5,1.3,146,155,8);G.bronze.push(new THREE.SphereGeometry(1.25,10,8).translate(tu,156.3,-tv).toNonIndexed());
+  cyl('bronze',tu,tv,2.4,2.4,157.2,157.8,12);cyl('bronze',tu,tv,1.2,1,157.8,159,10);beacon(tu,tv,159)}
+ /* the rest of downtown: mid-rises from the Schuylkill to Broad and a little beyond, shortest at the edges,
+    in limestone, brick, granite and glass, some with a setback, most with rooftop machinery */
+ {const c0=uv(-75.168,39.953),[qu,qv]=uv(-75.1636,39.9524);for(let i=0;i<190;i++){const lon=-75.186+rnd()*.04,lat=39.945+rnd()*.018,[u,v]=uv(lon,lat),dd=Math.hypot(u-c0[0],v-c0[1]);
+   const h=Math.max(18,(20+rnd()*125)*Math.max(.16,1-dd/1950)),w=18+rnd()*28,d=18+rnd()*28;
+   if(towers.some(q=>Math.hypot(q[0]-u,q[1]-v)<44)||Math.abs(qu-u)<100&&Math.abs(qv-v)<100)continue;
+   const r=rnd(),m=h>95?(r<.45?'blue':r<.7?'dark':r<.85?'green':'granite'):(r<.42?'lime':r<.72?'brick':r<.86?'granite':'dark');
+   if(h>60&&rnd()<.45){const h1=h*(.7+rnd()*.15);prism(m,u,v,rect(w,d),0,h1);prism(m,u,v,rect(w*.75,d*.75),h1,h);roofTop(u,v,w*.75,d*.75,h)}
+   else{prism(m,u,v,rect(w,d),0,h);roofTop(u,v,w,d,h)}}}
+ for(const k in G)if(G[k].length){const me=new THREE.Mesh(mergeGeometries(G[k]),mats[k]);scene.add(me)}
  /* red aircraft warning beacons on the tops, slow-blinking at night */
  {const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(SKYLINE.beacons.flat(),3));
   const m=new THREE.PointsMaterial({color:'#ff3020',size:5,sizeAttenuation:false,map:glowTex,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,fog:false,opacity:0});
@@ -3372,17 +3429,51 @@ const NSPOT=4,SPOTS=[],spotCand=[];
 for(let i=0;i<NSPOT;i++){const L=new THREE.SpotLight('#fff1dc',0,700,.4,.7,.8);L.castShadow=false;scene.add(L);scene.add(L.target);SPOTS.push(L)}
 /* deicing: two boom trucks, one each side, and a spray of orange fluid over the wings while a departure is being
    deiced, on the west pad or at its gate. A small fixed pool of trucks and droplets, placed each frame. */
-const DICE={trucks:[],N:1800,n:0,pos:null,vel:null,life:null};
-{const body=mat('#eef0f1',{roughness:.5}),tank=mat('#f2b31b',{roughness:.5}),dark=mat('#2a2e32',{roughness:.7}),glass=mat('#9fc3d8',{roughness:.2,metalness:.3});
- for(let i=0;i<6;i++){const g=new THREE.Group();const add=(geo,m,x,y,z)=>{const me=new THREE.Mesh(geo,m);me.position.set(x,y,z);me.castShadow=true;g.add(me);return me};
-  add(new THREE.BoxGeometry(9,1,2.5),dark,0,.9,0);add(new THREE.BoxGeometry(2.4,2.2,2.5),body,3.4,2.4,0);add(new THREE.BoxGeometry(2.3,.9,2.4),glass,3.55,2.9,0);
-  add(new THREE.BoxGeometry(5.2,2,2.4),tank,-.8,2.4,0);for(const x of[-3,-1.4,3.2])for(const z of[-1.1,1.1])add(new THREE.CylinderGeometry(.5,.5,.4,10).rotateX(Math.PI/2),dark,x,.5,z);
-  const arm=new THREE.Group();arm.position.set(-2.6,3.5,0);g.add(arm);const boom=new THREE.Mesh(new THREE.BoxGeometry(11,.5,.5).translate(5.5,0,0),tank);boom.castShadow=true;arm.add(boom);
-  const bk=new THREE.Mesh(new THREE.BoxGeometry(1.6,1.6,1.6),body);bk.position.set(11.2,-.2,0);bk.castShadow=true;arm.add(bk);
+const DICE={trucks:[],N:3000,n:0,pos:null,vel:null,life:null};
+{/* the truck: a cab-over chassis, a rounded fluid tank, a turntable at the back and a two-stage telescoping boom
+    with the operator's enclosed cab at its tip, which stays level as the boom swings */
+ const white=mat('#f1f3f4',{roughness:.45}),tankM=mat('#f39a1e',{roughness:.4,metalness:.1}),dark=mat('#25292d',{roughness:.75}),steel=mat('#8c949b',{roughness:.4,metalness:.6}),
+  glass=mat('#2c3e4c',{roughness:.12,metalness:.5}),tyre=mat('#1a1c1e',{roughness:.9}),stripe=mat('#d8452a',{roughness:.5}),
+  amber=new THREE.MeshStandardMaterial({color:'#ffb020',emissive:'#ffa000',emissiveIntensity:.6,roughness:.3});
+ /* at night the trucks are lit by their own work floodlights, and the cabs glow from inside */
+ for(const [m,k] of[[white,.3],[tankM,.34],[stripe,.3]]){m.emissive=m.color.clone();m.emissiveIntensity=0;NIGHTMATS.push([m,k])}
+ glass.emissive=new THREE.Color('#ffd28a');glass.emissiveIntensity=0;NIGHTMATS.push([glass,.55]);
+ const chev=new THREE.MeshStandardMaterial({map:canvasTex(128,64,(g,w,h)=>{g.fillStyle='#f4f4f4';g.fillRect(0,0,w,h);g.fillStyle='#d8302a';for(let x=-h;x<w+h;x+=32){g.beginPath();g.moveTo(x,h);g.lineTo(x+16,h);g.lineTo(x+16+h,0);g.lineTo(x+h,0);g.fill()}}),roughness:.5});
+ /* a rounded box: a rounded rectangle side profile (length along x, height along y) pushed out to width w */
+ const rbox=(l,h,w,r)=>{const s=new THREE.Shape(),x=-l/2,y=-h/2;s.moveTo(x+r,y);s.lineTo(x+l-r,y);s.quadraticCurveTo(x+l,y,x+l,y+r);s.lineTo(x+l,y+h-r);s.quadraticCurveTo(x+l,y+h,x+l-r,y+h);s.lineTo(x+r,y+h);s.quadraticCurveTo(x,y+h,x,y+h-r);s.lineTo(x,y+r);s.quadraticCurveTo(x,y,x+r,y);
+  return new THREE.ExtrudeGeometry(s,{depth:w-.16,bevelEnabled:true,bevelThickness:.08,bevelSize:.08,bevelSegments:2,curveSegments:5}).translate(0,0,-(w-.16)/2)};
+ for(let i=0;i<6;i++){const g=new THREE.Group();const add=(geo,m,x,y,z,par=g)=>{const me=new THREE.Mesh(geo,m);me.position.set(x,y,z);me.castShadow=true;par.add(me);return me};
+  add(new THREE.BoxGeometry(9.4,.45,1.5),dark,-.2,1.05,0);add(new THREE.BoxGeometry(.35,.5,2.5),dark,4.75,.95,0);add(new THREE.BoxGeometry(.3,.5,2.4),dark,-4.9,1,0);
+  for(const x of[3.3,-2.3,-3.6])for(const z of[-1.02,1.02]){add(new THREE.CylinderGeometry(.56,.56,.42,16).rotateX(Math.PI/2),tyre,x,.56,z);add(new THREE.CylinderGeometry(.3,.3,.44,10).rotateX(Math.PI/2),steel,x,.56,z)}
+  for(const x of[3.3,-2.95])for(const z of[-1.08,1.08])add(new THREE.BoxGeometry(x>0?1.5:2.7,.12,.5),dark,x,1.2,z);
+  /* cab-over cab: white, red band, wraparound windscreen and side windows, amber beacon */
+  add(rbox(2.3,2.5,2.5,.35),white,3.75,2.45,0);add(new THREE.BoxGeometry(2.34,.3,2.54),stripe,3.75,1.75,0);
+  add(new THREE.BoxGeometry(.06,.95,2.2),glass,4.92,2.95,0);for(const z of[-1.26,1.26])add(new THREE.BoxGeometry(1.2,.8,.04),glass,3.95,2.95,z);
+  add(new THREE.CylinderGeometry(.16,.16,.22,10),amber,3.75,3.82,0);add(new THREE.BoxGeometry(.5,.08,2.2),dark,4.85,1.25,0);
+  /* the tank, with a walkway rail on top and a ladder at the back */
+  add(rbox(5.6,2.1,2.4,.55),tankM,-.8,2.45,0);add(new THREE.BoxGeometry(5.62,.18,2.42),white,-.8,2.1,0);
+  for(const z of[-1,1])add(new THREE.BoxGeometry(5,.06,.06),steel,-.8,3.85,z*.9);for(const x of[-3,-.8,1.4])for(const z of[-1,1])add(new THREE.BoxGeometry(.06,.35,.06),steel,x,3.68,z*.9);
+  add(new THREE.BoxGeometry(.06,2,.5),steel,-3.75,2.2,.9);add(new THREE.BoxGeometry(.05,.45,2.3),chev,-4.95,1.15,0);
+  /* turntable and boom */
+  const tt=add(new THREE.CylinderGeometry(.85,.95,.45,18),dark,-3.1,3.75,0);
+  const arm=new THREE.Group();arm.position.set(-3.1,4.15,0);g.add(arm);
+  add(new THREE.BoxGeometry(6.2,.62,.62).translate(3.1,0,0),tankM,0,0,0,arm);add(new THREE.BoxGeometry(5.6,.44,.44).translate(2.8,0,0),white,5.9,0,0,arm);
+  add(new THREE.CylinderGeometry(.13,.13,3.6,8).rotateZ(Math.PI/2).translate(1.8,0,0),steel,.3,-.45,0,arm);add(new THREE.BoxGeometry(.7,.9,.8),tankM,.1,-.3,0,arm);
+  /* the operator's cab on the end of the boom, with a nozzle under it */
+  const bk=new THREE.Group();bk.position.set(11.6,0,0);arm.add(bk);add(new THREE.BoxGeometry(.5,.5,.5),dark,-.2,0,0,bk);
+  add(rbox(1.6,1.7,1.5,.22),white,.55,-.3,0,bk);add(new THREE.BoxGeometry(1.3,.9,1.54),glass,.6,-.12,0,bk);add(new THREE.BoxGeometry(.06,.9,1.2),glass,1.38,-.12,0,bk);
+  add(new THREE.CylinderGeometry(.12,.12,.18,8),amber,.55,.62,0,bk);add(new THREE.CylinderGeometry(.08,.14,.7,8),steel,.9,-1.35,0,bk);
   g.userData={arm,bk};g.visible=false;scene.add(g);DICE.trucks.push(g)}
- const geo=new THREE.BufferGeometry();DICE.pos=new Float32Array(DICE.N*3);DICE.vel=new Float32Array(DICE.N*3);DICE.life=new Float32Array(DICE.N);
- geo.setAttribute('position',new THREE.BufferAttribute(DICE.pos,3));DICE.geo=geo;
- const pm=new THREE.PointsMaterial({color:'#ff8a1e',size:.55,transparent:true,opacity:.8,depthWrite:false});DICE.pts=new THREE.Points(geo,pm);DICE.pts.frustumCulled=false;scene.add(DICE.pts)}
+ /* the spray: soft round drops that widen into mist as they fall, and the hot fluid's steam drifting up off the wing.
+    kind 0 is fluid, 1 is steam; each drop knows its age as a fraction of its life */
+ const geo=new THREE.BufferGeometry();DICE.pos=new Float32Array(DICE.N*3);DICE.vel=new Float32Array(DICE.N*3);DICE.life=new Float32Array(DICE.N);DICE.l0=new Float32Array(DICE.N).fill(1);DICE.kind=new Float32Array(DICE.N);DICE.age=new Float32Array(DICE.N);
+ geo.setAttribute('position',new THREE.BufferAttribute(DICE.pos,3));geo.setAttribute('aAge',new THREE.BufferAttribute(DICE.age,1));geo.setAttribute('aKind',new THREE.BufferAttribute(DICE.kind,1));DICE.geo=geo;
+ const U={uMap:{value:glowTex},uScale:{value:400},uLight:{value:1}};
+ const pm=new THREE.ShaderMaterial({uniforms:U,transparent:true,depthWrite:false,
+  vertexShader:'#include <common>\n#include <logdepthbuf_pars_vertex>\nattribute float aAge,aKind;uniform float uScale;varying float vAge,vKind;\nvoid main(){vec4 mv=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*mv;float s=aKind>.5?mix(1.4,6.,aAge):mix(.3,2.3,aAge*aAge);gl_PointSize=clamp(s*projectionMatrix[1][1]*uScale/-mv.z,1.,160.);vAge=aAge;vKind=aKind;\n#include <logdepthbuf_vertex>\n}',
+  fragmentShader:'#include <common>\n#include <logdepthbuf_pars_fragment>\nuniform sampler2D uMap;uniform float uLight;varying float vAge,vKind;\nvoid main(){\n#include <logdepthbuf_fragment>\nfloat t=texture2D(uMap,gl_PointCoord).a;vec3 c=vKind>.5?vec3(.93,.94,.95):mix(vec3(1.,.5,.08),vec3(1.,.72,.42),vAge);float a=vKind>.5?.22*sin(3.1416*vAge):.85*pow(1.-vAge,1.3);if(a*t<.01)discard;gl_FragColor=vec4(c*uLight,a*t);}'});
+ DICE.pts=new THREE.Points(geo,pm);DICE.pts.frustumCulled=false;DICE.pts.renderOrder=2;
+ DICE.pts.onBeforeRender=r=>{U.uScale.value=r.domElement.height/2;U.uLight.value=1-.55*Math.max(0,lastNight)};scene.add(DICE.pts)}
 const tmpIce=new THREE.Vector3();
 let dn=0;const dpush=(x,y,z,r,g,b)=>{if(dn>=dyn.max)return;dyn.pos[dn*3]=x;dyn.pos[dn*3+1]=y;dyn.pos[dn*3+2]=z;dyn.col[dn*3]=r;dyn.col[dn*3+1]=g;dyn.col[dn*3+2]=b;dn++};
 
@@ -3697,7 +3788,7 @@ function shotUPS(){const J=tvUpsJets(),j=J.length?pick(J):null,cu=UPSG.reduce((s
 /* the skyline: a long lens from the north side of the field, drifting slowly across the towers */
 function shotSkyline(){const c=SKYLINE.c,o=[-150,150],du=c[0]-o[0],dv=c[1]-o[1],n=Math.hypot(du,dv),f=[du/n,dv/n],s0=[-f[1],f[0]];let a=(Math.random()<.5?-1:1);
  const pos=P3(o[0]+f[0]*900,o[1]+f[1]*900,60);return{kind:'skyline',len:22,cap:()=>['Center City skyline','About 7 miles northeast of the terminals',tvNight()?'Lit up for the night':'Comcast Technology Center tops out at 1,121 ft'],
- start(){camTV();camera.position.copy(pos);tv.fov=9;tv.tgt.copy(P3(c[0]+s0[0]*a*500,c[1]+s0[1]*a*500,110))},cam(dt){tv.tgt.add(P3(-s0[0]*a*40*dt,-s0[1]*a*40*dt,0).sub(P3(0,0,0)));return true}}}
+ start(){camTV();camera.position.copy(pos);tv.fov=6;tv.tgt.copy(P3(c[0]+s0[0]*a*330,c[1]+s0[1]*a*330,125))},cam(dt){tv.tgt.add(P3(-s0[0]*a*28*dt,-s0[1]*a*28*dt,0).sub(P3(0,0,0)));return true}}}
 /* a departure being deiced: circle it slowly with the trucks and spray in view */
 const tvIcing=()=>planes.filter(p=>{const l=p.legs&&p.legs[p.li];return(p.deicing==='gate'||l&&l.deice&&p.s<1)&&tvObj(p)});
 function shotDeice(p){const g=tvObj(p).userData.g;return shotOrbit('deice',()=>{const o=tvObj(p),l=p.legs&&p.legs[p.li];return o&&(p.deicing==='gate'||l&&l.deice&&p.s<1)?o.position.clone().setY(g.lift+2):null},g.S*1.3+40,22,()=>tvPlaneCap(p),24,.06)}
@@ -3817,20 +3908,26 @@ function frame(now){
  for(;si<NSPOT;si++)SPOTS[si].intensity=0;spotCand.length=0;
  LL.geo.setDrawRange(0,LL.n);LL.geo.attributes.position.needsUpdate=true;LL.geo.attributes.color.needsUpdate=true;LPOOL.done();
  /* deicing trucks and spray */
- {let ti=0;const dtI=Math.min(.1,dt),P=DICE.pos,V=DICE.vel,Lf=DICE.life;
+ {let ti=0;const dtI=Math.min(.1,dt),P=DICE.pos,V=DICE.vel,Lf=DICE.life,L0=DICE.l0,K=DICE.kind,A=DICE.age;
   for(const [p,o] of planeObj){if(ti>=DICE.trucks.length)break;const lg=p.legs&&p.legs[p.li];if(!(p.deicing==='gate'||(lg&&lg.deice&&p.s<1)))continue;
-   const g=o.userData.g,c=Math.cos(p.h),s=Math.sin(p.h),fx=c,fz=-s,rx=s,rz=c,y=o.position.y+g.lift-g.r*.4;
+   const g=o.userData.g,c=Math.cos(p.h),s=Math.sin(p.h),fx=c,fz=-s,rx=s,rz=c,wy=o.position.y+g.lift;
    for(const side of[1,-1]){if(ti>=DICE.trucks.length)break;const T=DICE.trucks[ti++],wo=g.S*.28,out=wo+13;
     T.visible=true;T.position.set(o.position.x+rx*out*side-fx*g.L*.04,0,o.position.z+rz*out*side-fz*g.L*.04);T.rotation.y=p.h+(side>0?Math.PI/2:-Math.PI/2);
-    const sw=Math.sin(SIMT*.35+ti)*.18;T.userData.arm.rotation.z=.42+sw*.3;T.userData.arm.rotation.y=sw;
-    T.userData.bk.getWorldPosition(tmpIce);if(nf>0)dpush(tmpIce.x,tmpIce.y+1,tmpIce.z,nf,nf*.85,nf*.5);
-    /* new droplets from the basket, fanned down and in over the wing */
-    for(let k=0;k<Math.ceil(240*dtI);k++){const i=DICE.n++%DICE.N;P[i*3]=tmpIce.x;P[i*3+1]=tmpIce.y-.5;P[i*3+2]=tmpIce.z;
-     const sp=6+Math.random()*4,a=(Math.random()-.5)*.9,inx=-rx*side,inz=-rz*side;
-     V[i*3]=(inx*Math.cos(a)-inz*Math.sin(a)*0)*sp+fx*(Math.random()-.5)*5;V[i*3+1]=-2-Math.random()*3;V[i*3+2]=(inz*Math.cos(a))*sp+fz*(Math.random()-.5)*5;Lf[i]=1.1+Math.random()*.5}}}
+    /* the boom works slowly up and down and side to side; the operator's cab stays level */
+    const sw=Math.sin(SIMT*.35+ti)*.18,el=.4+Math.sin(SIMT*.23+ti*2)*.08;T.userData.arm.rotation.z=el;T.userData.arm.rotation.y=sw;T.userData.bk.rotation.z=-el;
+    T.userData.bk.localToWorld(tmpIce.set(.9,-1.7,0));if(nf>0)dpush(tmpIce.x,tmpIce.y+2.6,tmpIce.z,nf,nf*.8,nf*.4);
+    /* new drops from the nozzle, a narrow cone fanning down and in over the wing; now and then a puff of steam where it lands */
+    const inx=-rx*side,inz=-rz*side;
+    for(let k=0;k<Math.ceil(400*dtI);k++){const i=DICE.n++%DICE.N;P[i*3]=tmpIce.x;P[i*3+1]=tmpIce.y;P[i*3+2]=tmpIce.z;
+     const sp=7+Math.random()*3,j=(Math.random()-.5)*2.2,jy=(Math.random()-.5)*1.6;
+     V[i*3]=inx*sp+fx*j*1.6;V[i*3+1]=-1.5+jy;V[i*3+2]=inz*sp+fz*j*1.6;Lf[i]=L0[i]=1+Math.random()*.6;K[i]=0}
+    for(let k=0;k<Math.ceil(26*dtI);k++){const i=DICE.n++%DICE.N,d=4+Math.random()*6,a=(Math.random()-.5)*6;
+     P[i*3]=tmpIce.x+inx*d+fx*a;P[i*3+1]=Math.max(wy,tmpIce.y-6);P[i*3+2]=tmpIce.z+inz*d+fz*a;V[i*3]=(Math.random()-.5)*.8;V[i*3+1]=.9+Math.random()*.8;V[i*3+2]=(Math.random()-.5)*.8;Lf[i]=L0[i]=2.5+Math.random()*1.5;K[i]=1}}}
   for(;ti<DICE.trucks.length;ti++)DICE.trucks[ti].visible=false;
-  for(let i=0;i<DICE.N;i++){if(Lf[i]<=0){P[i*3+1]=-999;continue}Lf[i]-=dtI;V[i*3+1]-=9.8*dtI;P[i*3]+=V[i*3]*dtI;P[i*3+1]=Math.max(.05,P[i*3+1]+V[i*3+1]*dtI);P[i*3+2]+=V[i*3+2]*dtI}
-  DICE.geo.attributes.position.needsUpdate=true}
+  for(let i=0;i<DICE.N;i++){if(Lf[i]<=0){P[i*3+1]=-999;continue}Lf[i]-=dtI;A[i]=1-Lf[i]/L0[i];
+   if(K[i]<.5){V[i*3+1]-=9.8*dtI;V[i*3]*=1-.6*dtI;V[i*3+2]*=1-.6*dtI}else{V[i*3+1]*=1-.3*dtI}
+   P[i*3]+=V[i*3]*dtI;P[i*3+1]=Math.max(.05,P[i*3+1]+V[i*3+1]*dtI);P[i*3+2]+=V[i*3+2]*dtI}
+  const at=DICE.geo.attributes;at.position.needsUpdate=at.aAge.needsUpdate=at.aKind.needsUpdate=true}
  cg.n=0;if(nf>0)for(const c of CARS){const p=carPos(c),x=p[0],z=-p[1],f=c.spd>0?1:-1,dx=Math.cos(p[2])*f,dz=-Math.sin(p[2])*f,sx=-dz,sz=dx,fr=c.truck?5.5:2.35,bk=c.truck?5.65:2.35,w=c.truck?.9:.6,hy=c.truck?1.05:.82;
   for(const sd of[w,-w]){cpush(x+dx*fr+sx*sd,hy,z+dz*fr+sz*sd,nf,nf*.95,nf*.8);cpush(x-dx*bk+sx*sd,hy+.02,z-dz*bk+sz*sd,nf*.9,0,0)}}
  cg.geo.setDrawRange(0,cg.n);cg.geo.attributes.position.needsUpdate=true;cg.geo.attributes.color.needsUpdate=true;
@@ -3881,7 +3978,7 @@ window.__tiny3d={buildPlane,TYPES,stepSim:(n,h)=>{for(let i=0;i<n;i++)step(h)},r
 #pguide.f2{position:absolute;left:12px;bottom:58px;max-width:min(380px,calc(100% - 76px))}
 #pguide.on{opacity:1;transform:none;pointer-events:auto}
 #pguide[hidden]{display:none}
-#pguide .bell{flex:0 0 auto;width:60px;height:68px;filter:drop-shadow(0 3px 6px rgba(0,0,0,.5));transform-origin:50% 8%}
+#pguide .bell{flex:0 0 auto;width:68px;height:77px;filter:drop-shadow(0 3px 6px rgba(0,0,0,.5));transform-origin:50% 12%}
 #pguide.on .bell{animation:pgSwing 1.6s ease-in-out 1}
 @keyframes pgSwing{0%{transform:rotate(0)}20%{transform:rotate(14deg)}45%{transform:rotate(-10deg)}70%{transform:rotate(5deg)}100%{transform:rotate(0)}}
 #pguide .say{position:relative;background:rgba(17,20,23,.92);border:1px solid rgba(255,204,0,.55);border-radius:10px;padding:10px 34px 10px 12px;margin-bottom:22px;box-shadow:0 6px 18px rgba(0,0,0,.45)}
@@ -3897,17 +3994,43 @@ body.tv #pguide{display:none!important}
 @media (prefers-reduced-motion:reduce){#pguide,#pguide .bell{transition:none;animation:none!important}}
 </style>
 <aside id="pguide" role="status" aria-live="polite" aria-label="Philly fact" hidden>
- <svg class="bell" viewBox="0 0 60 68" aria-hidden="true">
-  <rect x="8" y="2" width="44" height="7" rx="2" fill="#5b3a22"/><rect x="26" y="8" width="8" height="6" fill="#4a2f1b"/>
-  <path d="M30 12c-11 0-16 8-17 19-1 9-3 17-9 23-1 2 0 4 3 4h46c3 0 4-2 3-4-6-6-8-14-9-23-1-11-6-19-17-19z" fill="#b07a3c"/>
-  <path d="M30 12c-11 0-16 8-17 19-1 9-3 17-9 23h8c4-6 6-14 7-23 1-9 4-16 11-19z" fill="#c8904c" opacity=".55"/>
-  <rect x="5" y="53" width="50" height="5" rx="2.5" fill="#8a5a2b"/>
-  <path d="M35 58l-2-6 3-4-3-6 2-5-2-5" fill="none" stroke="#3a2412" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-  <ellipse cx="24" cy="33" rx="2.6" ry="3.4" fill="#1d130b"/><ellipse cx="36" cy="33" rx="2.6" ry="3.4" fill="#1d130b"/>
-  <circle cx="25" cy="32" r=".9" fill="#fff"/><circle cx="37" cy="32" r=".9" fill="#fff"/>
-  <path d="M24 41q6 5 12 0" fill="none" stroke="#1d130b" stroke-width="2" stroke-linecap="round"/>
-  <circle cx="19" cy="39" r="2.4" fill="#e0795a" opacity=".5"/><circle cx="41" cy="39" r="2.4" fill="#e0795a" opacity=".5"/>
-  <ellipse cx="30" cy="62" rx="5" ry="3.5" fill="#6d4522"/>
+ <svg class="bell" viewBox="0 0 120 136" aria-hidden="true">
+  <defs>
+   <linearGradient id="pgWood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7a4f2c"/><stop offset=".5" stop-color="#5e3b20"/><stop offset="1" stop-color="#3f2714"/></linearGradient>
+   <radialGradient id="pgBronze" cx=".34" cy=".38" r=".75"><stop offset="0" stop-color="#d9a664"/><stop offset=".35" stop-color="#b07a3e"/><stop offset=".75" stop-color="#7d5428"/><stop offset="1" stop-color="#5a3a1b"/></radialGradient>
+   <linearGradient id="pgLip" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#6b4520"/><stop offset=".3" stop-color="#c08a4a"/><stop offset=".6" stop-color="#8f5f2d"/><stop offset="1" stop-color="#5a3a1b"/></linearGradient>
+   <radialGradient id="pgCheek" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ff8a6a" stop-opacity=".6"/><stop offset="1" stop-color="#ff8a6a" stop-opacity="0"/></radialGradient>
+  </defs>
+  <ellipse cx="60" cy="130" rx="34" ry="4.5" fill="#000" opacity=".28"/>
+  <!-- the wooden yoke with iron straps and bolts -->
+  <path d="M10 6h100l-4 14H14z" fill="url(#pgWood)"/>
+  <path d="M16 10h88M18 15h84" stroke="#2f1d0f" stroke-width=".8" opacity=".55"/>
+  <path d="M10 6h100" stroke="#a87445" stroke-width="1.4" opacity=".7"/>
+  <rect x="44" y="4" width="6" height="18" rx="1" fill="#2b2b2b"/><rect x="70" y="4" width="6" height="18" rx="1" fill="#2b2b2b"/>
+  <circle cx="47" cy="9" r="1.3" fill="#777"/><circle cx="47" cy="17" r="1.3" fill="#777"/><circle cx="73" cy="9" r="1.3" fill="#777"/><circle cx="73" cy="17" r="1.3" fill="#777"/>
+  <!-- the crown that holds the bell to the yoke -->
+  <path d="M50 20h20v6c0 3-4 5-10 5s-10-2-10-5z" fill="#6f4a24"/><path d="M53 21h14" stroke="#c99a5e" stroke-width="1.2" opacity=".7"/>
+  <!-- the bell -->
+  <path d="M60 27c-19 0-27 12-28 30-1 16-3 31-15 44-2 3-1 7 4 7h78c5 0 6-4 4-7-12-13-14-28-15-44-1-18-9-30-28-30z" fill="url(#pgBronze)"/>
+  <path d="M41 38c4-6 9-8 15-8" stroke="#f0c98e" stroke-width="2.4" stroke-linecap="round" fill="none" opacity=".6"/>
+  <!-- the inscription band near the shoulder, lettering suggested by tiny marks -->
+  <path d="M35 44q25-6 50 0M35 51q25-6 50 0" stroke="#5a3a1b" stroke-width="1" fill="none" opacity=".75"/>
+  <path d="M38 48.2q22-5.4 44 0" stroke="#3d2610" stroke-width="2.2" stroke-dasharray="1.6 1.4" fill="none" opacity=".55"/>
+  <!-- the flared lip and its raised bands -->
+  <path d="M17 101c14-4 72-4 86 0" stroke="#4d3016" stroke-width="1.2" fill="none" opacity=".6"/>
+  <path d="M14 106c0-3 2-5 6-5h80c4 0 6 2 6 5s-2 5-6 5H20c-4 0-6-2-6-5z" fill="url(#pgLip)"/>
+  <!-- the famous crack: the wide drilled-out slot, then a hairline running on up -->
+  <path d="M86 111l-1.6-7 2.6-4-2.8-6 2-5-2.2-6" fill="none" stroke="#24150a" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M84 83l1.4-5-1.8-5 1-4" fill="none" stroke="#2e1b0c" stroke-width="1" stroke-linecap="round"/>
+  <path d="M87.4 110l-1.5-6.4 2.4-3.7" fill="none" stroke="#d6a36a" stroke-width=".7" opacity=".6"/>
+  <!-- a friendly face -->
+  <path d="M42 63q5-4 10 0M68 63q5-4 10 0" stroke="#2a1a0c" stroke-width="2.2" stroke-linecap="round" fill="none"/>
+  <ellipse cx="47" cy="72" rx="4.6" ry="6" fill="#1d130b"/><ellipse cx="73" cy="72" rx="4.6" ry="6" fill="#1d130b"/>
+  <circle cx="48.8" cy="69.6" r="1.8" fill="#fff"/><circle cx="74.8" cy="69.6" r="1.8" fill="#fff"/><circle cx="45.8" cy="74.6" r=".8" fill="#fff" opacity=".7"/><circle cx="71.8" cy="74.6" r=".8" fill="#fff" opacity=".7"/>
+  <circle cx="38" cy="83" r="7" fill="url(#pgCheek)"/><circle cx="80" cy="84" r="6.5" fill="url(#pgCheek)"/>
+  <path d="M50 84q10 9 20 0q-2 7-10 7t-10-7z" fill="#3a1d0e"/><path d="M55 88.6q5 2.6 10 0q-2 2.6-5 2.6t-5-2.6z" fill="#e0705a"/>
+  <!-- the clapper peeking out under the lip -->
+  <path d="M60 111v9" stroke="#3a2a1a" stroke-width="2.4"/><ellipse cx="60" cy="122" rx="5.5" ry="4.2" fill="#4a3424"/><ellipse cx="58.4" cy="120.8" rx="1.8" ry="1.2" fill="#8a6a4e" opacity=".7"/>
  </svg>
  <div class="say">
   <p class="h">Philly fact</p>
