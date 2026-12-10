@@ -3439,7 +3439,7 @@ const rwLayers=RW.map((r,i)=>({r,edge:pointsLayer(RWL[i],'#fff1cc',9),green:poin
 let rwOpen=RW.map(()=>1);
 function applyFlow(){const F=typeof FLOW!=='undefined'?FLOW:{closed:[]};rwOpen=RW.map((r,i)=>{const shut=rwNames(r).some(n=>F.closed.includes(n));RWX[i].visible=shut;return shut?0:1});lastNight=-1}
 let lastNight=-1;
-{const tw=[];for(const T_ of TAXI){if(T_.lane)continue;const t=T_.p,o=T_.w/2+1;for(let i=1;i<t.length;i++){const a=t[i-1],b=t[i],l=Math.hypot(b[0]-a[0],b[1]-a[1]),nx=-(b[1]-a[1])/l,ny=(b[0]-a[0])/l;for(let s=0;s<l;s+=40)for(const sd of[1,-1])tw.push(a[0]+(b[0]-a[0])*s/l+nx*o*sd,.8,-(a[1]+(b[1]-a[1])*s/l+ny*o*sd))}}var twLights=pointsLayer(tw,'#4f7dff',7)}
+{const tw=[];for(const T_ of TAXI){if(T_.lane)continue;const t=T_.p,o=T_.w/2+1;for(let i=1;i<t.length;i++){const a=t[i-1],b=t[i],l=Math.hypot(b[0]-a[0],b[1]-a[1]),nx=-(b[1]-a[1])/l,ny=(b[0]-a[0])/l;for(let s=0;s<l;s+=30)for(const sd of[1,-1])tw.push(a[0]+(b[0]-a[0])*s/l+nx*o*sd,.8,-(a[1]+(b[1]-a[1])*s/l+ny*o*sd))}}var twLights=pointsLayer(tw,'#3f6bff',9)}
 {const ap=[];for(const m of MASTS)ap.push(m[0],30,-m[1]);var apLights=pointsLayer(ap,'#ffe0a8',30)}
 /* holiday lights after dark: the house strings, the terminal rooflines in red, green, gold and white, and a tree by the tower */
 if(HOLIDAY){const T_=[[],[]];for(const t of TERM){const z=HEIGHTS(t.k)+.4;let k=0;for(let i=0;i<t.p.length;i++){const a=t.p[i],b=t.p[(i+1)%t.p.length],L=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.max(1,Math.round(L/3));for(let j=0;j<n;j++,k++)T_[(k>>1)%2].push(a[0]+(b[0]-a[0])*j/n,z,-(a[1]+(b[1]-a[1])*j/n),[0,1,2,4][k%4])}}
@@ -3451,6 +3451,26 @@ if(HOLIDAY){const T_=[[],[]];for(const t of TERM){const z=HEIGHTS(t.k)+.4;let k=
 {const hl=[];for(const h of HOMES)hl.push(h[0],h[2]*.5,-h[1]);var homeLights=pointsLayer(hl,'#ffbf6e',6)}
 {const sl=[];for(const r of DET.road){if(r[0]>2)continue;const pp=dq(r[3]),gap=r[0]===0?60:45;let acc=0;for(let i=1;i<pp.length;i++){const a=pp[i-1],b=pp[i],L=Math.hypot(b[0]-a[0],b[1]-a[1]),nx=-(b[1]-a[1])/L,ny=(b[0]-a[0])/L,o=r[1]/4+1;for(let s=(gap-acc%gap)%gap;s<L;s+=gap)sl.push(a[0]+(b[0]-a[0])*s/L+nx*o,9,-(a[1]+(b[1]-a[1])*s/L+ny*o));acc+=L}}var streetLights=pointsLayer(sl,'#ffb560',11)}
 {const al=[];for(const f of DET.als)al.push(f[0]/2,2.5,-f[1]/2);var alsLights=pointsLayer(al,'#fff6e0',12)}
+/* approach lights: at each runway end that has them in the map data, white bars on the extended centreline every 100 ft
+   out to about 2,400 ft, with a wide bar 1,000 ft out, and the sequenced flashers (the "rabbit"): a bright pulse that
+   runs in toward the runway twice a second while that end is taking arrivals */
+const ALS=[];
+{const pts=DET.als.map(f=>[f[0]/2,f[1]/2]);
+ for(const r of RW){const ri=RW.indexOf(r);for(const[at,far,lab]of[[r.a,r.b,r.le],[r.b,r.a,r.he]]){
+  const dx=at[0]-far[0],dy=at[1]-far[1],L=Math.hypot(dx,dy),ox=dx/L,oy=dy/L;let n=0,reach=0;
+  for(const p of pts){const s=(p[0]-at[0])*ox+(p[1]-at[1])*oy,o=Math.abs((p[1]-at[1])*ox-(p[0]-at[0])*oy);if(s>20&&s<1100&&o<45){n++;reach=Math.max(reach,s)}}
+  if(n<3)continue;
+  const len=reach>480?720:420,P=(s,o)=>[at[0]+ox*s-oy*o,at[1]+oy*s+ox*o],bars=[],fl=[];
+  for(let s=30;s<=len;s+=30){const wide=s===300,m=wide?6:2;for(let k=-m;k<=m;k++){const q=P(s,k*(wide?3.2:1.5));bars.push(q[0],2.4,-q[1])}}
+  for(let s=len;s>=(len>500?330:180);s-=30){const q=P(s,0);fl.push(q[0],3.2,-q[1])}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(fl,3));g.setAttribute('color',new THREE.Float32BufferAttribute(new Float32Array(fl.length),3));
+  const fm=new THREE.Points(g,new THREE.PointsMaterial({size:34,map:glowTex,vertexColors:true,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,sizeAttenuation:true,fog:false}));fm.frustumCulled=false;scene.add(fm);
+  ALS.push({ri,name:String(lab).replace(/^0/,''),bars:pointsLayer(bars,'#fff2d6',8),fl:fm,n:fl.length/3})}}}
+/* the flashers, every frame: each fires in turn from the far end in, a quick white blink that fades in a few hundredths
+   of a second */
+function alsTick(t){const n=lastNight<0?0:lastNight,arr=(typeof FLOW!=='undefined'&&FLOW.arr)||[];
+ for(const A of ALS){const on=n>.05&&rwOpen[A.ri]&&arr.includes(A.name),c=A.fl.geometry.attributes.color;A.fl.visible=on;if(!on)continue;
+  const ph=(t*2)%1;for(let i=0;i<A.n;i++){let d=ph-i/A.n*.8;if(d<0)d+=1;const k=n*Math.exp(-d*28);c.array[i*3]=k;c.array[i*3+1]=k;c.array[i*3+2]=k*.96}c.needsUpdate=true}}
 const dyn={geo:new THREE.BufferGeometry(),max:2400};
 dyn.pos=new Float32Array(dyn.max*3);dyn.col=new Float32Array(dyn.max*3);dyn.geo.setAttribute('position',new THREE.BufferAttribute(dyn.pos,3));dyn.geo.setAttribute('color',new THREE.BufferAttribute(dyn.col,3));
 const cg={geo:new THREE.BufferGeometry(),max:2400,n:0};cg.pos=new Float32Array(cg.max*3);cg.col=new Float32Array(cg.max*3);cg.geo.setAttribute('position',new THREE.BufferAttribute(cg.pos,3));cg.geo.setAttribute('color',new THREE.BufferAttribute(cg.col,3));
@@ -3570,7 +3590,7 @@ function updateSky(){const s=sunAt(new Date(simNow()+T_SHIFT)),altD=s.alt/R;cons
  const vis=Math.min(WX.vis,20000);scene.fog.density=Math.max(.00002,1.1/vis)*(WX.precip?1.5:1);scene.fog.color.copy(hor).lerp(C('#9aa5ae'),Math.min(1,ovc+(WX.vis<5000?.6:0)));
  renderer.toneMappingExposure=1.05+NIGHT*.35;
  const n=clamp((NIGHT-.25)/.6,0,1);
- for(const L of[twLights,apLights,homeLights,streetLights,alsLights,lotLights,...(typeof holiLights!=='undefined'&&holiLights||[])])if(L)L.material.opacity=n;if(XTREE)XTREE.night(n);rwLayers.forEach((L,i)=>{L.edge.material.opacity=L.green.material.opacity=L.red.material.opacity=n*rwOpen[i]});lastNight=n;bldgWin.emissiveIntensity=n*.9;trainNight(n);if(typeof signMat!=='undefined')signMat.emissiveIntensity=n*.35;
+ for(const L of[twLights,apLights,homeLights,streetLights,alsLights,lotLights,...(typeof holiLights!=='undefined'&&holiLights||[])])if(L)L.material.opacity=n;if(XTREE)XTREE.night(n);rwLayers.forEach((L,i)=>{L.edge.material.opacity=L.green.material.opacity=L.red.material.opacity=n*rwOpen[i]});for(const A of ALS)A.bars.material.opacity=n*rwOpen[A.ri];lastNight=n;bldgWin.emissiveIntensity=n*.9;trainNight(n);if(typeof signMat!=='undefined')signMat.emissiveIntensity=n*.35;
  for(const k in wallMats)wallMats[k].emissiveIntensity=n*.85;for(const[m_,k_]of NIGHTMATS)m_.emissiveIntensity=n*k_;TOWER.group.children[3].material.emissiveIntensity=n*.8;
  for(const c of cloudGroup.children)c.material.color.copy(C('#3a4458').lerp(C('#ffffff'),day).lerp(C('#ffc9a0'),golden*.5));
  waterMat.color.copy(C('#0f2233').lerp(C('#2f6585'),day));
@@ -3904,7 +3924,7 @@ function frame(now){
  if(sel&&sel.phan&&sel!==PHAN){sel=null;document.querySelector('[data-cam=follow]').disabled=true;if(camMode==='follow')setCam('overview');showSel();updateList()}
  document.getElementById('speedSeg').style.display=mode==='sim'?'':'none';
  if((skyT+=dt)>2){skyT=0;updateSky()}
- if(XTREE)XTREE.tick(now/1000);if(typeof holiChase!=="undefined")holiChase(now/1000);
+ if(XTREE)XTREE.tick(now/1000);alsTick(now/1000);if(typeof holiChase!=="undefined")holiChase(now/1000);
  /* planes */
  const alive=new Set(planes);
  for(const [p,o] of planeObj)if(!alive.has(p)){if(!p.live&&p.kind==='dep'&&p.alt>50){ghosts.push({o,spd:p.spd,vs:p.vs||10,h:p.h,life:45})}else{scene.remove(o)}planeObj.delete(p)}
