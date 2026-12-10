@@ -2710,7 +2710,7 @@ if(new URLSearchParams(location.search).has('tv'))setTimeout(()=>tvStart(false),
 window.__tinyTV={tv,planes:()=>planes,shot:k=>{const m={land:()=>{const f=tvArr(110,900);return f.length&&shotTrackside(f[0],'land')},takeoff:()=>{const r=tvRoll();return r.length&&shotTrackside(r[0],'takeoff')},cockpit:()=>{const a=tvArr(150,900);return a.length&&shotCockpit(a[0])},taxi:()=>{const t=tvTaxi();return t.length&&shotFollow(t[0])},tower:shotTower,sweep:shotSweep,skyline:shotSkyline,deice:()=>{const d=tvIcing();return d.length&&shotDeice(d[0])},ups:shotUPS,tree:()=>XTREE&&shotTree(),ship:()=>{const sh=SHIPS.filter(S=>shipObjs.get(S));return sh.length&&shotShip(sh[0])},train:()=>{const t=TRV.filter(t=>trainObj(t.n));return t.length&&shotTrain(t[0])}};const s=m[k]&&m[k]();if(s)tvCut(s);return!!s}};
 
 /* ---------- main loop ---------- */
-initTraffic();for(let i=0;i<1200;i++)step(.25);
+initTraffic();simBulk=true;for(let i=0;i<1200;i++)step(.25);simBulk=false;
 tryLive();tryMetar();tryAtis();TRV=trains();
 function resize(){const w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
 addEventListener('resize',resize);resize();
@@ -2840,6 +2840,7 @@ updateSky();showSel();updateList();
 document.getElementById('eagleBtn').addEventListener('click',()=>{const E=eagleGo();eagleUpdate(0,lastNight>0?lastNight:0);sel=E;document.querySelector('[data-cam=follow]').disabled=false;hideHint();showSel();updateList();setCam('follow')});
 document.getElementById('phanBtn').addEventListener('click',()=>{const P=phanGo();phanUpdate(0,lastNight>0?lastNight:0);sel=P;document.querySelector('[data-cam=follow]').disabled=false;hideHint();showSel();updateList();setCam('follow')});
 requestAnimationFrame(t=>{last=t;document.getElementById('loading').style.opacity=0;setTimeout(()=>document.getElementById('loading').remove(),700);frame(t)});
+rareFocus=p=>{if(camMode==='tv')return;sel=p;document.querySelector('[data-cam=follow]').disabled=false;setCam('follow');showSel();updateList()}
 window.__tiny3d={buildPlane,TYPES,stepSim:(n,h)=>{for(let i=0;i<n;i++)step(h)},rw:()=>RW.map(r=>({le:r.le,he:r.he,a:r.a,b:r.b})),cars:()=>CARS.map(c=>[...carPos(c),c.truck,c.spd]),planes:()=>planes,scene,camera,renderer,controls,setCam,trains:()=>TRV,trainCars:()=>trainPool.map(g=>g.visible?g.children.map(c=>[c.position.x,c.position.z,c.rotation.y]):[]),sel:()=>sel,pick:p=>{sel=p;showSel();updateList()},pickAt,phan:()=>PHAN,phanGo,phanObj:()=>phanObj,eagle:()=>EAGLE,eagleGo,eagleObj:()=>eagleObj,look:(a,b)=>{camMode='free';tween=null;camera.position.copy(P3(...a));controls.target.copy(P3(...b));controls.update()}};
 </script>
 </body>

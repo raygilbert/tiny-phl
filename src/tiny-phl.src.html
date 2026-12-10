@@ -292,6 +292,8 @@ const TYPES={
  C150:['Cessna 150',7.3,10.1,1],C152:['Cessna 152',7.3,10.1,1],C172:['Cessna 172',8.3,11,1],C182:['Cessna 182',8.8,11,1],C208:['Cessna Caravan',11.5,15.9,1],P28A:['Piper Cherokee',7.3,10.7,1],P28R:['Piper Arrow',7.5,10.8,1],P32R:['Piper Saratoga',8.4,11,1],PA34:['Piper Seneca',8.7,11.9,2],SR20:['Cirrus SR20',7.9,11.7,1],SR22:['Cirrus SR22',7.9,11.7,1],BE36:['Beechcraft Bonanza',8.4,10.2,1],DA40:['Diamond DA40',8.1,11.9,1],DA42:['Diamond DA42',8.6,13.4,2],
  H60:['Sikorsky UH-60 Black Hawk',15.3,16.4,0],S76:['Sikorsky S-76',13.2,13.4,0],EC35:['Airbus H135',10.2,10.2,0],EC45:['Airbus H145',11.6,11,0],A139:['Leonardo AW139',13.8,13.8,0],A109:['Leonardo AW109',11.4,11,0],AS50:['Airbus H125',10.9,10.7,0],B407:['Bell 407',10.6,10.7,0],B06:['Bell 206',9.5,10.2,0],R44:['Robinson R44',9,10.1,0],
  C17:['Boeing C-17 Globemaster III',53,51.8,4],C5M:['Lockheed C-5M Galaxy',75.3,67.9,4],C130:['Lockheed C-130 Hercules',29.8,40.4,4],C30J:['Lockheed C-130J Super Hercules',29.8,40.4,4],K35R:['Boeing KC-135R Stratotanker',41.5,39.9,4],KC46:['Boeing KC-46 Pegasus',50.5,48.1,2],C40:['Boeing C-40 Clipper',33.6,35.8,2],C32:['Boeing C-32',47.3,38.1,2],C12:['Beechcraft C-12 Huron',13.3,16.6,2],
+ A124:['Antonov An-124 Ruslan',69.1,73.3,4],BLCF:['Boeing 747 Dreamlifter',71.7,64.4,4],A3ST:['Airbus Beluga',56.2,44.8,2],A337:['Airbus BelugaXL',63.1,60.3,2],IL76:['Ilyushin Il-76',46.6,50.5,4],
+ A343:['Airbus A340-300',63.7,60.3,4],DC10:['McDonnell Douglas DC-10',55.5,50.4,2],P8:['Boeing P-8 Poseidon',39.5,37.6,2],A400:['Airbus A400M Atlas',45.1,42.4,4],E3TF:['Boeing E-3 Sentry',46.6,44.4,4],VC25:['Boeing VC-25',70.7,59.6,4],
  SERV:['Airport service vehicle',6,2.4,0]
 };
 /* No type broadcast: guess from the emitter category, then the airline's usual fleet, then a private plane */
@@ -327,7 +329,7 @@ const pierOk=(al,g)=>(usable[al.use].includes(g.pier.use)||(al.use==='aa'&&g.pie
 buildGates();
 
 /* ---------- planes ---------- */
-let planes=[],nextId=1,simT=0,lastTakeoff=-999,lastArrSpawn=-999,nextArr=20;
+let simBulk=false,planes=[],nextId=1,simT=0,lastTakeoff=-999,lastArrSpawn=-999,nextArr=20;
 const TH27R=R1.b,TH27L=R2.b;
 const crossU=TH27L[0]-260;
 /* Runway flow. RWY describes the four ends the simulation can use: centreline v, direction of travel
@@ -579,8 +581,9 @@ function step(dt){
  simT+=dt;
  if(simT-sepT>=.5){sepT=simT;separate()}
  if(simT-lastArrSpawn>nextArr&&!arrJam()){lastArrSpawn=simT;const q=arrQ();if(spawnArrival(null,q[0]))q.shift();nextArr=arrQ()[0].gap}
- upsStep();
+ upsStep();rareStep();
  for(const p of planes){
+  if(p.rare===undefined&&p.al&&p.al.use==='rare')rareMark(p,rareOf(p.type,p.num,0),'sim'+p.id);
   if(p.kind==='gate'){if(p.cargo&&!upsN)continue;p.dwell-=dt;if(p.dwell<=0)startDeparture(p);continue}
   const lg=p.legs[p.li];if(!lg){p.dead=true;continue}
   if(!p.begun){if(lg.hold&&lg.hold()){p.spd=0;p.waiting=lg.wait;setPose(p,lg,dt);continue}p.waiting=null;p.begun=true;if(lg.onStart)lg.onStart()}
@@ -909,7 +912,7 @@ function setAtis(list,recd){const A=parseAtis(list);if(!A.text.length)return fal
  if(arrRw().name+'/'+depRw().name!==was)replanSim();
  showFlow();try{dirty=true}catch(e){}if(window.__onFlow)window.__onFlow(FLOW);return true}
 /* when the runways change, start the simulated traffic over so every plane uses the new ones */
-function replanSim(){if(mode!=='sim')return;planes=[];for(const g of GATES)g.occ=null;initTraffic();for(let i=0;i<1200;i++)step(.25)}
+function replanSim(){if(mode!=='sim')return;planes=[];for(const g of GATES)g.occ=null;initTraffic();simBulk=true;for(let i=0;i<1200;i++)step(.25);simBulk=false;if(RARE_FORCE)rareNextT=null}
 const ATIS_URLS=PROXY?[PROXY+'?atis','https://atis.info/api/KPHL']:['https://atis.info/api/KPHL'];
 async function tryAtis(){let ok=false;
  if(REPLAY){try{const r=await loadRec();if(r.atis)setAtis(r.atis,true)}catch(e){}return}
@@ -927,6 +930,49 @@ let refreshS=30;try{const k=+localStorage.getItem('tinyphl.refresh');if(REFRESH.
  sel_.addEventListener('change',()=>{refreshS=+sel_.value;try{localStorage.setItem('tinyphl.refresh',String(refreshS))}catch(e){}clearTimeout(liveT);tryLive()})}}
 const again=ms=>{clearTimeout(liveT);liveT=setTimeout(tryLive,ms)};
 async function fetchSrc(x){const ac=new AbortController();const to=setTimeout(()=>ac.abort(),9000);try{const r=await fetch(x.u,{signal:ac.signal,cache:'no-store'});if(!r.ok)throw 0;const j=await r.json();const a=x.p(j);if(!Array.isArray(a))throw 0;if(x.proxy&&j.src)x.n=String(j.src).slice(0,24);return a}finally{clearTimeout(to)}}
+/* Rare visitors: planes PHL hardly ever sees. A short banner names one the first time it shows up, with a button
+   that follows it. In Live and Recorded the feed's own type, callsign and military flag decide it; in Simulated a
+   made-up visitor drops in now and then (sooner with ?rare=1) so there is something to see. */
+const RARE_T={A388:'The world’s biggest airliner, almost never seen at PHL',B744:'A Boeing 747 jumbo, now rare at PHL',B748:'The newest Boeing 747, a rare sight at PHL',
+ BLCF:'A stretched 747 built to carry 787 wings and body parts',A3ST:'A whale-shaped jet built to carry Airbus parts',A337:'A whale-shaped jet built to carry Airbus parts',
+ A124:'One of the biggest cargo planes in the world',IL76:'A Soviet-era four-engine freighter',A343:'A four-engine Airbus, now rare in the US',A346:'A four-engine Airbus, now rare in the US',
+ MD11:'One of the last three-engine jets still flying',DC10:'A classic three-engine jet from the 1970s',
+ C17:'A military cargo jet that can land on short, rough strips',C5M:'The biggest plane in the US Air Force',C130:'A four-engine military transport',C30J:'A four-engine military transport',
+ K35R:'An Air Force tanker that refuels other planes in flight',KC46:'An Air Force tanker that refuels other planes in flight',A400:'A European military transport',
+ E3TF:'An Air Force radar plane with the big dish on top',P8:'A Navy patrol jet built from a Boeing 737',B52:'A Cold War bomber, still in service',
+ VC25:'The jet that flies as Air Force One',C32:'An Air Force 757 that flies senior officials',C40:'A military 737 that carries passengers and cargo'};
+function rareOf(t,cs,flags){cs=(cs||'').trim();
+ if(/^AF1$/.test(cs))return'Air Force One, the president’s plane';if(/^AF2$/.test(cs))return'Air Force Two, the vice president’s plane';
+ if(/^SAM\d/.test(cs))return'A Special Air Mission flight carrying senior US officials';
+ if(RARE_T[t])return RARE_T[t];if(t==='SERV')return null;
+ if((+flags||0)&1)return'A military aircraft';return null}
+const RARE_SEEN=new Set(),RARE_Q=[];let rareFocus=null,rareEl=null,rareCur=null,rareT=0;
+function rareMark(p,why,key){if(p.rare!==undefined)return;p.rare=why||null;if(!why||RARE_SEEN.has(key))return;RARE_SEEN.add(key);RARE_Q.push(p);rareNext()}
+function rareNext(){if(rareCur&&planes.includes(rareCur)&&performance.now()-rareT<30000)return;rareCur=null;
+ while(RARE_Q.length){const p=RARE_Q.shift();if(planes.includes(p)){rareShow(p);return}}if(rareEl)rareEl.classList.remove('on')}
+function rareShow(p){
+ if(!rareEl){const st=document.createElement('style');st.textContent='#rare{position:fixed;left:50%;top:max(12px,env(safe-area-inset-top));transform:translate(-50%,-16px);opacity:0;visibility:hidden;pointer-events:none;z-index:30;width:min(380px,calc(100vw - 32px));box-sizing:border-box;padding:12px 14px 12px 16px;border-radius:14px;background:rgba(16,20,26,.94);color:#eef1f4;border:1px solid rgba(255,204,0,.55);box-shadow:0 10px 30px rgba(0,0,0,.45);transition:transform .4s cubic-bezier(.2,.8,.2,1),opacity .3s,visibility .3s;font-size:14px;line-height:1.35;display:grid;grid-template-columns:1fr auto;gap:2px 12px;align-items:center}#rare.on{transform:translate(-50%,0);opacity:1;visibility:visible;pointer-events:auto}#rare .k{grid-column:1/-1;font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:#ffcc00}#rare .n{font-weight:700;font-size:16px}#rare .w{grid-column:1;color:#c7ced6}#rare .s{grid-column:1;color:#9aa5b1;font-size:13px}#rare .go{grid-column:2;grid-row:2/5;align-self:center;background:#ffcc00;color:#111;border:0;border-radius:999px;padding:8px 14px;font:inherit;font-weight:700;cursor:pointer}#rare .x{position:absolute;top:6px;right:8px;background:none;border:0;color:#9aa5b1;font-size:18px;line-height:1;cursor:pointer;padding:4px}body.tv #rare{display:none}';document.head.appendChild(st);
+  rareEl=document.createElement('div');rareEl.id='rare';rareEl.setAttribute('role','status');document.body.appendChild(rareEl);
+  rareEl.addEventListener('click',e=>{if(e.target.closest('.x')){rareCur=null;rareNext();return}if(e.target.closest('.go')&&rareCur&&planes.includes(rareCur)){if(rareFocus)rareFocus(rareCur);rareCur=null;rareNext()}})}
+ {const h=document.getElementById('attrBtn');const r=h&&h.getBoundingClientRect();rareEl.style.top=(r&&r.bottom>0&&r.bottom<innerHeight*.5?r.bottom+10:12)+'px'}
+ rareCur=p;rareT=performance.now();const ty=TYPES[p.type],who=[p.al&&p.al.name,p.num].filter(Boolean).join(' · ');
+ rareEl.innerHTML='<span class="k">★ Rare visitor</span><span class="n">'+esc(p.live?p.desc:ty?ty[0]:p.type)+'</span><span class="w">'+esc(p.rare)+'</span><span class="s">'+esc(who+(who?' · ':'')+status(p))+'</span><button class="go">Show me</button><button class="x" aria-label="Close">×</button>';
+ requestAnimationFrame(()=>rareEl.classList.add('on'))}
+setInterval(()=>{if(rareCur||RARE_Q.length)rareNext()},2500);
+/* the made-up visitors in Simulated mode park on the cargo ramp, the only place at PHL with room and no jet bridge */
+const RAREV=[
+ {c:'RCH',iata:'RCH',name:'US Air Force',w:0,types:['C17'],use:'rare',from:['Dover Air Force Base','Joint Base McGuire-Dix-Lakehurst','Charleston Air Force Base'],tail:'#5d656e',stripe:'#4a5058',body:'#7b838c'},
+ {c:'RCH',iata:'RCH',name:'US Air Force',w:0,types:['KC46'],use:'rare',from:['Joint Base McGuire-Dix-Lakehurst','Pease Air National Guard Base'],tail:'#6b737c',stripe:'#565d65',body:'#8c949c'},
+ {c:'SAM',iata:'SAM',name:'US Air Force',w:0,types:['C32'],use:'rare',from:['Joint Base Andrews'],tail:'#1f3f7a',stripe:'#1f3f7a',body:'#f4f5f7'},
+ {c:'CNV',iata:'CNV',name:'US Navy',w:0,types:['C40'],use:'rare',from:['Naval Air Station Jacksonville','Naval Station Norfolk'],tail:'#5d656e',stripe:'#4a5058',body:'#8a9199'}];
+CITIES.rare=['Dover Air Force Base'];
+const RARE_FORCE=new URLSearchParams(location.search).get('rare')==='1',RARE_WAIT=(RARE_FORCE?8:240+Math.random()*600)*1000;let rareNextT=null;
+/* none come while the model fast-forwards to fill the field (on load, and when the runways change), and the first waits on the clock */
+function rareStep(){if(simBulk)return;if(rareNextT==null){if(performance.now()<RARE_WAIT)return;rareNextT=simT}if(simT<rareNextT)return;
+ rareNextT=simT+(RARE_FORCE?600:1500+Math.random()*1800);if(planes.some(p=>p.al&&p.al.use==='rare'))return;
+ const v=pick(RAREV),c=UPSG.filter(g=>gateFree(g)&&v.types.some(t=>fits(g,t)));if(!c.length)return;
+ const p=mkPlane(v,pick(c),'arr');p.city=pick(v.from);p.num=v.iata+' '+(100+Math.floor(Math.random()*880));p.legs=arrLegs(p);
+ p.s=clamp(p.legs[0].len-(RARE_FORCE?3500:9000),0,p.legs[0].len-10);p.spd=72;planes.push(p)}
 function stamp(){const m=document.getElementById('mode');if(REPLAY&&rec&&lastFix){m.title='Recorded traffic from '+recWhen()+' ET, playing on a loop. Planes glide between updates.';return}if(mode==='live'&&lastFix)m.title='Last update '+new Date(lastFix).toLocaleTimeString('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit',second:'2-digit'})+'. Planes glide between updates.'}
 async function tryLive(){
  if(SRCMODE==='sim'){document.getElementById('mode').title='Simulated flights: the airlines, types and runway use follow PHL patterns, but the flights are made up.';return}
@@ -959,6 +1005,7 @@ async function tryLive(){
    p.gp=null}
   Object.assign(p,{al,type,tknown:!!TYPES[a.t],tu:u,tv:v,ta:alt,vs:gnd?0:(+a.baro_rate||0)*.00508,hRep,spd:(a.gs||0)*.5144,num:cs||a.r||a.hex,reg:a.r||'',desc:a.desc||(a.t?TYPES[type][0]:'Type not broadcast'),year:a.year,op:a.ownOp||'',kind:gnd?'gnd':'air',upd:performance.now(),
    status:gnd?((a.gs||0)>4?'Taxiing':'On the ground'):(a.baro_rate<-300?'Descending':a.baro_rate>300?'Climbing':'Flying')+' at '+Math.round((+a.alt_baro||0)/100)*100+' ft'});
+  if(p.rare===undefined)rareMark(p,rareOf(a.t,cs,a.dbFlags),a.hex);
  }
  planes=planes.filter(p=>seen.has(p.hex));
  lastFix=Date.now();stamp();
@@ -1195,7 +1242,7 @@ const shipToward=S=>S.dir>0?'Heading upriver to the Port of Philadelphia':'Headi
    time it will push back, so the board lists it before it moves, and it leaves the board a few minutes after it has
    gone. Live planes don't broadcast where they are going, so in Live and Recorded modes the board says so. */
 const BOARD_DONE=[];
-function depInfo(p){if(!p.nextCity){p.nextCity=pick(CITIES[p.al.use]);p.nextNum=p.al.iata+' '+(parseInt(p.num.split(' ')[1])+1)}if(p.kind==='gate'&&!p.std)p.std=simNow()+Math.max(0,p.dwell)*1000;return p}
+function depInfo(p){if(!p.nextCity){p.nextCity=pick(p.al.from||CITIES[p.al.use]);p.nextNum=p.al.iata+' '+(parseInt(p.num.split(' ')[1])+1)}if(p.kind==='gate'&&!p.std)p.std=simNow()+Math.max(0,p.dwell)*1000;return p}
 const hhmm=t=>new Date(t).toLocaleTimeString('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit'});
 function arrEta(p){const L=p.legs;let r=0;const lg=L[p.li];if(!lg)return simNow();r+=lg.len-p.s;for(let i=p.li+1;i<L.length;i++){if(!(L[i].air||L[i].glide))break;r+=L[i].len}return simNow()+r/Math.max(p.spd,70)*1000}
 function boardRows(kind){const now=simNow(),R=[];
@@ -1241,6 +1288,43 @@ function boardRows(kind){const now=simNow(),R=[];
  b.onclick=()=>{draw();clearInterval(iv);iv=setInterval(draw,1000);if(d.showModal)d.showModal();else d.setAttribute('open','')};
  d.querySelector('#boardX').onclick=close;d.addEventListener('click',e=>{if(e.target===d)close()});d.addEventListener('close',()=>clearInterval(iv));
  window.__board={rows:boardRows,open:()=>b.click()}}
+/* Help: what the model does and the special links that show things off, in both the 3D model and the flat map */
+{const is3=!!document.getElementById('gl'),home=is3?'./':'../',here='./';
+ const L=(base,q,t)=>'<a href="'+base+q+'"><code>'+q+'</code></a>'+(t?' '+t:'');
+ const F=[
+  ['Planes','<b>Simulated</b> (the default) makes up flights that follow PHL’s usual airlines and runways. <b>Live</b> shows real planes near PHL right now, and <b>Recorded</b> replays real traffic.'],
+  ['Tap a plane','See its flight, type and status. <b>Follow</b> keeps it in view, and in 3D <b>Cockpit</b> puts you in the pilot’s seat.'],
+  ['Views','In 3D: Overview, Follow, Cockpit, Tower and Spotter. Drag to look around, and scroll or pinch to zoom.'],
+  ['TV','In 3D, the <b>TV</b> button starts a hands-free show of landings, takeoffs and views around the field. Click or tap to leave it.'],
+  ['Flights','Departures and arrivals boards. They fill in with Simulated planes, since live planes don’t broadcast where they’re going.'],
+  ['Speed','1×, 4× or 12× for Simulated planes.'],
+  ['Runways and weather','The runways in use come from PHL’s ATIS, and wind, temperature and clouds from the KPHL weather report.'],
+  ['Night','After dark the runway, approach and blue taxiway lights come on, with running strobes on the landing runway. Planes show landing and taxi lights, and UPS cargo jets work their ramp late at night.'],
+  ['Rare visitors','A banner names an unusual plane when one shows up, like a military jet or a 747, and <b>Show me</b> follows it.'],
+  ['Winter','Planes get deiced on freezing or snowy days. Holiday lights and a tree are up from the day after Thanksgiving to January 6.'],
+  ['Gate numbers','Painted at each stand, on lit signs in 3D, and as tags on the flat map when you zoom in.'],
+  ['Trains and ships','SEPTA Airport Line trains, estimated from the timetable (in Simulated, <b>Depart</b> sends one on its way), and ships on the Delaware.'],
+  ['Liberty Bell','Philly facts, with a link to plan a visit.'],
+  ['Extras','The big green fan and the bald eagle buttons are Easter eggs, and the speaker button plays airport sounds.']];
+ const U=[
+  [L(here,'?live'),'Open with live planes.'],
+  [L(here,'?replay'),'Open with recorded traffic.'],
+  [L(here,'?t=20:30'),'Show the airport at that time of day (Philadelphia time), like 20:30 for night.'],
+  [L(home,'?tv'),'Open the 3D model straight into TV mode.'],
+  [L(home,'?3d'),'Keep the 3D model on a phone, which otherwise opens the flat map.'],
+  [L(here,'?rare=1'),'Bring in a rare visitor within seconds (Simulated).'],
+  [L(here,'?deice=1'),'Turn deicing on. <code>?deice=0</code> turns it off.'],
+  [L(here,'?holiday=1'),'Turn the holiday lights on. <code>?holiday=0</code> turns them off.'],
+  [L(here,'?guide=1'),'Bring the Liberty Bell up right away. <code>?guide=0</code> hides it.'],
+  [L(here,'?t=20:30&rare=1'),'Combine them with <code>&amp;</code>.'],
+  ['<a href="'+(is3?'2d/':'./')+'"><code>/2d/</code></a>','The flat map. '+(is3?'':'<a href="../">The 3D model</a> is the main page.')]];
+ const d=document.createElement('dialog');d.className='attr help';d.id='help';d.setAttribute('aria-labelledby','helpH');
+ d.innerHTML='<button class="x" id="helpX" aria-label="Close">Close</button><h2 id="helpH">Help</h2><p style="margin:0 0 12px">Tiny PHL is a little working model of Philadelphia International. Here’s what it does.</p><dl>'+F.map(f=>'<dt>'+f[0]+'</dt><dd>'+f[1]+'</dd>').join('')+'</dl><h2 style="margin-top:18px">Special links</h2><p style="margin:0 0 10px">Add these to the end of the address to open the model a certain way.</p><dl class="urls">'+U.map(u=>'<dt>'+u[0]+'</dt><dd>'+u[1]+'</dd>').join('')+'</dl>';
+ const st=document.createElement('style');st.textContent='dialog.help{max-width:min(640px,calc(100vw - 32px))}dialog.help dl.urls dt{text-transform:none;letter-spacing:0;font:600 13px/1.5 var(--sans)}dialog.help code{font-size:13px;color:#ffcc00}dialog.help a code{text-decoration:underline}';document.head.appendChild(st);
+ document.body.appendChild(d);
+ const ab=document.getElementById('attrBtn'),b=document.createElement('button');b.className='chip attr';b.id='helpBtn';b.setAttribute('aria-haspopup','dialog');b.textContent='Help';b.title='What Tiny PHL does, and special links';if(ab)ab.parentNode.insertBefore(b,ab);
+ const close=()=>{if(d.close)d.close();else d.removeAttribute('open')};
+ b.onclick=()=>{if(d.showModal)d.showModal();else d.setAttribute('open','')};d.querySelector('#helpX').onclick=close;d.addEventListener('click',e=>{if(e.target===d)close()})}
 
 /* ---------- airport sounds ----------
    Off until the speaker button is pressed (browsers only allow sound after a tap). Everything is made in the browser
@@ -1815,6 +1899,7 @@ listEl.addEventListener('click',e=>{const kg=e.target.closest('[data-go]');if(kg
 document.querySelectorAll('.speed button').forEach(b=>b.addEventListener('click',()=>{speed=+b.dataset.s;document.querySelectorAll('.speed button').forEach(x=>x.setAttribute('aria-pressed',x===b))}));
 const zoomAt=(f,x=W/2,y=H/2)=>{const u0=cam.u+(x-W/2)/cam.z,v0=cam.v-(y-H/2)/(cam.z*K);cam.z=clamp(cam.z*f,.05,3);cam.u=u0-(x-W/2)/cam.z;cam.v=v0+(y-H/2)/(cam.z*K);dirty=true};
 document.getElementById('zin').onclick=()=>zoomAt(1.4);document.getElementById('zout').onclick=()=>zoomAt(1/1.4);document.getElementById('zfit').onclick=()=>{follow=false;fit()};
+rareFocus=p=>{sel=p;follow=true;if(cam.z<.45)cam.z=.45;cam.u=p.u;cam.v=p.v;dirty=true;showSel();updateList()}
 document.getElementById('eagleBtn').onclick=()=>{const E=eagleGo();sel=E;follow=true;if(cam.z<.6)cam.z=.6;cam.u=E.u;cam.v=E.v;dirty=true;showSel();updateList()};
 document.getElementById('phanBtn').onclick=()=>{const P=phanGo();sel=P;follow=true;if(cam.z<.9){const f=.9/cam.z;cam.z=.9}cam.u=P.u;cam.v=P.v;dirty=true;showSel();updateList()};
 field.addEventListener('wheel',e=>{e.preventDefault();const r=cv.getBoundingClientRect();zoomAt(Math.exp(-e.deltaY*.0015),e.clientX-r.left,e.clientY-r.top)},{passive:false});
@@ -1831,7 +1916,7 @@ cv.addEventListener('pointerup',e=>{field.classList.remove('drag');if(drag&&!dra
 
 /* ---------- loop ---------- */
 initTraffic();
-for(let i=0;i<1200;i++)step(.25);
+simBulk=true;for(let i=0;i<1200;i++)step(.25);simBulk=false;
 tryLive();tryMetar();tryAtis();
 let last=performance.now(),acc=0,uiT=0;
 function frame(now){
