@@ -22,6 +22,11 @@
 //
 // PHL's ATIS: ?atis hands back PHL's digital ATIS from atis.info (runways in use,
 // closures and weather), kept for a minute so every visitor shares one request.
+//
+// Game night: ?games hands back today's home games for the Phillies, Eagles, Sixers,
+// Flyers and Union (who is playing, when, and the score), read from ESPN's public
+// scoreboards. Kept for a minute, so every visitor shares one set of requests. These
+// feeds are free but unofficial, so if ESPN changes them the page simply shows no score.
 
 const LAT = 39.8721, LON = -75.2411, NM = 12;
 
@@ -129,11 +134,13 @@ export default {
 
     const params = new URL(request.url).searchParams;
     if (params.has("atis")) return atis(cors);
+    if (params.has("games")) return games(cors);
 
     if (params.has("check")) {
       const report = {};
       for (const up of UPSTREAMS) report[up.name] = (await tryFeed(up)).status;
       report.atis = (await fetchAtis()).status;
+      report.games = (await fetchGames()).status;
       if (!env || !env.PLANES) report.stored = "no KV namespace bound as PLANES";
       else {
         const st = await readStored(env);
@@ -193,6 +200,83 @@ async function atis(cors) {
   }
   if (lastAtis && now - lastAtis.at < ATIS_STALE_MS) return atisReply(lastAtis.body, cors);
   return json({ error: "atis.info did not answer.", status: got.status }, 502, cors);
+}
+
+// ---------- Game night: today's Philadelphia home games from ESPN ----------
+const LEAGUES = [
+  { sport: "baseball", league: "mlb", venue: "baseball" },
+  { sport: "football", league: "nfl", venue: "football" },
+  { sport: "basketball", league: "nba", venue: "arena" },
+  { sport: "hockey", league: "nhl", venue: "arena" },
+  { sport: "soccer", league: "usa.1", venue: "soccer" },
+];
+const HOME_CITIES = ["Philadelphia", "Chester"];
+const GAMES_FRESH_MS = 60000, GAMES_STALE_MS = 20 * 60000;
+let lastGames = null;
+
+// Today's date in Philadelphia as YYYYMMDD, and yesterday's too in the small hours,
+// so a game that runs past midnight still shows its final score.
+function etDays() {
+  const fmt = d => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(d).replace(/-/g, "");
+  const now = new Date();
+  const hour = Number(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hour12: false }).format(now));
+  const days = [fmt(now)];
+  if (hour < 4) days.unshift(fmt(new Date(now.getTime() - 86400000)));
+  return days;
+}
+
+async function fetchLeague(L, day) {
+  const url = `https://site.api.espn.com/apis/site/v2/sports/${L.sport}/${L.league}/scoreboard?dates=${day}`;
+  const r = await fetch(url, { headers: { "User-Agent": "tiny-phl", Accept: "application/json" }, signal: AbortSignal.timeout(6000) });
+  if (!r.ok) throw new Error(L.league + " HTTP " + r.status);
+  const j = await r.json();
+  const out = [];
+  for (const ev of j.events || []) {
+    const c = (ev.competitions || [])[0];
+    if (!c) continue;
+    const home = (c.competitors || []).find(t => t.homeAway === "home");
+    const away = (c.competitors || []).find(t => t.homeAway === "away");
+    if (!home || !away || !home.team || home.team.location !== "Philadelphia") continue;
+    const city = c.venue && c.venue.address && c.venue.address.city;
+    if (city && !HOME_CITIES.includes(city)) continue; // spring training and games abroad
+    const st = (c.status || ev.status || {}).type || {};
+    out.push({
+      league: L.league === "usa.1" ? "mls" : L.league,
+      venue: L.venue,
+      home: home.team.shortDisplayName || home.team.name,
+      away: away.team.shortDisplayName || away.team.name,
+      start: c.date || ev.date,
+      state: st.state || "pre",
+      hs: home.score != null ? Number(home.score) : null,
+      as: away.score != null ? Number(away.score) : null,
+      detail: st.shortDetail || st.detail || "",
+      won: st.state === "post" ? !!home.winner : null,
+    });
+  }
+  return out;
+}
+
+async function fetchGames() {
+  const days = etDays(), jobs = [];
+  for (const L of LEAGUES) for (const d of days) jobs.push(fetchLeague(L, d));
+  const got = await Promise.allSettled(jobs);
+  const games = [], errs = [];
+  for (const g of got) g.status === "fulfilled" ? games.push(...g.value) : errs.push(String(g.reason && g.reason.message || g.reason));
+  if (errs.length === jobs.length) return { status: "no scoreboard answered: " + errs[0] };
+  const body = JSON.stringify({ at: new Date().toISOString(), games });
+  return { status: "ok, " + games.length + " home game" + (games.length === 1 ? "" : "s") + " today" + (errs.length ? " (" + errs.length + " scoreboards did not answer)" : ""), body };
+}
+
+async function games(cors) {
+  const now = Date.now();
+  if (lastGames && now - lastGames.at < GAMES_FRESH_MS) return atisReply(lastGames.body, cors);
+  const got = await fetchGames();
+  if (got.body) {
+    lastGames = { at: now, body: got.body };
+    return atisReply(got.body, cors);
+  }
+  if (lastGames && now - lastGames.at < GAMES_STALE_MS) return atisReply(lastGames.body, cors);
+  return json({ error: "The scoreboards did not answer.", status: got.status }, 502, cors);
 }
 
 function atisReply(body, cors) {

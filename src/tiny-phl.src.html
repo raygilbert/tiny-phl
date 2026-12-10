@@ -1078,11 +1078,12 @@ const phanOff=P=>((P.u-P.cu)*P.nu+(P.v-P.cv)*P.nv)*P.side;
 /* fireworks over Citizens Bank Park: they start as PHAN comes in on his jet pack and keep going while he dances.
    Shells rise from around the ballpark and burst into Phillies red, white, blue and gold sparks. Positions are metres. */
 let FW=[];const FWCOL={baseball:['#e81828','#ffffff','#ff4a5c','#ffffff'],football:['#00a15c','#ffffff','#2fd17f','#ffffff']};
-const fwShow=[{acc:0},{acc:0}];
+const fwShow=[{acc:0},{acc:0},{acc:0}];
 function fwLaunch(k,S,rate,dt){S.acc+=dt*rate;const cols=FWCOL[k.kind];
  while(S.acc>1){S.acc--;const a=Math.random()*6.283,r=30+Math.random()*(k.r||100)*.8;
   FW.push({u:k.u+Math.cos(a)*r,v:k.v+Math.sin(a)*r,a:k.h*.6,vu:(Math.random()-.5)*6,vv:(Math.random()-.5)*6,va:62+Math.random()*16,fuse:1.6+Math.random()*.8,t:0,cols,parts:null})}}
-function fwStep(dt){const P=PHAN,E=EAGLE;
+function fwStep(dt){const P=PHAN,E=EAGLE;gameTick(dt);
+ {const f=gameFw();if(f)fwLaunch(f,fwShow[2],1.7,dt);else fwShow[2].acc=0}
  if(P&&P.park){const d=Math.hypot(P.park.u-P.u,P.park.v-P.v);
   if(P.stage==='jet'&&d<3000||P.stage==='down'||P.stage==='party'&&P.party<10.5)fwLaunch({u:P.park.u,v:P.park.v,h:P.park.h,r:100,kind:'baseball'},fwShow[0],P.stage==='party'?2.2:1.5,dt);else fwShow[0].acc=0}
  else fwShow[0].acc=0;
@@ -1098,6 +1099,62 @@ function fwStep(dt){const P=PHAN,E=EAGLE;
  FW=FW.filter(S=>!S.parts||S.bt<2.6)}
 /* 0..1 brightness of a burst's sparks: a bright flash that fades */
 const fwFade=S=>S.bt<.12?1:Math.max(0,1-(S.bt-.12)/2.4)**1.4;
+/* ---------- Game night ----------
+   When the Phillies, Eagles, Sixers, Flyers or Union play at home, their venue lights up in full, with a glow in the
+   sky over it, its parking lots filling with cars, and a tag over it with the score. On other nights the venues only
+   glow softly. Fireworks go up over Citizens Bank Park after a Phillies home win, and in Simulated mode a military jet
+   flies over the Linc as the Eagles kick off. Today's games come from the Worker (?games), which reads ESPN's public
+   scoreboards once a minute for every visitor. ?game=eagles (or phillies, sixers, flyers, union) plays a made-up
+   test game that starts a minute after the page opens; ?game=phillies-final shows a home win that just ended. */
+const TEAMS={phillies:['baseball','Phillies','Mets','mlb'],eagles:['football','Eagles','Cowboys','nfl'],sixers:['arena','76ers','Celtics','nba'],
+ flyers:['arena','Flyers','Rangers','nhl'],union:['soccer','Union','Red Bulls','mls']};
+const GAME_LEN={mlb:3.1,nfl:3.3,nba:2.4,nhl:2.6,mls:2};/* hours a game usually runs, for one whose end the page did not see */
+const GAME_Q=(new URLSearchParams(location.search).get('game')||'').toLowerCase().match(/^(phillies|eagles|sixers|flyers|union)(-final)?$/);
+let gamesSeen=false,GAMES=[],GN={},GK={football:0,baseball:0,arena:0,soccer:0},gkSet=false,gnT=-1;const GKD={};
+if(GAME_Q){const[kind,home,away,league]=TEAMS[GAME_Q[1]],now=Date.now(),fin=!!GAME_Q[2],L=GAME_LEN[league]*36e5;
+ GAMES=[{key:'test',test:true,fin,league,venue:kind,home,away,startMs:fin?now-L:now+60000,state:fin?'post':'pre',endMs:fin?now-30000:null,hs:fin?(league==='nfl'?27:league==='nba'?112:4):0,as:fin?(league==='nfl'?20:league==='nba'?104:2):0,won:fin?true:null,detail:fin?'Final':''}]}
+/* a made-up test game scores now and then once it starts, so the tag has something to show */
+function testScore(g,now){const t=(now-g.startMs)/1000;g.state=t<0?'pre':'in';if(t<0)return;const pts={nfl:[7,3,7],nba:[2,3,2,2],nhl:[1],mlb:[1,2,1],mls:[1]}[g.league];
+ let r=7,hs=0,as=0;for(let k=1;k*45<=t;k++){r=r*16807%2147483647;const v=pts[r%pts.length];if(r%5<3)hs+=v;else as+=v}g.hs=hs;g.as=as;
+ const per={nfl:['1st','2nd','3rd','4th'],nba:['1st','2nd','3rd','4th'],nhl:['1st','2nd','3rd'],mlb:['Top 1st','Bot 1st','Top 2nd','Bot 2nd','Top 3rd','Bot 3rd'],mls:['1st half','2nd half']}[g.league];
+ g.detail=per[Math.min(per.length-1,Math.floor(t/240))]}
+function setGames(list){const now=Date.now(),old=new Map(GAMES.map(g=>[g.key,g]));
+ GAMES=list.map(x=>{const startMs=Date.parse(x.start);if(!isFinite(startMs)||!GK.hasOwnProperty(x.venue))return null;const key=x.league+startMs,o=old.get(key)||{},g=Object.assign(o,x,{key,startMs});
+  /* a game seen to end while the page is open ends then; one already over when the page opened ends about when such games do */
+  if(g.state==='post'){if(!g.endMs)g.endMs=old.has(key)&&o.seenLive?now:Math.min(now,startMs+GAME_LEN[g.league]*36e5)}else{g.endMs=null;g.seenLive=true}
+  return g}).filter(Boolean);gnT=-1;
+ /* the first answer sets the lights straight away; later changes bring them up or down gradually */
+ if(!gamesSeen){gamesSeen=true;gkSet=false}}
+/* what each venue has on today: its game, whether its lights are up, and the tag over it */
+function gameNow(now){const out={};for(const g of GAMES){if(g.test&&!g.fin)testScore(g,now);const s=g.startMs,from=s-4*36e5,litFrom=s-90*6e4,
+  to=g.state==='post'&&g.endMs?g.endMs+45*6e4:s+(GAME_LEN[g.league]+3)*36e5;if(now<from||now>to)continue;
+  const lit=now>=litFrom,rank=g.state==='in'?3:lit?2:1,c=out[g.venue];if(!c||rank>c.rank)out[g.venue]={g,lit,rank}}return out}
+const gameTime=ms=>new Date(ms).toLocaleTimeString('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit'});
+function gameTag(g,short){const tst=g.test?' (test)':'';
+ if(g.state==='pre')return short?g.home+' '+gameTime(g.startMs):g.away+' at '+g.home+' · '+gameTime(g.startMs)+tst;
+ const sc=g.home+' '+(g.hs??0)+', '+g.away+' '+(g.as??0);if(short)return sc;
+ return(g.state==='post'?(g.detail||'Final')+': '+sc:sc+(g.detail?' · '+g.detail:''))+tst}
+/* how far each venue's lights are up, 0 to 1: they come up over a couple of minutes as the gates open */
+function gameTick(dt){const now=Date.now();if(now-gnT>1000||gnT<0){gnT=now;GN=gameNow(now)}let ch=false;
+ for(const k in GK){const t=GN[k]&&GN[k].lit?1:0,v=gkSet?GK[k]+clamp(t-GK[k],-dt/120,dt/120):t;GK[k]=v;if(Math.abs(v-(GKD[k]??-1))>.03||v!==GKD[k]&&(v===0||v===1)){GKD[k]=v;ch=true}}
+ gkSet=true;if(ch)try{dirty=true}catch(e){}
+ /* (if the runways change while it is on its way, the traffic starts over without it, so it comes again) */
+ if(typeof mode!=='undefined'&&mode==='sim'&&!simBulk){const E=GN.football,F=E&&E.g.flyP;if(E&&E.g.league==='nfl'&&(!F||F.li<1&&!planes.includes(F))){const t=E.g.startMs-now;if(t<100000&&t>-30000)E.g.flyP=flyoverGo(E.g,t)}}}
+/* how bright a venue's lights are: a soft glow on an ordinary night, full on a game night */
+const gameK=kind=>.32+.68*(GK[kind]||0);
+/* fireworks over the ballpark for a few minutes after a Phillies home win */
+function gameFw(){const B=GN.baseball;if(!B||B.g.state!=='post'||!B.g.won||!B.g.endMs||Date.now()-B.g.endMs>8*6e4)return null;
+ const bp=stadAt('baseball');return bp?{u:bp.u,v:bp.v,h:bp.h,r:bp.r,kind:'baseball'}:null}
+/* a military jet that flies low over the Linc as the Eagles kick off, timed to pass over the field at kickoff */
+function flyoverGo(g,msToKick){const L=stadAt('football');if(!L||typeof RAREV==='undefined')return null;const v=RAREV[0],a=[L.u-9000,L.v+700],b=[L.u+9000,L.v-500],spd=100;
+ const lg=leg([a,[L.u,L.v],b],{v:spd,acc:.6,air:true,label:'Flying over Lincoln Financial Field for the Eagles kickoff'});
+ const p={id:nextId++,al:v,type:'C17',gate:null,kind:'fly',legs:[lg],li:0,s:0,spd,u:a[0],v:a[1],h:null,alt:300,vs:0,dwell:0,wait:0,num:'RCH '+(400+Math.floor(Math.random()*500)),city:'Joint Base McGuire-Dix-Lakehurst',cargo:false,begun:true,flyover:true};
+ p.s=clamp(lg.L[1]-Math.max(0,msToKick)/1000*spd,0,lg.L[1]-200);setPose(p,lg);planes.push(p);rareMark(p,'Flying over the Linc for the Eagles kickoff','fly'+g.key);return p}
+async function tryGames(){if(GAME_Q||!PROXY||REPLAY)return;let ok=false;const ac=new AbortController(),to=setTimeout(()=>ac.abort(),9000);
+ try{const r=await fetch(PROXY+'?games',{signal:ac.signal,cache:'no-store'});if(r.ok){const j=await r.json();if(j&&Array.isArray(j.games)){setGames(j.games);ok=true}}}catch(e){}finally{clearTimeout(to)}
+ setTimeout(tryGames,ok?6e4:3e5)}
+setTimeout(tryGames,1500);
+window.__games={get:()=>({GAMES,GN,GK}),set:l=>{setGames(l);GN=gameNow(Date.now())}};
 function phanStep(dt){fwStep(dt);const P=PHAN;if(!P)return;P.t+=dt;
  if(P.stage==='run'){P.spd=Math.min(P.top,P.spd+4*dt);P.s=Math.min(P.L,P.s+P.spd*dt);const k=P.s/P.L;
   const wig=Math.sin(P.s/11)*6*Math.sin(Math.PI*k);// a happy zig-zag, none at the ends
@@ -1302,6 +1359,7 @@ function boardRows(kind){const now=simNow(),R=[];
   ['Speed','1×, 4× or 12× for Simulated planes.'],
   ['Runways and weather','The runways in use come from PHL’s ATIS, and wind, temperature and clouds from the KPHL weather report.'],
   ['Night','After dark the runway, approach and blue taxiway lights come on, with running strobes on the landing runway. Planes show landing and taxi lights, and UPS cargo jets work their ramp late at night.'],
+  ['Game night','When the Phillies, Eagles, Sixers, Flyers or Union play at home, their stadium lights up in full, the lots fill with cars and a tag over it shows the score (from ESPN, and it may go missing if ESPN changes its feed). Fireworks follow a Phillies home win, and in Simulated a military jet flies over the Linc at Eagles kickoff. On other nights the stadiums only glow softly.'],
   ['Rare visitors','A banner names an unusual plane when one shows up, like a military jet or a 747, and <b>Show me</b> follows it.'],
   ['Winter','Planes get deiced on freezing or snowy days. Holiday lights and a tree are up from the day after Thanksgiving to January 6.'],
   ['Gate numbers','Painted at each stand, on lit signs in 3D, and as tags on the flat map when you zoom in.'],
@@ -1315,6 +1373,7 @@ function boardRows(kind){const now=simNow(),R=[];
   [L(home,'?tv'),'Open the 3D model straight into TV mode.'],
   [L(home,'?3d'),'Keep the 3D model on a phone, which otherwise opens the flat map.'],
   [L(here,'?rare=1'),'Bring in a rare visitor in the next arrival slot, usually within a minute or two (Simulated).'],
+  [L(here,'?game=eagles'),'Play a test game that starts a minute after the page opens: <code>phillies</code>, <code>eagles</code>, <code>sixers</code>, <code>flyers</code> or <code>union</code>. Add <code>-final</code> for a home win that just ended, like <code>?game=phillies-final</code> for the fireworks.'],
   [L(here,'?deice=1'),'Turn deicing on. <code>?deice=0</code> turns it off.'],
   [L(here,'?holiday=1'),'Turn the holiday lights on. <code>?holiday=0</code> turns them off.'],
   [L(here,'?guide=1'),'Bring the Liberty Bell up right away. <code>?guide=0</code> hides it.'],
@@ -1583,7 +1642,16 @@ for(const S of STAD2)for(const k of['o','i','f'])if(S[k]){let a=0;const R=S[k];f
 const LOTS2=(D.stadiumLots||[]).map(r=>r.map(p=>uv(p[0],p[1])));
 const LOTLIGHTS=[];for(const P of LOTS2){let u0=1e9,u1=-1e9,v0=1e9,v1=-1e9;for(const p of P){u0=Math.min(u0,p[0]);u1=Math.max(u1,p[0]);v0=Math.min(v0,p[1]);v1=Math.max(v1,p[1])}
  const inP=(x,y)=>{let c=false;for(let i=0,j=P.length-1;i<P.length;j=i++){const a=P[i],b=P[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])c=!c}return c};
- for(let x=u0+30;x<u1;x+=60)for(let y=v0+30;y<v1;y+=60)if(inP(x,y))LOTLIGHTS.push([x,y])}
+ for(let x=u0+30;x<u1;x+=60)for(let y=v0+30;y<v1;y+=60)if(inP(x,y))LOTLIGHTS.push([x,y,LOTS2.indexOf(P)])}
+/* which venues each lot serves (those within a mile or so), and the cars that fill it on a game day: each car has a
+   number from 0 to 1, and shows once the lot is that full, so a lot fills up gradually as the lights come up */
+const LOTKINDS=LOTS2.map(P=>{let u=0,v=0;for(const p of P){u+=p[0];v+=p[1]}u/=P.length;v/=P.length;return STAD2.filter(S=>Math.hypot(S.u-u,S.v-v)<1800).map(S=>S.kind)});
+const lotK=i=>{let k=0;for(const n of LOTKINDS[i]||[])k=Math.max(k,GK[n]||0);return k};
+const CARS2=[];{let r=12345;const rnd=()=>(r=r*16807%2147483647)/2147483647;const CC=['#d9dcdf','#2b2f33','#8d949b','#c3c6c9','#3a3e42','#a7acb1','#5d6f86','#8a3a34','#e4e6e8','#4b5157'];
+ LOTS2.forEach((P,i)=>{if(P.length<3)return;let u0=1e9,u1=-1e9,v0=1e9,v1=-1e9;for(const p of P){u0=Math.min(u0,p[0]);u1=Math.max(u1,p[0]);v0=Math.min(v0,p[1]);v1=Math.max(v1,p[1])}
+  const inP=(x,y)=>{let c=false;for(let a=0,b=P.length-1;a<P.length;b=a++){const A=P[a],B=P[b];if((A[1]>y)!==(B[1]>y)&&x<(B[0]-A[0])*(y-A[1])/(B[1]-A[1])+A[0])c=!c}return c};
+  /* rows of stalls 3 m apart, aisles every second row */
+  for(let y=v0+4;y<v1-3;y+=(Math.floor((y-v0)/6)%2?7.5:5.5))for(let x=u0+2;x<u1-2;x+=3)if(inP(x,y)&&rnd()<.93)CARS2.push([x,y,rnd(),i,CC[Math.floor(rnd()*CC.length)],rnd()<.5])})}
 const STGROUPS=[];for(const S of STAD2){const k=S.u>0?'Sports Complex':S.name;let g=STGROUPS.find(x=>x.name===k);if(!g)STGROUPS.push(g={name:k,m:[]});g.m.push(S)}
 for(const g of STGROUPS){g.u=g.m.reduce((a,S)=>a+S.u,0)/g.m.length;g.v=g.m.reduce((a,S)=>a+S.v,0)/g.m.length;g.mi=Math.hypot(g.u,g.v)/1609.34}
 /* each venue's colours: walls, trim, seats (two shades), roof, and the light it is washed in after dark. The Linc
@@ -1694,6 +1762,9 @@ function drawStatic(){
  // the far-off stadiums and their parking lots
  {const vis=S=>{const x=sx(S.u),y=sy(S.v),m=S.r*cam.z+40;return x>-m&&x<W+m&&y>-m&&y<H+m};
   c.fillStyle='#8f8b84';for(const P of LOTS2){const x=sx(P[0][0]),y=sy(P[0][1]);if(x<-900||x>W+900||y<-900||y>H+900)continue;poly(c,P);c.fill()}
+  /* on a game day the lots fill with cars */
+  {const LK=LOTS2.map((_,i)=>lotK(i));if(LK.some(k=>k>0)&&cam.z>.08){const cw=Math.max(1,1.9*cam.z),ch=Math.max(1,4.4*cam.z);
+   for(const q of CARS2){if(q[2]>=LK[q[3]]*.85)continue;const x=sx(q[0]),y=sy(q[1]);if(x<-5||x>W+5||y<-5||y>H+5)continue;c.fillStyle=q[4];c.fillRect(x-cw/2,y-ch/2,cw,ch)}}}
   for(const S of STAD2){if(!vis(S))continue;const cl=STCOL[S.kind]||STCOL.football;
    if(S.RI){drawBowl(c,S);continue}
    const t=S.h,O=S.o;for(let i=0;i<O.length;i++){const a=O[i],b=O[(i+1)%O.length];if(b[0]-a[0]<=0)continue;
@@ -1760,10 +1831,14 @@ function drawStatic(){
    glow(l,x,sy(v,33.7),'255,230,150',3.4);glow(l,x,sy(v,33.7),'255,250,220',1.6)}}
  for(const r of ROWS){if(r[4]<.35){const x=sx(r[0]+r[2]/2),y=sy(r[1]);if(x>0&&x<W&&y>0&&y<H)glow(l,x,y,'255,190,110',1)}}
  for(const S of STAD2){const x=sx(S.u),y=sy(S.v),m=S.r*cam.z+40;if(x<-m||x>W+m||y<-m||y>H+m)continue;const t=S.kind==='arena'?S.h:S.h*.8,R_=S.kind==='arena'?S.o:S.i;
-  if(S.RI){lightBowl(l,S);continue}
+  l.globalAlpha=gameK(S.kind);
+  if(S.RI){lightBowl(l,S);l.globalAlpha=1;continue}
   for(let i=0;i<R_.length;i++){const a=R_[i],b=R_[(i+1)%R_.length],L=Math.hypot(b[0]-a[0],b[1]-a[1]);for(let s_=0;s_<L;s_+=6)glow(l,sx(lerp(a[0],b[0],s_/L)),sy(lerp(a[1],b[1],s_/L),S.h*.85),STCOL.arena.team,1.4);
    if(b[0]-a[0]>0){l.fillStyle='rgba('+STCOL.arena.team+',.45)';l.beginPath();l.moveTo(sx(a[0]),sy(a[1],S.h*.8));l.lineTo(sx(b[0]),sy(b[1],S.h*.8));l.lineTo(sx(b[0]),sy(b[1],S.h*.9));l.lineTo(sx(a[0]),sy(a[1],S.h*.9));l.closePath();l.fill()}}}
- for(const q of LOTLIGHTS)glow(l,sx(q[0]),sy(q[1],18),'255,215,160',1);
+ l.globalAlpha=1;
+ {const LK=LOTS2.map((_,i)=>lotK(i));for(const q of LOTLIGHTS){l.globalAlpha=.3+.7*(LK[q[2]]||0);glow(l,sx(q[0]),sy(q[1],18),'255,215,160',1)}l.globalAlpha=1;
+  /* a few of the cars with their lights on, coming and going */
+  if(cam.z>.35)for(const q of CARS2){if(q[2]>=LK[q[3]]*.07)continue;glow(l,sx(q[0]),sy(q[1],1),q[5]?'255,250,225':'255,60,50',.5*Math.min(1,cam.z))}}
  dirty=false;
 }
 function glow(c,x,y,rgb,r){if(x<-5||x>W+5||y<-5||y>H+5)return;c.fillStyle='rgba('+rgb+',.95)';c.beginPath();c.arc(x,y,r,0,7);c.fill();c.fillStyle='rgba('+rgb+',.18)';c.beginPath();c.arc(x,y,r*3.2,0,7);c.fill()}
@@ -1852,17 +1927,28 @@ function render(now){
    glow(ctx,sx(p.u-s*hs),sy(p.v+c*hs,p.alt),'255,60,60',1.3);glow(ctx,sx(p.u+s*hs),sy(p.v-c*hs,p.alt),'60,255,110',1.3);if(blink)glow(ctx,x,y,'255,40,40',1.6);
    if(p.alt>0&&p.alt<400||p.spd>20)glow(ctx,sx(p.u+c*ty[1]*ps*.55),sy(p.v+s*ty[1]*ps*.55,p.alt),'255,255,230',1.8)}
   for(const t of TR){const q=railAt(t.s+(t.d?6:-6));glow(ctx,sx(q.u),sy(q.v,10),'255,250,220',1.6)}
+  /* on a game night the floodlights light up the sky over the venue */
+  ctx.globalCompositeOperation='lighter';for(const S of STAD2){const k=GK[S.kind]||0;if(k<=0)continue;const x=sx(S.u),y=sy(S.v,S.h*1.2),r=Math.max(70,S.r*2.6*cam.z),a=k*clamp(.5/cam.z,.35,1);if(x<-r||x>W+r||y<-r||y>H+r)continue;
+   const g=ctx.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,'rgba('+STCOL[S.kind].team+','+(.3*a)+')');g.addColorStop(.4,'rgba(255,240,215,'+(.08*a)+')');g.addColorStop(1,'rgba(255,240,215,0)');ctx.fillStyle=g;ctx.fillRect(x-r,y-r,2*r,2*r)}
+  ctx.globalCompositeOperation='source-over';
   ctx.globalAlpha=1;ctx.setTransform(1,0,0,1,0,0);
  }
  // tags at the edge of the map pointing to the stadiums when they're out of view
  STPILL=[];ctx.setTransform(DPR,0,0,DPR,0,0);ctx.font='700 12px "Barlow Semi Condensed",sans-serif';ctx.textBaseline='middle';
  for(const g of STGROUPS){const gx=sx(g.u),gy=sy(g.v);if(gx>20&&gx<W-20&&gy>20&&gy<H-20)continue;
-  const t=g.name+' · '+g.mi.toFixed(1)+' mi',w=ctx.measureText(t).width+28,hh=22,cx=W/2,cy=H/2,dx=gx-cx,dy=gy-cy,k=Math.min((W/2-w/2-8)/Math.abs(dx||1e-9),(H/2-hh/2-8)/Math.abs(dy||1e-9)),
+  const gm=g.m.map(S=>GN[S.kind]).find(Boolean),t=(gm?gameTag(gm.g,true)+' · ':g.name+' · ')+g.mi.toFixed(1)+' mi',w=ctx.measureText(t).width+28,hh=22,cx=W/2,cy=H/2,dx=gx-cx,dy=gy-cy,k=Math.min((W/2-w/2-8)/Math.abs(dx||1e-9),(H/2-hh/2-8)/Math.abs(dy||1e-9)),
    x=cx+dx*k,y=cy+dy*k,x0=x-w/2,y0=y-hh/2,a=Math.atan2(dy,dx);
   if(night>.2){ctx.fillStyle='rgba(255,240,200,'+(.25*night)+')';ctx.beginPath();ctx.roundRect(x0-4,y0-4,w+8,hh+8,15);ctx.fill()}
   ctx.fillStyle='rgba(20,30,40,.86)';ctx.beginPath();ctx.roundRect(x0,y0,w,hh,11);ctx.fill();
   ctx.save();ctx.translate(x0+12,y);ctx.rotate(a);ctx.fillStyle=night>.2?'#ffe7a8':'#fff';ctx.beginPath();ctx.moveTo(5,0);ctx.lineTo(-3,-4.5);ctx.lineTo(-3,4.5);ctx.closePath();ctx.fill();ctx.restore();
   ctx.fillStyle='#fff';ctx.textAlign='left';ctx.fillText(t,x0+21,y+.5);STPILL.push({x0,y0,x1:x0+w,y1:y0+hh,g})}
+ /* the score over a venue with a game on */
+ for(const S of STAD2){const G=GN[S.kind];if(!G)continue;const x=sx(S.u);let vmin=1e9;for(const p of S.o)vmin=Math.min(vmin,p[1]);const y=Math.min(sy(S.v,S.h+12),sy(vmin,S.h))-14;
+  const t=gameTag(G.g),live=G.g.state==='in',w=ctx.measureText(t).width+(live?34:22),hh=24;if(x+w/2<0||x-w/2>W||y<-hh||y>H+hh)continue;const x0=Math.max(6,Math.min(W-w-6,x-w/2));
+  ctx.fillStyle='rgba(14,20,28,.9)';ctx.beginPath();ctx.roundRect(x0,y-hh/2,w,hh,12);ctx.fill();ctx.strokeStyle='rgba('+STCOL[S.kind].team+',.9)';ctx.lineWidth=1.5;ctx.stroke();
+  if(live){ctx.fillStyle=SIMT%1.6<1.1?'#ff4a3a':'#7a2a24';ctx.beginPath();ctx.arc(x0+13,y,3.5,0,7);ctx.fill()}
+  ctx.fillStyle='#fff';ctx.textAlign='left';ctx.fillText(t,x0+(live?23:11),y+.5);
+  if(x>=0&&x<=W){ctx.fillStyle='rgba(14,20,28,.9)';ctx.beginPath();ctx.moveTo(x-5,y+hh/2-.5);ctx.lineTo(x+5,y+hh/2-.5);ctx.lineTo(x,y+hh/2+6);ctx.closePath();ctx.fill()}}
  ctx.setTransform(1,0,0,1,0,0);
 }
 const PS=()=>clamp(.6/cam.z,1,2.4);

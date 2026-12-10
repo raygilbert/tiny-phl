@@ -34,6 +34,10 @@ a{color:var(--sign)}
 .lab.rwy[data-k=arr]{background:rgba(20,110,60,.85);border-color:#5dff8a}
 .lab.rwy[data-k=dep]{background:rgba(150,90,0,.85);border-color:#ffb347}
 .lab.rwy[data-k=both]{background:rgba(20,80,130,.88);border-color:#8fd0ff}
+.lab.game{font-size:13px;padding:5px 9px;border-radius:12px;background:rgba(14,20,28,.9);border:1.5px solid rgba(255,255,255,.5);color:#fff}
+.lab.game[data-k=football]{border-color:#28eb78}.lab.game[data-k=baseball]{border-color:#ff3428}.lab.game[data-k=arena]{border-color:#5aaaff}.lab.game[data-k=soccer]{border-color:#ffc846}
+.lab.game.live::before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:#ff4a3a;margin-right:6px;vertical-align:1px;animation:gblink 1.6s infinite}
+@keyframes gblink{60%{opacity:1}70%,100%{opacity:.3}}
 .lab.rwy[data-k=closed]{background:rgba(60,50,0,.85);color:#f2c200;border-color:#f2c200}
 .top{position:fixed;left:0;right:0;top:0;display:flex;flex-wrap:wrap;align-items:flex-start;gap:10px 16px;padding:14px max(18px,env(safe-area-inset-right)) 28px max(18px,env(safe-area-inset-left));background:linear-gradient(rgba(8,10,12,.72),rgba(8,10,12,0));pointer-events:none}
 .top>*{pointer-events:auto}
@@ -510,6 +514,7 @@ function rwEnd(name){for(const r of RW){const[a,b]=rwNames(r);if(a===name)return
 
 /* ---------- airfield detail: shoulders, blast pads, hold-short lines, signs, navaids, floodlights, fence ---------- */
 const NIGHTMATS=[];/* [material, strength]: emissive that comes up at night */
+const GAMEMATS=[];/* [material, strength, venue kind]: a venue's lights, full on game nights (see Game night) */
 const rwFrame=r=>{const dx=r.b[0]-r.a[0],dy=r.b[1]-r.a[1],L=Math.hypot(dx,dy),ux=dx/L,uy=dy/L;return{L,ux,uy,P:(s,o)=>[r.a[0]+ux*s-uy*o,r.a[1]+uy*s+ux*o]}};
 /* paved shoulders and a worn strip of soil along every runway and taxiway */
 {const shT=[],soil=[],shR=[];
@@ -946,13 +951,14 @@ const STADIUMS=[];
     else if(kind==='football'){g.fillStyle='#fff';for(let x=0;x<W_;x+=32)g.fillRect(x+1,0,4,H_);g.globalAlpha=.5;g.fillRect(0,44,W_,38);g.fillRect(0,144,W_,26);g.globalAlpha=1;g.fillRect(0,0,W_,8)}
     else{g.fillStyle='#fff';g.fillRect(0,0,W_,8);g.globalAlpha=.45;g.fillRect(0,70,W_,40);g.globalAlpha=1}},{repeat:[1,1],srgb:true});
   return{map,em}};
- const pts={p:[],s:[],c:[]},addPt=(x,y,h,s,col)=>{pts.p.push(x,h,-y);pts.s.push(s);pts.c.push(...col)};
- const banks=[],poles=[],boards=[];
+ const KIDX={football:0,baseball:1,arena:2,soccer:3};let curK=0;
+ const pts={p:[],s:[],c:[],k:[]},addPt=(x,y,h,s,col)=>{pts.p.push(x,h,-y);pts.s.push(s);pts.c.push(...col);pts.k.push(curK)};
+ const banks={},poles=[],boards=[];
  const seatM={},wallM={},roofM={},bandM={},suiteM={};
  for(const S of SD){const O=S.outer.map(p=>uv(p[0],p[1])),H=S.h,cl=COL[S.kind]||COL.football;
   const F=S.field?S.field.map(p=>uv(p[0],p[1])):null,I=S.inner?S.inner.map(p=>uv(p[0],p[1])):F,c=cen(F||O);
   let diag=0;for(const p of O)diag=Math.max(diag,Math.hypot(p[0]-c[0],p[1]-c[1]));
-  STADIUMS.push({name:S.name,kind:S.kind,u:c[0],v:c[1],h:H,r:diag,dome:cl.dome});
+  STADIUMS.push({name:S.name,kind:S.kind,u:c[0],v:c[1],h:H,r:diag,dome:cl.dome,top:H});curK=KIDX[S.kind]||0;
   const tc=rgb(cl.glow),white=rgb('#fff6e4');
   if(!wallM[S.kind]){const fx=facade(cl,S.kind);
    wallM[S.kind]=new THREE.MeshStandardMaterial({color:'#ffffff',map:fx.map,roughness:.8,emissive:cl.team,emissiveMap:fx.em,emissiveIntensity:0});
@@ -962,7 +968,7 @@ const STADIUMS=[];
    seatM[S.kind].onBeforeCompile=sh=>{sh.fragmentShader=sh.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance*=vColor.rgb*2.6;')};
    bandM[S.kind]=new THREE.MeshStandardMaterial({color:'#2a2d30',emissive:cl.team,emissiveIntensity:0,side:THREE.DoubleSide});
    suiteM[S.kind]=new THREE.MeshStandardMaterial({color:'#2b3338',roughness:.25,metalness:.4,emissive:'#ffd9a0',emissiveIntensity:0});
-   NIGHTMATS.push([wallM[S.kind],1.15],[seatM[S.kind],.32],[bandM[S.kind],2.6],[suiteM[S.kind],.8])}
+   GAMEMATS.push([wallM[S.kind],1.15,S.kind],[seatM[S.kind],.32,S.kind],[bandM[S.kind],2.6,S.kind],[suiteM[S.kind],.8,S.kind])}
   const wall=wallM[S.kind],roof=roofM[S.kind],seat=seatM[S.kind],band=bandM[S.kind],suite=suiteM[S.kind];
   if(S.kind==='arena'){/* a closed drum: the facade all round, a lit band near the top and a ring of blue lights on its edge */
    const ex=new THREE.ExtrudeGeometry(shapeOf(O),{depth:H,bevelEnabled:false});ex.rotateX(-Math.PI/2);const m=new THREE.Mesh(ex,[roof,mat(cl.wall,{roughness:.8})]);m.castShadow=true;scene.add(m);
@@ -1017,7 +1023,7 @@ const STADIUMS=[];
   /* light towers above the upper deck where there is no canopy to hang them from: all round the ballpark, and at the ends */
   const towers=S.kind==='baseball'?[...Array(10)].map((_,i)=>(i+.5)/10*N|0):S.kind==='football'?[]:[...Array(4)].map((_,i)=>((i+.5)/4*N|0)).filter(k=>roofW(k)<.2);
   for(const k of towers){const p=at(k,lerp(RI[k],RO[k],.9)),ph=H+18,hd=Math.atan2(c[1]-p[1],c[0]-p[0]);
-   poles.push(new THREE.CylinderGeometry(.6,.9,ph,8).translate(p[0],ph/2,-p[1]));banks.push(boxAt(16,7,1.2,0,0,0).rotateY(hd+Math.PI/2).translate(p[0],ph+3,-p[1]));
+   poles.push(new THREE.CylinderGeometry(.6,.9,ph,8).translate(p[0],ph/2,-p[1]));(banks[S.kind]=banks[S.kind]||[]).push(boxAt(16,7,1.2,0,0,0).rotateY(hd+Math.PI/2).translate(p[0],ph+3,-p[1]));
    const sn=Math.sin(hd),cs=Math.cos(hd);for(let i=0;i<5;i++)for(let r_=0;r_<2;r_++){const ox=(i-2)*3.2,oy=(r_-.5)*3;addPt(p[0]-sn*ox,p[1]+cs*ox,ph+3+oy,1.25,white)}}
   /* video boards: one over each end zone at the Linc, one over left field at the ballpark */
   const boardAt=k=>{const p=at(k,lerp(RI[k],RO[k],.82)),hd=Math.atan2(c[1]-p[1],c[0]-p[0]),w=S.kind==='football'?48:30,h=S.kind==='football'?13:18,y=top+h/2+2;
@@ -1028,7 +1034,7 @@ const STADIUMS=[];
   if(F){const fg=new THREE.ShapeGeometry(shapeOf(F));fg.rotateX(-Math.PI/2);fg.translate(0,.35,0);
    const p=fg.attributes.position,u_=[];for(let i=0;i<p.count;i++){const x=p.getX(i),y=-p.getZ(i),r=(x-c[0])*Math.cos(ax)+(y-c[1])*Math.sin(ax);u_.push(r/9,0)}fg.setAttribute('uv',new THREE.Float32BufferAttribute(u_,2));
    const stripe=canvasTex(32,4,(g)=>{g.fillStyle='#3f8f3a';g.fillRect(0,0,32,4);g.fillStyle='#4a9c42';g.fillRect(0,0,16,4)},{repeat:[1,1]});
-   const fm=new THREE.MeshStandardMaterial({map:stripe,roughness:.95,emissive:'#9cf08a',emissiveMap:stripe,emissiveIntensity:0});NIGHTMATS.push([fm,.7]);const me=new THREE.Mesh(fg,fm);me.receiveShadow=true;scene.add(me)}
+   const fm=new THREE.MeshStandardMaterial({map:stripe,roughness:.95,emissive:'#9cf08a',emissiveMap:stripe,emissiveIntensity:0});GAMEMATS.push([fm,.7,S.kind]);const me=new THREE.Mesh(fg,fm);me.receiveShadow=true;scene.add(me)}
   /* ground under the venue, and a pier of land out to the river at Chester, where the model's river runs wide */
   let u0=1e9,u1=-1e9,v0=1e9,v1=-1e9;for(const p of O){u0=Math.min(u0,p[0]);u1=Math.max(u1,p[0]);v0=Math.min(v0,p[1]);v1=Math.max(v1,p[1])}
   if(v0-120<V2-330)flat([[u0-260,v0-110],[u1+260,v0-110],[u1+260,V2-300],[u0-260,V2-300]],-.44,landMat)}
@@ -1036,28 +1042,46 @@ const STADIUMS=[];
  {const LOTS=(D.stadiumLots||[]).map(r=>r.map(p=>uv(p[0],p[1])));/* the lots, in a plain asphalt grey: miles from the origin the shared asphalt texture loses its grain and can draw black */
   {const gs=[];for(const P of LOTS){if(P.length<3)continue;let g=new THREE.ShapeGeometry(shapeOf(P));g=g.index?g.toNonIndexed():g;const t=g.attributes.uv,ou=Math.round(P[0][0]/300)*300,ov=Math.round(P[0][1]/300)*300;for(let i=0;i<t.count;i++)t.setXY(i,t.getX(i)-ou,t.getY(i)-ov);g.rotateX(-Math.PI/2);g.translate(0,-.12,0);gs.push(g)}
    if(gs.length)flatMergedGeo(gs,groundVary(mat('#7c8085',{roughness:.95}),{big:160,small:20,amt:.12,warm:'#9a948a',cool:'#5f656c',fine:.08}))}
-  const lp=[],lg=[];for(const P of LOTS){let A=0,cx=0,cy=0;for(let i=0;i<P.length;i++){const a=P[i],b=P[(i+1)%P.length],cr=a[0]*b[1]-b[0]*a[1];A+=cr;cx+=(a[0]+b[0])*cr;cy+=(a[1]+b[1])*cr}A/=2;if(Math.abs(A)<1500)continue;cx/=6*A;cy/=6*A;
+  /* each lot serves the venues within a mile or so; on their game days it fills with cars, gradually as the lights come up */
+  const lp=[],LG={};let rs=12345;const rnd=()=>(rs=rs*16807%2147483647)/2147483647;
+  for(const P of LOTS){let A=0,cx=0,cy=0;for(let i=0;i<P.length;i++){const a=P[i],b=P[(i+1)%P.length],cr=a[0]*b[1]-b[0]*a[1];A+=cr;cx+=(a[0]+b[0])*cr;cy+=(a[1]+b[1])*cr}A/=2;if(Math.abs(A)<1e-6)continue;cx/=6*A;cy/=6*A;
+   const kinds=STADIUMS.filter(S=>Math.hypot(S.u-cx,S.v-cy)<1800).map(S=>S.kind).sort(),key=kinds.join('+'),G=LG[key]=LG[key]||{kinds,lg:[],cars:[]};
    let u0=1e9,u1=-1e9,v0=1e9,v1=-1e9;for(const p of P){u0=Math.min(u0,p[0]);u1=Math.max(u1,p[0]);v0=Math.min(v0,p[1]);v1=Math.max(v1,p[1])}
    const inP=(x,y)=>{let c=false;for(let i=0,j=P.length-1;i<P.length;j=i++){const a=P[i],b=P[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])c=!c}return c};
-   for(let x=u0+30;x<u1;x+=60)for(let y=v0+30;y<v1;y+=60)if(inP(x,y)){lp.push(new THREE.CylinderGeometry(.25,.4,18,6).translate(x,9,-y));lg.push(x,18,-y)}}
-  if(lp.length){scene.add(new THREE.Mesh(mergeGeometries(lp),mat('#b0b4b8',{metalness:.5,roughness:.4})));var lotLights=pointsLayer(lg,'#ffd9a0',22)}}
+   if(Math.abs(A)>=1500)for(let x=u0+30;x<u1;x+=60)for(let y=v0+30;y<v1;y+=60)if(inP(x,y)){lp.push(new THREE.CylinderGeometry(.25,.4,18,6).translate(x,9,-y));G.lg.push(x,18,-y)}
+   for(let y=v0+4;y<v1-3;y+=(Math.floor((y-v0)/6)%2?7.5:5.5))for(let x=u0+2;x<u1-2;x+=3)if(inP(x,y)&&rnd()<.93)G.cars.push([x,y,rnd(),Math.floor(rnd()*8),rnd()<.5])}
+  if(lp.length)scene.add(new THREE.Mesh(mergeGeometries(lp),mat('#b0b4b8',{metalness:.5,roughness:.4})));
+  const CC=['#d9dcdf','#2b2f33','#8d949b','#c3c6c9','#3a3e42','#a7acb1','#5d6f86','#8a3a34'].map(c=>new THREE.Color(c)),T=new THREE.Matrix4(),carG=new THREE.BoxGeometry(1.9,1.5,4.4).translate(0,.75,0),carM=mat('#ffffff',{roughness:.5,metalness:.3});
+  for(const k in LG){const G=LG[k];G.cars.sort((a,b)=>a[2]-b[2]);
+   if(G.lg.length)G.poles=pointsLayer(G.lg,'#ffd9a0',22);
+   if(G.cars.length){const m=new THREE.InstancedMesh(carG,carM,G.cars.length);G.cars.forEach((q,i)=>{T.makeTranslation(q[0],0,-q[1]);m.setMatrixAt(i,T);m.setColorAt(i,CC[q[3]])});m.count=0;m.receiveShadow=true;scene.add(m);G.mesh=m;
+    /* a few with their lights on, coming and going: white headlights and red tail lights */
+    const hw=[],tl=[];G.cars.forEach(q=>{if(q[4])hw.push(q[0],1.2,-q[1]);else tl.push(q[0],1.2,-q[1])});G.hw=pointsLayer(hw,'#fff6e0',5);G.tl=pointsLayer(tl,'#ff3a2a',5);G.nh=hw.length;G.nt=tl.length}}
+  var LOTG=Object.values(LG);
+  /* how full each group of lots is, and how bright its lights: called every frame */
+  var lotTick=n=>{for(const G of LOTG){let k=0;for(const x of G.kinds)k=Math.max(k,GK[x]||0);if(G.poles)G.poles.material.opacity=n*(.3+.7*k);
+   if(G.mesh){const c=Math.round(G.cars.length*k*.85);if(G.mesh.count!==c)G.mesh.count=c;G.hw.geometry.setDrawRange(0,Math.round(G.nh*k*.07));G.tl.geometry.setDrawRange(0,Math.round(G.nt*k*.07));G.hw.material.opacity=G.tl.material.opacity=n}}}}
  if(poles.length){const pm=new THREE.Mesh(mergeGeometries(poles),mat('#c9ccce',{metalness:.5,roughness:.4}));pm.castShadow=true;scene.add(pm)}
- if(banks.length){const hm=new THREE.MeshStandardMaterial({color:'#5d6166',emissive:'#fffaf0',emissiveIntensity:0});NIGHTMATS.push([hm,3]);scene.add(new THREE.Mesh(mergeGeometries(banks),hm))}
+ for(const k in banks){const hm=new THREE.MeshStandardMaterial({color:'#5d6166',emissive:'#fffaf0',emissiveIntensity:0});GAMEMATS.push([hm,3,k]);scene.add(new THREE.Mesh(mergeGeometries(banks[k]),hm))}
  if(boards.length){const bt=canvasTex(256,96,(g,w,h)=>{g.fillStyle='#0b1210';g.fillRect(0,0,w,h);const gr=g.createLinearGradient(0,0,w,0);gr.addColorStop(0,'#1b6b4c');gr.addColorStop(1,'#0f3e2e');g.fillStyle=gr;g.fillRect(6,6,w-12,h-12);
    g.fillStyle='#fff';g.font='700 34px sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText('PHILADELPHIA',w/2,h/2-12);g.fillStyle='#ffd35c';g.fillRect(40,h-26,w-80,6)});
   const bm=new THREE.MeshStandardMaterial({color:'#111',map:bt,emissive:'#ffffff',emissiveMap:bt,emissiveIntensity:0});NIGHTMATS.push([bm,1.4]);const m=new THREE.Mesh(mergeGeometries(boards),bm);m.castShadow=true;scene.add(m)}
  /* the lights themselves: glows that never shrink below a few pixels, so they still read from the airport, each in its
     own colour, and a soft dome of light over each venue tinted the same way. Both fade with the haze. */
- if(pts.p.length){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pts.p,3));g.setAttribute('aSize',new THREE.Float32BufferAttribute(pts.s,1));g.setAttribute('aCol',new THREE.Float32BufferAttribute(pts.c,3));
-  const U={uMap:{value:glowTex},uOp:{value:0},uSize:{value:16},uMin:{value:2.2},uScale:{value:400},uDen:{value:0}};
+ if(pts.p.length){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pts.p,3));g.setAttribute('aSize',new THREE.Float32BufferAttribute(pts.s,1));g.setAttribute('aCol',new THREE.Float32BufferAttribute(pts.c,3));g.setAttribute('aK',new THREE.Float32BufferAttribute(pts.k,1));
+  const U={uMap:{value:glowTex},uOp:{value:0},uSize:{value:16},uMin:{value:2.2},uScale:{value:400},uDen:{value:0},uG:{value:new THREE.Vector4(1,1,1,1)}};
   const m=new THREE.ShaderMaterial({uniforms:U,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
-   vertexShader:'#include <common>\n#include <logdepthbuf_pars_vertex>\nattribute float aSize;attribute vec3 aCol;uniform float uSize,uMin,uScale,uDen;varying float vFog;varying vec3 vCol;\nvoid main(){vec4 mv=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*mv;float d=-mv.z;gl_PointSize=min(48.,max(uMin*aSize,uSize*aSize*uScale/d));float f=d*uDen;vFog=exp(-f*f);vCol=aCol;\n#include <logdepthbuf_vertex>\n}',
+   vertexShader:'#include <common>\n#include <logdepthbuf_pars_vertex>\nattribute float aSize,aK;attribute vec3 aCol;uniform float uSize,uMin,uScale,uDen;uniform vec4 uG;varying float vFog;varying vec3 vCol;\nvoid main(){vec4 mv=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*mv;float d=-mv.z;gl_PointSize=min(48.,max(uMin*aSize,uSize*aSize*uScale/d));float f=d*uDen;vFog=exp(-f*f)*(aK<.5?uG.x:(aK<1.5?uG.y:(aK<2.5?uG.z:uG.w)));vCol=aCol;\n#include <logdepthbuf_vertex>\n}',
    fragmentShader:'#include <common>\n#include <logdepthbuf_pars_fragment>\nuniform sampler2D uMap;uniform float uOp;varying float vFog;varying vec3 vCol;\nvoid main(){\n#include <logdepthbuf_fragment>\nvec4 t=texture2D(uMap,gl_PointCoord);gl_FragColor=vec4(vCol,t.a*uOp*vFog);}'});
   const pp=new THREE.Points(g,m);pp.frustumCulled=false;pp.renderOrder=3;
-  pp.onBeforeRender=(r,s)=>{const n=Math.max(0,lastNight);U.uOp.value=n;U.uScale.value=r.domElement.height/2;U.uDen.value=s.fog?s.fog.density:0};scene.add(pp)}
+  pp.onBeforeRender=(r,s)=>{const n=Math.max(0,lastNight);U.uOp.value=n;U.uG.value.set(gameK('football'),gameK('baseball'),gameK('arena'),gameK('soccer'));U.uScale.value=r.domElement.height/2;U.uDen.value=s.fog?s.fog.density:0};scene.add(pp)}
  for(const S of STADIUMS){const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:S.dome,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,fog:false,opacity:0}));
   const k=S.kind==='arena'?.6:1;sp.position.set(S.u,S.h*.9,-S.v);sp.scale.set(S.r*2.8*k,S.r*1.6*k,1);sp.renderOrder=2;
-  sp.onBeforeRender=(r,s,cam)=>{const n=Math.max(0,lastNight),d=cam.position.distanceTo(sp.position),f=d*(s.fog?s.fog.density:0);sp.material.opacity=(S.kind==='arena'?.25:.5)*n*Math.exp(-f*f)};scene.add(sp)}
+  sp.onBeforeRender=(r,s,cam)=>{const n=Math.max(0,lastNight),d=cam.position.distanceTo(sp.position),f=d*(s.fog?s.fog.density:0);sp.material.opacity=(S.kind==='arena'?.25:.5)*n*Math.exp(-f*f)*(.3+.9*(GK[S.kind]||0))};scene.add(sp);
+  /* on a game night a tall column of light over the venue, the floodlights lighting up the haze */
+  const sk=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:'#fff1d8',transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,fog:false,opacity:0}));
+  sk.position.set(S.u,S.h+S.r*.9,-S.v);sk.scale.set(S.r*3.4*k,S.r*3*k,1);sk.renderOrder=2;
+  sk.onBeforeRender=(r,s,cam)=>{const n=Math.max(0,lastNight),d=cam.position.distanceTo(sk.position),f=d*(s.fog?s.fog.density:0);sk.material.opacity=.32*n*(GK[S.kind]||0)*Math.exp(-f*f)};scene.add(sk)}
 }
 /* ---------- the Center City skyline on the northeast horizon ----------
    Center City sits about 7 miles northeast of the terminals, so from the airfield its towers stand low on the
@@ -2395,7 +2419,7 @@ function updateSky(){const s=sunAt(new Date(simNow()+T_SHIFT)),altD=s.alt/R;cons
  const vis=Math.min(WX.vis,20000);scene.fog.density=Math.max(.00002,1.1/vis)*(WX.precip?1.5:1);scene.fog.color.copy(hor).lerp(C('#9aa5ae'),Math.min(1,ovc+(WX.vis<5000?.6:0)));
  renderer.toneMappingExposure=1.05+NIGHT*.35;
  const n=clamp((NIGHT-.25)/.6,0,1);
- for(const L of[twLights,apLights,homeLights,streetLights,alsLights,lotLights,...(typeof holiLights!=='undefined'&&holiLights||[])])if(L)L.material.opacity=n;if(XTREE)XTREE.night(n);rwLayers.forEach((L,i)=>{L.edge.material.opacity=L.green.material.opacity=L.red.material.opacity=n*rwOpen[i]});for(const A of ALS)A.bars.material.opacity=n*rwOpen[A.ri];lastNight=n;bldgWin.emissiveIntensity=n*.9;trainNight(n);if(typeof signMat!=='undefined')signMat.emissiveIntensity=n*.35;
+ for(const L of[twLights,apLights,homeLights,streetLights,alsLights,...(typeof holiLights!=='undefined'&&holiLights||[])])if(L)L.material.opacity=n;if(XTREE)XTREE.night(n);rwLayers.forEach((L,i)=>{L.edge.material.opacity=L.green.material.opacity=L.red.material.opacity=n*rwOpen[i]});for(const A of ALS)A.bars.material.opacity=n*rwOpen[A.ri];lastNight=n;bldgWin.emissiveIntensity=n*.9;trainNight(n);if(typeof signMat!=='undefined')signMat.emissiveIntensity=n*.35;
  for(const k in wallMats)wallMats[k].emissiveIntensity=n*.85;for(const[m_,k_]of NIGHTMATS)m_.emissiveIntensity=n*k_;TOWER.group.children[3].material.emissiveIntensity=n*.8;
  for(const c of cloudGroup.children)c.material.color.copy(C('#3a4458').lerp(C('#ffffff'),day).lerp(C('#ffc9a0'),golden*.5));
  waterMat.color.copy(C('#0f2233').lerp(C('#2f6585'),day));
@@ -2582,6 +2606,8 @@ const panel=document.getElementById('panel'),pt=document.getElementById('panelTo
 if(innerWidth<760){panel.classList.add('min');pt.textContent='Show details';pt.setAttribute('aria-expanded','false')}
 const hintEl=document.getElementById('hint');let hintT=setTimeout(hideHint,9000);function hideHint(){hintEl.style.opacity=0}
 
+/* game night: each venue's lights and lots follow how far its lights are up (GK, from the shared game code) */
+function gameFrame(){const n=lastNight>0?lastNight:0;for(const[m,k,kind]of GAMEMATS)m.emissiveIntensity=n*k*gameK(kind);if(typeof lotTick==='function')lotTick(n)}
 /* ---------- labels ---------- */
 const labelsEl=document.getElementById('labels');const labPool=[];
 function updateLabels(){let n=0;const dist=camera.position.distanceTo(controls.target);
@@ -2589,14 +2615,17 @@ function updateLabels(){let n=0;const dist=camera.position.distanceTo(controls.t
  for(const p of show){const o=planeObj.get(p);if(!o||(camMode==='cockpit'&&p===follow))continue;tmpV.copy(o.position);tmpV.y+=(o.userData.g.lift)+o.userData.g.r*2.2;tmpV.project(camera);if(tmpV.z>1||Math.abs(tmpV.x)>1.1||Math.abs(tmpV.y)>1.1)continue;
   let el=labPool[n];if(!el){el=document.createElement('div');el.className='lab';labelsEl.appendChild(el);labPool[n]=el}
   const txt=p.num+(p.alt>2?' ·'+Math.round(ft(p.alt)/100)*100:'');if(el._t!==txt){el.textContent=p.num;if(p.alt>2){const s=document.createElement('small');s.textContent=ft(p.alt).toLocaleString('en-US')+' ft';el.appendChild(s)}el._t=txt}
-  el.classList.toggle('on',p===sel);el.classList.remove('rwy','fan','eagle');delete el.dataset.k;el.style.display='';el.style.transform='translate('+((tmpV.x+1)/2*innerWidth).toFixed(1)+'px,'+((1-tmpV.y)/2*innerHeight).toFixed(1)+'px) translate(-50%,-130%)';n++}
+  el.classList.toggle('on',p===sel);el.classList.remove('rwy','fan','eagle','game','live');delete el.dataset.k;el.style.display='';el.style.transform='translate('+((tmpV.x+1)/2*innerWidth).toFixed(1)+'px,'+((1-tmpV.y)/2*innerHeight).toFixed(1)+'px) translate(-50%,-130%)';n++}
  if(EAGLE&&eagleObj&&eagleObj.visible&&camera.position.distanceTo(eagleObj.position)>70){tmpV.copy(eagleObj.position);tmpV.y+=3;tmpV.project(camera);if(tmpV.z<=1&&Math.abs(tmpV.x)<1.1&&Math.abs(tmpV.y)<1.1){let el=labPool[n];if(!el){el=document.createElement('div');el.className='lab';labelsEl.appendChild(el);labPool[n]=el}
-  if(el._t!=='LINCOLN'){el.textContent='LINCOLN';el._t='LINCOLN'}el.classList.toggle('on',sel===EAGLE);el.classList.remove('rwy','fan');el.classList.add('eagle');delete el.dataset.k;el.style.display='';el.style.transform='translate('+((tmpV.x+1)/2*innerWidth).toFixed(1)+'px,'+((1-tmpV.y)/2*innerHeight).toFixed(1)+'px) translate(-50%,-130%)';n++}}
+  if(el._t!=='LINCOLN'){el.textContent='LINCOLN';el._t='LINCOLN'}el.classList.toggle('on',sel===EAGLE);el.classList.remove('rwy','fan','game','live');el.classList.add('eagle');delete el.dataset.k;el.style.display='';el.style.transform='translate('+((tmpV.x+1)/2*innerWidth).toFixed(1)+'px,'+((1-tmpV.y)/2*innerHeight).toFixed(1)+'px) translate(-50%,-130%)';n++}}
  if(PHAN&&phanObj&&phanObj.visible&&dist<7000&&camera.position.distanceTo(phanObj.position)>45){tmpV.copy(phanObj.position);tmpV.y+=6.2;tmpV.project(camera);if(tmpV.z<=1&&Math.abs(tmpV.x)<1.1&&Math.abs(tmpV.y)<1.1){let el=labPool[n];if(!el){el=document.createElement('div');el.className='lab';labelsEl.appendChild(el);labPool[n]=el}
-  if(el._t!=='PHAN'){el.textContent='PHAN';el._t='PHAN'}el.classList.toggle('on',sel===PHAN);el.classList.remove('rwy','eagle');el.classList.add('fan');delete el.dataset.k;el.style.display='';el.style.transform='translate('+((tmpV.x+1)/2*innerWidth).toFixed(1)+'px,'+((1-tmpV.y)/2*innerHeight).toFixed(1)+'px) translate(-50%,-130%)';n++}}
+  if(el._t!=='PHAN'){el.textContent='PHAN';el._t='PHAN'}el.classList.toggle('on',sel===PHAN);el.classList.remove('rwy','eagle','game','live');el.classList.add('fan');delete el.dataset.k;el.style.display='';el.style.transform='translate('+((tmpV.x+1)/2*innerWidth).toFixed(1)+'px,'+((1-tmpV.y)/2*innerHeight).toFixed(1)+'px) translate(-50%,-130%)';n++}}
+ for(const S of STADIUMS){const G=GN[S.kind];if(!G)continue;tmpV.set(S.u,S.h+34,-S.v).project(camera);if(tmpV.z>1||Math.abs(tmpV.x)>1.05||Math.abs(tmpV.y)>1.05||camera.position.distanceTo(tmpV.set(S.u,S.h,-S.v))>30000)continue;tmpV.set(S.u,S.h+34,-S.v).project(camera);
+  let el=labPool[n];if(!el){el=document.createElement('div');el.className='lab';labelsEl.appendChild(el);labPool[n]=el}const t=gameTag(G.g),live=G.g.state==='in';
+  if(el._t!==t){el.textContent=t;el._t=t}el.classList.remove('on','fan','eagle','rwy');el.classList.add('game');el.classList.toggle('live',live);el.dataset.k=S.kind;el.style.display='';el.style.transform='translate('+((tmpV.x+1)/2*innerWidth).toFixed(1)+'px,'+((1-tmpV.y)/2*innerHeight).toFixed(1)+'px) translate(-50%,-100%)';n++}
  for(const R of rwTags()){tmpV.set(R.x,4,R.z).project(camera);if(tmpV.z>1||Math.abs(tmpV.x)>1.05||Math.abs(tmpV.y)>1.05||dist>16000)continue;
   let el=labPool[n];if(!el){el=document.createElement('div');el.className='lab';labelsEl.appendChild(el);labPool[n]=el}
-  if(el._t!==R.t){el.textContent=R.t;el._t=R.t}el.classList.remove('on','fan','eagle');el.classList.add('rwy');el.dataset.k=R.k;el.style.display='';el.style.transform='translate('+((tmpV.x+1)/2*innerWidth).toFixed(1)+'px,'+((1-tmpV.y)/2*innerHeight).toFixed(1)+'px) translate(-50%,-50%)';n++}
+  if(el._t!==R.t){el.textContent=R.t;el._t=R.t}el.classList.remove('on','fan','eagle','game','live');el.classList.add('rwy');el.dataset.k=R.k;el.style.display='';el.style.transform='translate('+((tmpV.x+1)/2*innerWidth).toFixed(1)+'px,'+((1-tmpV.y)/2*innerHeight).toFixed(1)+'px) translate(-50%,-50%)';n++}
  for(let i=n;i<labPool.length;i++)labPool[i].style.display='none'}
 /* where the runways in use start, from PHL's ATIS (or the wind when there is none) */
 let rwTagCache=null,rwTagKey='';
@@ -2722,7 +2751,7 @@ function frame(now){
  if(mode==='sim'&&speed>1)SIMLEAD+=dt*(speed-1)*1000;
  /* sdt is this frame in simulated time: in Simulated mode everything that moves runs at the chosen speed */
  const sdt=dt*(mode==='sim'?speed:1);SIMT+=sdt;
- phanStep(dt*speed);phanUpdate(sdt,lastNight>0?lastNight:0);fwUpdate();
+ phanStep(dt*speed);phanUpdate(sdt,lastNight>0?lastNight:0);fwUpdate();gameFrame();
  eagleStep(dt*speed);eagleUpdate(dt*speed,lastNight>0?lastNight:0);
  shipStep(dt*speed);shipsUpdate(lastNight>0?lastNight:0);
  if(sel&&sel.eagle&&sel!==EAGLE){sel=null;document.querySelector('[data-cam=follow]').disabled=true;if(camMode==='follow')setCam('overview');showSel();updateList()}
