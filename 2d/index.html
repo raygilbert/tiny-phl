@@ -596,7 +596,7 @@ function initTraffic(){
 function step(dt){
  simT+=dt;
  if(simT-sepT>=.5){sepT=simT;separate()}
- if(simT-lastArrSpawn>nextArr&&!arrJam()){lastArrSpawn=simT;const q=arrQ();if(spawnArrival(null,q[0]))q.shift();nextArr=arrQ()[0].gap}
+ if((simT-lastArrSpawn>nextArr||(rareDue&&RARE_FORCE&&simT-lastArrSpawn>65))&&!arrJam()){lastArrSpawn=simT;if(rareDue&&!simBulk&&rareSpawn())rareDue=false;else{const q=arrQ();if(spawnArrival(null,q[0]))q.shift()}nextArr=arrQ()[0].gap}
  upsStep();rareStep();
  for(const p of planes){
   if(p.rare===undefined&&p.al&&p.al.use==='rare')rareMark(p,rareOf(p.type,p.num,0),'sim'+p.id);
@@ -984,11 +984,13 @@ const RAREV=[
 CITIES.rare=['Dover Air Force Base'];
 const RARE_FORCE=new URLSearchParams(location.search).get('rare')==='1',RARE_WAIT=(RARE_FORCE?8:240+Math.random()*600)*1000;let rareNextT=null;
 /* none come while the model fast-forwards to fill the field (on load, and when the runways change), and the first waits on the clock */
+/* a visitor waits for the next arrival slot, so it gets the same spacing on approach as any other arrival */
+let rareDue=false;
 function rareStep(){if(simBulk)return;if(rareNextT==null){if(performance.now()<RARE_WAIT)return;rareNextT=simT}if(simT<rareNextT)return;
- rareNextT=simT+(RARE_FORCE?600:1500+Math.random()*1800);if(planes.some(p=>p.al&&p.al.use==='rare'))return;
- const v=pick(RAREV),c=UPSG.filter(g=>gateFree(g)&&v.types.some(t=>fits(g,t)));if(!c.length)return;
+ rareNextT=simT+(RARE_FORCE?600:1500+Math.random()*1800);if(!planes.some(p=>p.al&&p.al.use==='rare'))rareDue=true}
+function rareSpawn(){const v=pick(RAREV),c=UPSG.filter(g=>gateFree(g)&&v.types.some(t=>fits(g,t)));if(!c.length)return false;
  const p=mkPlane(v,pick(c),'arr');p.city=pick(v.from);p.num=v.iata+' '+(100+Math.floor(Math.random()*880));p.legs=arrLegs(p);
- p.s=clamp(p.legs[0].len-(RARE_FORCE?3500:9000),0,p.legs[0].len-10);p.spd=72;planes.push(p)}
+ p.s=0;p.spd=72;planes.push(p);return true}
 function stamp(){const m=document.getElementById('mode');if(REPLAY&&rec&&lastFix){m.title='Recorded traffic from '+recWhen()+' ET, playing on a loop. Planes glide between updates.';return}if(mode==='live'&&lastFix)m.title='Last update '+new Date(lastFix).toLocaleTimeString('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit',second:'2-digit'})+'. Planes glide between updates.'}
 async function tryLive(){
  if(SRCMODE==='sim'){document.getElementById('mode').title='Simulated flights: the airlines, types and runway use follow PHL patterns, but the flights are made up.';return}
@@ -1328,7 +1330,7 @@ function boardRows(kind){const now=simNow(),R=[];
   [L(here,'?t=20:30'),'Show the airport at that time of day (Philadelphia time), like 20:30 for night.'],
   [L(home,'?tv'),'Open the 3D model straight into TV mode.'],
   [L(home,'?3d'),'Keep the 3D model on a phone, which otherwise opens the flat map.'],
-  [L(here,'?rare=1'),'Bring in a rare visitor within seconds (Simulated).'],
+  [L(here,'?rare=1'),'Bring in a rare visitor in the next arrival slot, usually within a minute or two (Simulated).'],
   [L(here,'?deice=1'),'Turn deicing on. <code>?deice=0</code> turns it off.'],
   [L(here,'?holiday=1'),'Turn the holiday lights on. <code>?holiday=0</code> turns them off.'],
   [L(here,'?guide=1'),'Bring the Liberty Bell up right away. <code>?guide=0</code> hides it.'],
