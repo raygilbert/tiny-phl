@@ -34,7 +34,7 @@ a{color:var(--sign)}
 .lab.rwy[data-k=arr]{background:rgba(20,110,60,.85);border-color:#5dff8a}
 .lab.rwy[data-k=dep]{background:rgba(150,90,0,.85);border-color:#ffb347}
 .lab.rwy[data-k=both]{background:rgba(20,80,130,.88);border-color:#8fd0ff}
-.lab.game{font-size:13px;padding:5px 9px;border-radius:12px;background:rgba(14,20,28,.9);border:1.5px solid rgba(255,255,255,.5);color:#fff}
+.lab.game{pointer-events:auto;cursor:pointer;font-size:13px;padding:5px 9px;border-radius:12px;background:rgba(14,20,28,.9);border:1.5px solid rgba(255,255,255,.5);color:#fff}
 .lab.game[data-k=football]{border-color:#28eb78}.lab.game[data-k=baseball]{border-color:#ff3428}.lab.game[data-k=arena]{border-color:#5aaaff}.lab.game[data-k=soccer]{border-color:#ffc846}
 .lab.game.live::before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:#ff4a3a;margin-right:6px;vertical-align:1px;animation:gblink 1.6s infinite}
 @keyframes gblink{60%{opacity:1}70%,100%{opacity:.3}}
@@ -3950,6 +3950,9 @@ const hintEl=document.getElementById('hint');let hintT=setTimeout(hideHint,9000)
 function gameFrame(){const n=lastNight>0?lastNight:0;for(const[m,k,kind]of GAMEMATS)m.emissiveIntensity=n*k*gameK(kind);if(typeof lotTick==='function')lotTick(n)}
 /* ---------- labels ---------- */
 const labelsEl=document.getElementById('labels');const labPool=[];
+/* tap a stadium's score label to fly over to that stadium */
+function stadGo(S){if(camMode!=='overview')setCam('overview');follow=null;const tgt=P3(S.u,S.v,S.h*.4),d=camera.position.clone().sub(controls.target);d.y=0;if(d.lengthSq()<1)d.set(1,0,1);d.normalize();const D=Math.max(S.r*2.3,480);flyTo(tgt.clone().addScaledVector(d,D*.8).add(new THREE.Vector3(0,D*.55,0)),tgt,1.6)}
+labelsEl.addEventListener('click',e=>{const el=e.target.closest('.lab.game');if(el&&el._S){hideHint();stadGo(el._S)}});
 function updateLabels(){let n=0;const dist=camera.position.distanceTo(controls.target);
  const show=planes.filter(p=>p===sel||((p.alt>2||p.spd>3)&&dist<7000));
  for(const p of show){const o=planeObj.get(p);if(!o||(camMode==='cockpit'&&p===follow))continue;tmpV.copy(o.position);tmpV.y+=(o.userData.g.lift)+o.userData.g.r*2.2;tmpV.project(camera);if(tmpV.z>1||Math.abs(tmpV.x)>1.1||Math.abs(tmpV.y)>1.1)continue;
@@ -3962,7 +3965,7 @@ function updateLabels(){let n=0;const dist=camera.position.distanceTo(controls.t
   if(el._t!=='PHAN'){el.textContent='PHAN';el._t='PHAN'}el.classList.toggle('on',sel===PHAN);el.classList.remove('rwy','eagle','game','live');el.classList.add('fan');delete el.dataset.k;el.style.display='';el.style.transform='translate('+((tmpV.x+1)/2*innerWidth).toFixed(1)+'px,'+((1-tmpV.y)/2*innerHeight).toFixed(1)+'px) translate(-50%,-130%)';n++}}
  for(const S of STADIUMS){const G=GN[S.kind];if(!G)continue;tmpV.set(S.u,S.h+34,-S.v).project(camera);if(tmpV.z>1||Math.abs(tmpV.x)>1.05||Math.abs(tmpV.y)>1.05||camera.position.distanceTo(tmpV.set(S.u,S.h,-S.v))>30000)continue;tmpV.set(S.u,S.h+34,-S.v).project(camera);
   let el=labPool[n];if(!el){el=document.createElement('div');el.className='lab';labelsEl.appendChild(el);labPool[n]=el}const t=gameTag(G.g),live=G.g.state==='in';
-  if(el._t!==t){el.textContent=t;el._t=t}el.classList.remove('on','fan','eagle','rwy');el.classList.add('game');el.classList.toggle('live',live);el.dataset.k=S.kind;el.style.display='';el.style.transform='translate('+((tmpV.x+1)/2*innerWidth).toFixed(1)+'px,'+((1-tmpV.y)/2*innerHeight).toFixed(1)+'px) translate(-50%,-100%)';n++}
+  if(el._t!==t){el.textContent=t;el._t=t}el.classList.remove('on','fan','eagle','rwy');el.classList.add('game');el.classList.toggle('live',live);el.dataset.k=S.kind;el._S=S;el.style.display='';el.style.transform='translate('+((tmpV.x+1)/2*innerWidth).toFixed(1)+'px,'+((1-tmpV.y)/2*innerHeight).toFixed(1)+'px) translate(-50%,-100%)';n++}
  for(const R of rwTags()){tmpV.set(R.x,4,R.z).project(camera);if(tmpV.z>1||Math.abs(tmpV.x)>1.05||Math.abs(tmpV.y)>1.05||dist>16000)continue;
   let el=labPool[n];if(!el){el=document.createElement('div');el.className='lab';labelsEl.appendChild(el);labPool[n]=el}
   if(el._t!==R.t){el.textContent=R.t;el._t=R.t}el.classList.remove('on','fan','eagle','game','live');el.classList.add('rwy');el.dataset.k=R.k;el.style.display='';el.style.transform='translate('+((tmpV.x+1)/2*innerWidth).toFixed(1)+'px,'+((1-tmpV.y)/2*innerHeight).toFixed(1)+'px) translate(-50%,-50%)';n++}
@@ -3981,6 +3984,14 @@ let TRV=[];
 
 /* ---------- departing planes keep climbing out after the model lets them go ---------- */
 const ghosts=[];
+/* fading a plane in or out: its meshes get their own see-through copies of the shared materials while it fades, and the shared ones back once it is solid again */
+function fadeMats(m,f){return Array.isArray(m)?m.map(f):f(m)}
+function objFade(o,a){const ud=o.userData;if(a>=1&&!ud.faded)return;ud.faded=a<1;
+ o.traverse(m=>{if(!m.isMesh)return;const U=m.userData;
+  if(!U.om){if(a>=1)return;U.om=m.material;U.cs=m.castShadow;m.material=fadeMats(m.material,x=>{const c=x.clone();c.transparent=true;c.depthWrite=false;return c})}
+  if(a>=1){fadeMats(m.material,x=>x.dispose());m.material=U.om;m.castShadow=U.cs;delete U.om;return}
+  const om=U.om;if(Array.isArray(m.material))m.material.forEach((x,i)=>x.opacity=a*(om[i].opacity??1));else m.material.opacity=a*(om.opacity??1);m.castShadow=U.cs&&a>.6})}
+function objDrop(o){scene.remove(o);o.traverse(m=>{if(m.isMesh&&m.userData.om){fadeMats(m.material,x=>x.dispose());m.material=m.userData.om;delete m.userData.om}})}
 
 /* ---------- TV mode ----------
    For a spare screen: the panels go, and the camera directs itself, cutting every 20 to 40 seconds between a landing
@@ -4101,8 +4112,8 @@ function frame(now){
  if(XTREE)XTREE.tick(now/1000);alsTick(now/1000);if(typeof holiChase!=="undefined")holiChase(now/1000);
  /* planes */
  const alive=new Set(planes);
- for(const [p,o] of planeObj)if(!alive.has(p)){if(!p.live&&p.kind==='dep'&&p.alt>50){ghosts.push({o,spd:p.spd,vs:p.vs||10,h:p.h,life:45})}else{scene.remove(o)}planeObj.delete(p)}
- for(const p of planes){let o=planeObj.get(p);if(!o){o=buildPlane(p);planeObj.set(p,o)}const ud=o.userData;
+ for(const [p,o] of planeObj)if(!alive.has(p)){if(!p.live&&p.kind==='dep'&&p.alt>50){ghosts.push({o,spd:p.spd,vs:p.vs||10,h:p.h,life:45,climb:true})}else{const air=p.alt>2;ghosts.push({o,spd:air?Math.max(p.spd||0,70):(p.spd||0),vs:air?(p.vs||0):0,h:p.h,life:2.5,real:true})}planeObj.delete(p)}
+ for(const p of planes){let o=planeObj.get(p);if(!o){o=buildPlane(p);o.userData.born=now;planeObj.set(p,o)}const ud=o.userData;objFade(o,Math.min(1,(now-ud.born)/1500));
   o.position.set(p.u,p.alt,-p.v);
   let dh=p.h-ud.prevH;while(dh>Math.PI)dh-=2*Math.PI;while(dh<-Math.PI)dh+=2*Math.PI;
   const rev=p.legs&&p.legs[p.li]&&p.legs[p.li].rev;
@@ -4113,7 +4124,7 @@ function frame(now){
   o.rotation.set(ud.bank,p.h+(rev?0:0),ud.pitch);ud.prevAlt=p.alt;ud.prevH=p.h;
   ud.gear.visible=p.alt<350||!!ud.g.gearFixed;if(ud.rotor)ud.rotor.rotation.y+=sdt*(p.alt>1||p.spd>2?28:6);
  }
- for(let i=ghosts.length-1;i>=0;i--){const g=ghosts[i];g.life-=dt*speed;g.spd=Math.min(g.spd+1.5*dt*speed,135);const o=g.o;o.position.x+=Math.cos(g.h)*g.spd*dt*speed;o.position.z-=Math.sin(g.h)*g.spd*dt*speed;o.position.y+=g.vs*dt*speed;o.userData.gear.visible=false;if(g.life<=0){scene.remove(o);ghosts.splice(i,1);if(follow&&follow.__ghost===o)setCam('overview')}}
+ for(let i=ghosts.length-1;i>=0;i--){const g=ghosts[i];g.life-=g.real?dt:dt*speed;if(g.climb)g.spd=Math.min(g.spd+1.5*dt*speed,135);const o=g.o;o.position.x+=Math.cos(g.h)*g.spd*dt*speed;o.position.z-=Math.sin(g.h)*g.spd*dt*speed;o.position.y=Math.max(0,o.position.y+g.vs*dt*speed);if(g.climb)o.userData.gear.visible=false;objFade(o,clamp(g.real?g.life/2.5:g.life/(2.5*speed),0,1));if(g.life<=0){objDrop(o);ghosts.splice(i,1);if(follow&&follow.__ghost===o)setCam('overview')}}
  if(follow&&follow.phan&&follow!==PHAN)setCam('overview');
  if(follow&&follow.eagle&&follow!==EAGLE)setCam('overview');
  if(follow&&!planes.includes(follow)&&!follow.train&&!follow.phan&&!follow.eagle){const gh=ghosts.find(g=>planeObj.get(follow)===g.o);if(!gh)setCam('overview')}

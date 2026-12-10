@@ -1885,13 +1885,13 @@ function render(now){
  ctx.setTransform(1,0,0,1,0,0);
  // planes sorted by screen y
  const ps=PS();
- const vis=planes.slice().sort((a,b)=>sy(a.v,a.alt)-sy(b.v,b.alt));
- for(const p of vis){const ty=TYPES[p.type]||TYPES.A320;const c=Math.cos(p.h),s=Math.sin(p.h);
-  if(p.alt>2){setT(ctx,p.u,p.v,0,c,s,ps);ctx.globalAlpha=clamp(.28-p.alt/2500,.06,.28);planeShape(ctx,ty,0,0,0,0,'#000');ctx.globalAlpha=1}
-  else{setT(ctx,p.u+2,p.v-2,0,c,s,ps);ctx.globalAlpha=.22;planeShape(ctx,ty,0,0,0,0,'#000');ctx.globalAlpha=1}
+ const vis=planes.concat(GH2).sort((a,b)=>sy(a.v,a.alt)-sy(b.v,b.alt));
+ for(const p of vis){const ty=TYPES[p.type]||TYPES.A320;const c=Math.cos(p.h),s=Math.sin(p.h),fa=pA(p,now);if(fa<=0)continue;
+  if(p.alt>2){setT(ctx,p.u,p.v,0,c,s,ps);ctx.globalAlpha=fa*clamp(.28-p.alt/2500,.06,.28);planeShape(ctx,ty,0,0,0,0,'#000');ctx.globalAlpha=1}
+  else{setT(ctx,p.u+2,p.v-2,0,c,s,ps);ctx.globalAlpha=fa*.22;planeShape(ctx,ty,0,0,0,0,'#000');ctx.globalAlpha=1}
  }
  for(const p of vis){const ty=TYPES[p.type]||TYPES.A320;const c=Math.cos(p.h),s=Math.sin(p.h),al=p.al;
-  setT(ctx,p.u,p.v,p.alt,c,s,ps);planeShape(ctx,ty,al.body,'#c3c8cc',al.tail,al.stripe);
+  const fa=pA(p,now);if(fa<=0)continue;ctx.globalAlpha=fa;setT(ctx,p.u,p.v,p.alt,c,s,ps);planeShape(ctx,ty,al.body,'#c3c8cc',al.tail,al.stripe);ctx.globalAlpha=1;
   if(sel===p){ctx.setTransform(1,0,0,1,0,0);const x=sx(p.u)*DPR,y=sy(p.v,p.alt)*DPR,r=Math.max(14,ty[1]*cam.z*ps*.75)*DPR;ctx.strokeStyle='#ffcc00';ctx.lineWidth=2*DPR;ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.stroke()}
  }
  // fireworks over the ballpark: rising shells, then bursts of streaking sparks with a soft glow
@@ -1923,10 +1923,10 @@ function render(now){
  ctx.setTransform(1,0,0,1,0,0);
  if(night>0){ctx.fillStyle='rgba(8,16,40,'+(.6*night)+')';ctx.fillRect(0,0,cv.width,cv.height);ctx.globalAlpha=night;ctx.globalCompositeOperation='lighter';ctx.drawImage(lights,0,0);ctx.globalCompositeOperation='source-over';
   ctx.setTransform(DPR,0,0,DPR,0,0);const blink=SIMT%1.2<.15;
-  for(const p of planes){const ty=TYPES[p.type]||TYPES.A320,c=Math.cos(p.h),s=Math.sin(p.h),hs=ty[2]/2*ps,x=sx(p.u),y=sy(p.v,p.alt);
+  for(const p of planes.concat(GH2)){const ty=TYPES[p.type]||TYPES.A320,c=Math.cos(p.h),s=Math.sin(p.h),hs=ty[2]/2*ps,x=sx(p.u),y=sy(p.v,p.alt),fa=pA(p,now);if(fa<=0)continue;ctx.globalAlpha=night*fa;
    glow(ctx,sx(p.u-s*hs),sy(p.v+c*hs,p.alt),'255,60,60',1.3);glow(ctx,sx(p.u+s*hs),sy(p.v-c*hs,p.alt),'60,255,110',1.3);if(blink)glow(ctx,x,y,'255,40,40',1.6);
    if(p.alt>0&&p.alt<400||p.spd>20)glow(ctx,sx(p.u+c*ty[1]*ps*.55),sy(p.v+s*ty[1]*ps*.55,p.alt),'255,255,230',1.8)}
-  for(const t of TR){const q=railAt(t.s+(t.d?6:-6));glow(ctx,sx(q.u),sy(q.v,10),'255,250,220',1.6)}
+  ctx.globalAlpha=night;for(const t of TR){const q=railAt(t.s+(t.d?6:-6));glow(ctx,sx(q.u),sy(q.v,10),'255,250,220',1.6)}
   /* on a game night the floodlights light up the sky over the venue */
   ctx.globalCompositeOperation='lighter';for(const S of STAD2){const k=GK[S.kind]||0;if(k<=0)continue;const x=sx(S.u),y=sy(S.v,S.h*1.2),r=Math.max(70,S.r*2.6*cam.z),a=k*clamp(.5/cam.z,.35,1);if(x<-r||x>W+r||y<-r||y>H+r)continue;
    const g=ctx.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,'rgba('+STCOL[S.kind].team+','+(.3*a)+')');g.addColorStop(.4,'rgba(255,240,215,'+(.08*a)+')');g.addColorStop(1,'rgba(255,240,215,0)');ctx.fillStyle=g;ctx.fillRect(x-r,y-r,2*r,2*r)}
@@ -1948,7 +1948,7 @@ function render(now){
   ctx.fillStyle='rgba(14,20,28,.9)';ctx.beginPath();ctx.roundRect(x0,y-hh/2,w,hh,12);ctx.fill();ctx.strokeStyle='rgba('+STCOL[S.kind].team+',.9)';ctx.lineWidth=1.5;ctx.stroke();
   if(live){ctx.fillStyle=SIMT%1.6<1.1?'#ff4a3a':'#7a2a24';ctx.beginPath();ctx.arc(x0+13,y,3.5,0,7);ctx.fill()}
   ctx.fillStyle='#fff';ctx.textAlign='left';ctx.fillText(t,x0+(live?23:11),y+.5);
-  if(x>=0&&x<=W){ctx.fillStyle='rgba(14,20,28,.9)';ctx.beginPath();ctx.moveTo(x-5,y+hh/2-.5);ctx.lineTo(x+5,y+hh/2-.5);ctx.lineTo(x,y+hh/2+6);ctx.closePath();ctx.fill()}}
+  if(x>=0&&x<=W){ctx.fillStyle='rgba(14,20,28,.9)';ctx.beginPath();ctx.moveTo(x-5,y+hh/2-.5);ctx.lineTo(x+5,y+hh/2-.5);ctx.lineTo(x,y+hh/2+6);ctx.closePath();ctx.fill()}STPILL.push({x0,y0:y-hh/2,x1:x0+w,y1:y+hh/2+6,S})}
  ctx.setTransform(1,0,0,1,0,0);
 }
 const PS=()=>clamp(.6/cam.z,1,2.4);
@@ -1994,8 +1994,9 @@ field.addEventListener('wheel',e=>{e.preventDefault();const r=cv.getBoundingClie
 let drag=null;
 cv.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,u:cam.u,v:cam.v,moved:false};cv.setPointerCapture(e.pointerId)});
 cv.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.hypot(dx,dy)>5){drag.moved=true;field.classList.add('drag');follow=false}if(drag.moved){cam.u=drag.u-dx/cam.z;cam.v=drag.v+dy/(cam.z*K);dirty=true}});
+cv.addEventListener('pointermove',e=>{if(drag)return;const r=cv.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,hit=STPILL.some(P=>x>=P.x0&&x<=P.x1&&y>=P.y0&&y<=P.y1);if(hit!==(cv.style.cursor==='pointer'))cv.style.cursor=hit?'pointer':''});
 cv.addEventListener('pointerup',e=>{field.classList.remove('drag');if(drag&&!drag.moved){const r=cv.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;let best=null,bd=22;
- const pt=STPILL.find(P=>x>=P.x0&&x<=P.x1&&y>=P.y0&&y<=P.y1);if(pt){follow=false;cam.z=Math.max(cam.z,.4);cam.u=pt.g.u;cam.v=pt.g.v;dirty=true;drag=null;return}
+ const pt=STPILL.find(P=>x>=P.x0&&x<=P.x1&&y>=P.y0&&y<=P.y1);if(pt){follow=false;if(pt.S){cam.z=clamp(Math.min(W,H)*.32/(pt.S.r||150),.6,2.2);cam.u=pt.S.u;cam.v=pt.S.v}else{cam.z=Math.max(cam.z,.4);cam.u=pt.g.u;cam.v=pt.g.v}dirty=true;drag=null;return}
  for(const p of planes){const d=Math.hypot(sx(p.u)-x,sy(p.v,p.alt)-y);if(d<bd){bd=d;best=p}}
  for(const t of TR){const q=railAt(t.s);const d=Math.hypot(sx(q.u)-x,sy(q.v,10)-y);if(d<bd){bd=d;best={train:true,n:t.n}}}
  if(PHAN){const hp=clamp(cam.z*60,38,120),d=Math.hypot(sx(PHAN.u)-x,sy(PHAN.v,PHAN.alt||0)-hp*.5-y);if(d<Math.max(bd,hp*.5)){bd=d;best=PHAN}}
@@ -2007,13 +2008,19 @@ initTraffic();
 simBulk=true;for(let i=0;i<1200;i++)step(.25);simBulk=false;
 tryLive();tryMetar();tryAtis();
 let last=performance.now(),acc=0,uiT=0;
+/* planes fade in as they arrive and fade out as they leave, flying on along their heading, rather than popping in and out */
+const FADE_IN=1500,FADE_OUT=2500,GH2=[];let PREV2=new Set();
+function ghostStep(dt,now){const cur=new Set(planes);for(const p of PREV2)if(!cur.has(p)&&!p._gt){p._gt=now;GH2.push(p)}PREV2=cur;
+ for(let i=GH2.length-1;i>=0;i--){const p=GH2[i];if(now-p._gt>FADE_OUT){GH2.splice(i,1);continue}const v=p.alt>2?Math.max(p.spd||0,70):(p.spd||0);p.u+=Math.cos(p.h)*v*dt;p.v+=Math.sin(p.h)*v*dt;if(p.alt>2)p.alt+=(p.vs||(p.kind==='dep'?8:0))*dt}
+ if(GH2.length)dirty=true}
+const pA=(p,now)=>p._gt?clamp(1-(now-p._gt)/FADE_OUT,0,1):clamp((now-(p._b??=now))/FADE_IN,0,1);
 function frame(now){
  const dt=Math.min(.1,(now-last)/1000);last=now;
  if(mode==='sim'){let t=dt*speed;while(t>0){const h=Math.min(.05,t);step(h);t-=h}}else liveMove(dt);
  if(mode==='sim'&&speed>1)SIMLEAD+=dt*(speed-1)*1000;SIMT+=dt*(mode==='sim'?speed:1);
  phanStep(dt*speed);if(sel&&sel.phan&&sel!==PHAN){sel=null;follow=false;showSel()}
  eagleStep(dt*speed);if(sel&&sel.eagle&&sel!==EAGLE){sel=null;follow=false;showSel()}
- shipStep(dt*speed);
+ shipStep(dt*speed);ghostStep(dt*(mode==='sim'?speed:1),now);
  if(follow&&sel&&(sel===PHAN||sel===EAGLE||!sel.train&&planes.includes(sel))){const tv=sel.v+((sel===PHAN||sel===EAGLE)&&sel.alt?sel.alt*LIFT/K:0),nu=lerp(cam.u,sel.u,.08),nv=lerp(cam.v,tv,.08);if(Math.abs(nu-cam.u)>.3||Math.abs(nv-cam.v)>.3){cam.u=nu;cam.v=nv;dirty=true}}
  if(W&&H)render(now);
  if((uiT+=dt)>.5){uiT=0;updateSel();updateList();
