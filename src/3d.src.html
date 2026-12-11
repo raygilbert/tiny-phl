@@ -1324,7 +1324,7 @@ function trainCar(cls,pan){const key=cls+(pan?'p':'');if(trainTpl[key])return tr
  trainTpl[key]=g;return g.clone()}
 const trainPool=[];
 /* a train's cars, rebuilt only when its class or length changes */
-function trainMesh(i,t){const k=trainKind(t.n),sig=k.cls+k.cars;let g=trainPool[i];if(g&&g.userData.sig===sig)return g;if(g)scene.remove(g);
+function trainMesh(i,t){const k=trainKind(t.n),sig=k.cls+k.cars;let g=trainPool[i];if(g&&g.userData.sig===sig)return g;if(g)objDrop(g);
  g=new THREE.Group();g.userData.sig=sig;for(let c=0;c<k.cars;c++){/* pairs: the second car of each pair carries the pantograph */g.add(trainCar(k.cls,c%2===1||(c===k.cars-1&&k.cars%2===1)))}scene.add(g);trainPool[i]=g;return g}
 function trainNight(n){for(const k in TMAT){const M=TMAT[k];M.sideR.emissiveIntensity=M.sideL.emissiveIntensity=M.front.emissiveIntensity=n*.9}}
 /* ---------- shared helpers for the detailed easter-egg characters ----------
@@ -2797,7 +2797,7 @@ function frame(now){
  if(follow&&!planes.includes(follow)&&!follow.train&&!follow.phan&&!follow.eagle){const gh=ghosts.find(g=>planeObj.get(follow)===g.o);if(!gh)setCam('overview')}
  /* trains */
  /* the trains, placed from the timetable every frame */TRV=trains();
- TRV.forEach((t,i)=>{const s=t.s;const g=trainMesh(i,t);g.visible=true;const nc=g.children.length,cs=trainCarsS(t,nc);g.children.forEach((c,k)=>{const q=carAt(cs[k]);c.position.set(q.u,0,-q.v);/* the lead car's cab looks the way the train runs; the cars behind it face back, so a pair meets at its plain ends and the last cab looks out the back */c.rotation.y=q.h+(t.d?0:Math.PI)+(k>0?Math.PI:0)})});
+ TRV.forEach((t,i)=>{const s=t.s;const g=trainMesh(i,t);g.visible=(t.a??1)>0;objFade(g,t.a??1);const nc=g.children.length,cs=trainCarsS(t,nc);g.children.forEach((c,k)=>{const q=carAt(cs[k]);c.position.set(q.u,0,-q.v);/* the lead car's cab looks the way the train runs; the cars behind it face back, so a pair meets at its plain ends and the last cab looks out the back */c.rotation.y=q.h+(t.d?0:Math.PI)+(k>0?Math.PI:0)})});
  for(let i=TRV.length;i<trainPool.length;i++)trainPool[i].visible=false;
  /* cars */
  {const M=new THREE.Matrix4(),q=new THREE.Quaternion(),S=new THREE.Vector3(1,1,1),T=new THREE.Vector3();CARS.forEach(c=>{c.s+=c.spd*sdt;const p=carPos(c);T.set(p[0],0,-p[1]);q.setFromAxisAngle(up,p[2]+(c.spd<0?Math.PI:0));M.compose(T,q,S);(c.truck?truckMeshes:carMeshes).body.setMatrixAt(c.k,M)});carMeshes.body.instanceMatrix.needsUpdate=true;truckMeshes.body.instanceMatrix.needsUpdate=true}

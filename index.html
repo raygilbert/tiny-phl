@@ -840,6 +840,7 @@ const nyParts=(t=simNow())=>{const d=new Date(t),f=NYF.formatToParts(d);const o=
    Terminals E & F leaves as its next run toward Center City. */
 const TSHIFT={};
 const tshift=n=>{const x=SRCMODE==='sim'&&TSHIFT[n];if(!x)return 0;if(Date.now()-x.at>4*3600e3){delete TSHIFT[n];return 0}return x.m};
+const TR_EDGE=150;
 function trains(){
  const n=nyParts(),wk=!['Sat','Sun'].includes(n.wd),prevWk=!['Sun','Mon'].includes(n.wd);
  const out=[];
@@ -860,10 +861,15 @@ function trains(){
      s=lerp(A.s,B.s,f);if(f>=1){label='Stopped at '+B.name;if(T-el>3)go=(T-el)/60}else label='Heading to '+B.name}
    }
    if(s!=null&&tr.d===1&&t>=last[1])s=null;
-   if(s!=null)out.push({n:tr.n,s,d:tr.d,label:label||(tr.d?'Arriving from Center City':'Leaving for Center City'),dest:tr.d?'Airport Terminals E & F':'Center City and Glenside',go});
+   /* a: how solid it is drawn. Trains fade in and out over the last stretch of track at the map's edge, and a train
+      that starts its run at a station fades in over 30 seconds there */
+   if(s!=null)out.push({n:tr.n,s,d:tr.d,a:Math.min(clamp(s/TR_EDGE,0,1),tr.d===0&&t<=first[2]?clamp((t-first[1])/.5,0,1):1),fresh:tr.d===0&&t-first[1]<.5,label:label||(tr.d?'Arriving from Center City':'Leaving for Center City'),dest:tr.d?'Airport Terminals E & F':'Center City and Glenside',go});
   }
  }
- if(lastArrE>lastDepE&&n.min-lastArrE<35&&!out.some(o=>Math.abs(o.s-STN.E.s)<30))out.push({n:lastNum,s:STN.E.s,d:1,label:'Waiting at Terminals E & F',dest:'Turning back toward Center City',go:nextFromE()?1:0,turn:true});
+ const waiting=lastArrE>lastDepE&&n.min-lastArrE<35;
+ /* a run that starts where a train was already waiting to turn back is that same train, so it shows at once */
+ if(waiting)for(const o of out)if(o.fresh&&Math.abs(o.s-STN.E.s)<30)o.a=Math.max(o.a,clamp(o.s/TR_EDGE,0,1));
+ if(waiting&&!out.some(o=>Math.abs(o.s-STN.E.s)<30))out.push({n:lastNum,s:STN.E.s,d:1,a:clamp((35-(n.min-lastArrE))/.5,0,1),label:'Waiting at Terminals E & F',dest:'Turning back toward Center City',go:nextFromE()?1:0,turn:true});
  return out;
 }
 /* the next run that leaves Terminals E & F for Center City, and how many minutes off it is */
@@ -2664,7 +2670,7 @@ function trainCar(cls,pan){const key=cls+(pan?'p':'');if(trainTpl[key])return tr
  trainTpl[key]=g;return g.clone()}
 const trainPool=[];
 /* a train's cars, rebuilt only when its class or length changes */
-function trainMesh(i,t){const k=trainKind(t.n),sig=k.cls+k.cars;let g=trainPool[i];if(g&&g.userData.sig===sig)return g;if(g)scene.remove(g);
+function trainMesh(i,t){const k=trainKind(t.n),sig=k.cls+k.cars;let g=trainPool[i];if(g&&g.userData.sig===sig)return g;if(g)objDrop(g);
  g=new THREE.Group();g.userData.sig=sig;for(let c=0;c<k.cars;c++){/* pairs: the second car of each pair carries the pantograph */g.add(trainCar(k.cls,c%2===1||(c===k.cars-1&&k.cars%2===1)))}scene.add(g);trainPool[i]=g;return g}
 function trainNight(n){for(const k in TMAT){const M=TMAT[k];M.sideR.emissiveIntensity=M.sideL.emissiveIntensity=M.front.emissiveIntensity=n*.9}}
 /* ---------- shared helpers for the detailed easter-egg characters ----------
@@ -4137,7 +4143,7 @@ function frame(now){
  if(follow&&!planes.includes(follow)&&!follow.train&&!follow.phan&&!follow.eagle){const gh=ghosts.find(g=>planeObj.get(follow)===g.o);if(!gh)setCam('overview')}
  /* trains */
  /* the trains, placed from the timetable every frame */TRV=trains();
- TRV.forEach((t,i)=>{const s=t.s;const g=trainMesh(i,t);g.visible=true;const nc=g.children.length,cs=trainCarsS(t,nc);g.children.forEach((c,k)=>{const q=carAt(cs[k]);c.position.set(q.u,0,-q.v);/* the lead car's cab looks the way the train runs; the cars behind it face back, so a pair meets at its plain ends and the last cab looks out the back */c.rotation.y=q.h+(t.d?0:Math.PI)+(k>0?Math.PI:0)})});
+ TRV.forEach((t,i)=>{const s=t.s;const g=trainMesh(i,t);g.visible=(t.a??1)>0;objFade(g,t.a??1);const nc=g.children.length,cs=trainCarsS(t,nc);g.children.forEach((c,k)=>{const q=carAt(cs[k]);c.position.set(q.u,0,-q.v);/* the lead car's cab looks the way the train runs; the cars behind it face back, so a pair meets at its plain ends and the last cab looks out the back */c.rotation.y=q.h+(t.d?0:Math.PI)+(k>0?Math.PI:0)})});
  for(let i=TRV.length;i<trainPool.length;i++)trainPool[i].visible=false;
  /* cars */
  {const M=new THREE.Matrix4(),q=new THREE.Quaternion(),S=new THREE.Vector3(1,1,1),T=new THREE.Vector3();CARS.forEach(c=>{c.s+=c.spd*sdt;const p=carPos(c);T.set(p[0],0,-p[1]);q.setFromAxisAngle(up,p[2]+(c.spd<0?Math.PI:0));M.compose(T,q,S);(c.truck?truckMeshes:carMeshes).body.setMatrixAt(c.k,M)});carMeshes.body.instanceMatrix.needsUpdate=true;truckMeshes.body.instanceMatrix.needsUpdate=true}

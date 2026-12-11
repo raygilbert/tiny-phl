@@ -779,6 +779,7 @@ const nyParts=(t=simNow())=>{const d=new Date(t),f=NYF.formatToParts(d);const o=
    Terminals E & F leaves as its next run toward Center City. */
 const TSHIFT={};
 const tshift=n=>{const x=SRCMODE==='sim'&&TSHIFT[n];if(!x)return 0;if(Date.now()-x.at>4*3600e3){delete TSHIFT[n];return 0}return x.m};
+const TR_EDGE=150;
 function trains(){
  const n=nyParts(),wk=!['Sat','Sun'].includes(n.wd),prevWk=!['Sun','Mon'].includes(n.wd);
  const out=[];
@@ -799,10 +800,15 @@ function trains(){
      s=lerp(A.s,B.s,f);if(f>=1){label='Stopped at '+B.name;if(T-el>3)go=(T-el)/60}else label='Heading to '+B.name}
    }
    if(s!=null&&tr.d===1&&t>=last[1])s=null;
-   if(s!=null)out.push({n:tr.n,s,d:tr.d,label:label||(tr.d?'Arriving from Center City':'Leaving for Center City'),dest:tr.d?'Airport Terminals E & F':'Center City and Glenside',go});
+   /* a: how solid it is drawn. Trains fade in and out over the last stretch of track at the map's edge, and a train
+      that starts its run at a station fades in over 30 seconds there */
+   if(s!=null)out.push({n:tr.n,s,d:tr.d,a:Math.min(clamp(s/TR_EDGE,0,1),tr.d===0&&t<=first[2]?clamp((t-first[1])/.5,0,1):1),fresh:tr.d===0&&t-first[1]<.5,label:label||(tr.d?'Arriving from Center City':'Leaving for Center City'),dest:tr.d?'Airport Terminals E & F':'Center City and Glenside',go});
   }
  }
- if(lastArrE>lastDepE&&n.min-lastArrE<35&&!out.some(o=>Math.abs(o.s-STN.E.s)<30))out.push({n:lastNum,s:STN.E.s,d:1,label:'Waiting at Terminals E & F',dest:'Turning back toward Center City',go:nextFromE()?1:0,turn:true});
+ const waiting=lastArrE>lastDepE&&n.min-lastArrE<35;
+ /* a run that starts where a train was already waiting to turn back is that same train, so it shows at once */
+ if(waiting)for(const o of out)if(o.fresh&&Math.abs(o.s-STN.E.s)<30)o.a=Math.max(o.a,clamp(o.s/TR_EDGE,0,1));
+ if(waiting&&!out.some(o=>Math.abs(o.s-STN.E.s)<30))out.push({n:lastNum,s:STN.E.s,d:1,a:clamp((35-(n.min-lastArrE))/.5,0,1),label:'Waiting at Terminals E & F',dest:'Turning back toward Center City',go:nextFromE()?1:0,turn:true});
  return out;
 }
 /* the next run that leaves Terminals E & F for Center City, and how many minutes off it is */
@@ -1891,11 +1897,11 @@ function render(now){
  const night=nightFactor();
  // trains
  TR=trains();
- for(const t of TR){const tk=trainKind(t.n),nc=tk.cars;const cs=trainCarsS(t,nc);for(let k=0;k<nc;k++){const q=carAt(cs[k]);
+ for(const t of TR){const tk=trainKind(t.n),nc=tk.cars;const cs=trainCarsS(t,nc);ctx.globalAlpha=t.a??1;for(let k=0;k<nc;k++){const q=carAt(cs[k]);
   /* f is +1 when this car's cab end points toward rising s: the lead car faces the way the train runs, the cars behind it face back */
   const f=(t.d?1:-1)*(k>0?-1:1);setT(ctx,q.u,q.v,10,Math.cos(q.h),Math.sin(q.h),1);drawCar2D(tk.cls,f,k%2===1||(k===nc-1&&nc%2===1));
   if(sel&&sel.train&&sel.n===t.n){ctx.strokeStyle='#ffcc00';ctx.lineWidth=1.2;ctx.strokeRect(-13.6,-2.4,27.2,4.8)}}}
- ctx.setTransform(1,0,0,1,0,0);
+ ctx.globalAlpha=1;ctx.setTransform(1,0,0,1,0,0);
  // ships on the river
  for(const S of SHIPS){const q=ship2(S);if(Math.abs(sx(q[0])-W/2)>W/2+300*cam.z||Math.abs(sy(q[1])-H/2)>H/2+300*cam.z)continue;setT(ctx,q[0],q[1],0,Math.cos(q[2]),Math.sin(q[2]),1);drawShip2D(ctx,S,night)}
  ctx.setTransform(1,0,0,1,0,0);
@@ -1942,7 +1948,7 @@ function render(now){
   for(const p of planes.concat(GH2)){const ty=TYPES[p.type]||TYPES.A320,c=Math.cos(p.h),s=Math.sin(p.h),hs=ty[2]/2*ps,x=sx(p.u),y=sy(p.v,p.alt),fa=pA(p,now);if(fa<=0)continue;ctx.globalAlpha=night*fa;
    glow(ctx,sx(p.u-s*hs),sy(p.v+c*hs,p.alt),'255,60,60',1.3);glow(ctx,sx(p.u+s*hs),sy(p.v-c*hs,p.alt),'60,255,110',1.3);if(blink)glow(ctx,x,y,'255,40,40',1.6);
    if(p.alt>0&&p.alt<400||p.spd>20)glow(ctx,sx(p.u+c*ty[1]*ps*.55),sy(p.v+s*ty[1]*ps*.55,p.alt),'255,255,230',1.8)}
-  ctx.globalAlpha=night;for(const t of TR){const q=railAt(t.s+(t.d?6:-6));glow(ctx,sx(q.u),sy(q.v,10),'255,250,220',1.6)}
+  for(const t of TR){ctx.globalAlpha=night*(t.a??1);const q=railAt(t.s+(t.d?6:-6));glow(ctx,sx(q.u),sy(q.v,10),'255,250,220',1.6)}ctx.globalAlpha=night;
   /* on a game night the floodlights light up the sky over the venue */
   ctx.globalCompositeOperation='lighter';for(const S of STAD2){const k=GK[S.kind]||0;if(k<=0)continue;const x=sx(S.u),y=sy(S.v,S.h*1.2),r=Math.max(70,S.r*2.6*cam.z),a=k*clamp(.5/cam.z,.35,1);if(x<-r||x>W+r||y<-r||y>H+r)continue;
    const g=ctx.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,'rgba('+STCOL[S.kind].team+','+(.3*a)+')');g.addColorStop(.4,'rgba(255,240,215,'+(.08*a)+')');g.addColorStop(1,'rgba(255,240,215,0)');ctx.fillStyle=g;ctx.fillRect(x-r,y-r,2*r,2*r)}
