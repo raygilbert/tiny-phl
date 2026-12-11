@@ -1638,15 +1638,16 @@ scene.fog=new THREE.FogExp2('#c4d4e2',.00006);
 /* World-space variation for the ground: large patches of drier and lusher ground, and a finer mottle, so no two
    fields or lots look alike and nothing tiles. Added to a material's own shader, so it costs no extra draws. */
 function groundVary(m,{big=700,small=60,amt=.35,fine=.16,warm='#c9b27a',cool='#4f7a3a',stripe=0}={}){
- m.onBeforeCompile=sh=>{sh.uniforms.gvW={value:C(warm)};sh.uniforms.gvC={value:C(cool)};
+ /* the knobs go in as uniforms, so every ground material shares one shader program instead of compiling its own */
+ m.onBeforeCompile=sh=>{sh.uniforms.gvW={value:C(warm)};sh.uniforms.gvC={value:C(cool)};sh.uniforms.gvP={value:new THREE.Vector4(1/big,1/small,amt,fine)};sh.uniforms.gvS={value:stripe};
   sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec2 vGW;').replace('#include <begin_vertex>','#include <begin_vertex>\nvGW=(modelMatrix*vec4(transformed,1.)).xz;');
-  sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec2 vGW;uniform vec3 gvW,gvC;\nfloat gvh(vec2 p){p=mod(p,512.);return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}\nfloat gvn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(gvh(i),gvh(i+vec2(1,0)),f.x),mix(gvh(i+vec2(0,1)),gvh(i+vec2(1,1)),f.x),f.y);}\nfloat gvf(vec2 p){return gvn(p)*.5+gvn(p*2.07+3.1)*.25+gvn(p*4.13+7.7)*.125+gvn(p*8.31+1.3)*.0625;}')
+  sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec2 vGW;uniform vec3 gvW,gvC;uniform vec4 gvP;uniform float gvS;\nfloat gvh(vec2 p){p=mod(p,512.);return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}\nfloat gvn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(gvh(i),gvh(i+vec2(1,0)),f.x),mix(gvh(i+vec2(0,1)),gvh(i+vec2(1,1)),f.x),f.y);}\nfloat gvf(vec2 p){return gvn(p)*.5+gvn(p*2.07+3.1)*.25+gvn(p*4.13+7.7)*.125+gvn(p*8.31+1.3)*.0625;}')
   .replace('#include <map_fragment>',`#include <map_fragment>
-{float a=gvf(vGW/${big.toFixed(1)});float b=gvf(vGW/${small.toFixed(1)}+11.3);float c=gvn(vGW/6.5);
+{float a=gvf(vGW*gvP.x);float b=gvf(vGW*gvP.y+11.3);float c=gvn(vGW/6.5);
  vec3 t=mix(gvC,gvW,smoothstep(.32,.72,a));vec3 base=diffuseColor.rgb;
- diffuseColor.rgb=mix(base,base*t*1.9,${amt.toFixed(3)});diffuseColor.rgb*=1.+(b-.47)*${(fine*2).toFixed(3)}+(c-.5)*${(fine*.5).toFixed(3)};
- ${stripe?`diffuseColor.rgb*=1.+${stripe.toFixed(3)}*sign(sin(dot(vGW,vec2(.5,.866))*.2244));`:''}}`)};
- m.customProgramCacheKey=()=>['gv',big,small,amt,fine,warm,cool,stripe].join();return m}
+ diffuseColor.rgb=mix(base,base*t*1.9,gvP.z);diffuseColor.rgb*=1.+(b-.47)*gvP.w*2.+(c-.5)*gvP.w*.5;
+ diffuseColor.rgb*=1.+gvS*sign(sin(dot(vGW,vec2(.5,.866))*.2244));}`)};
+ m.customProgramCacheKey=()=>'gv';return m}
 const landMat=groundVary(mat('#ffffff',{map:landTex,color:'#c8d4b0'}),{big:900,amt:.4});
 /* the land under everything, cut into a grid: one 60 km triangle clips badly on some graphics chips and shows through the river */
 {const g=new THREE.PlaneGeometry(60000,60000,40,40);g.rotateX(-Math.PI/2);g.translate(0,-.6,0);const m=new THREE.Mesh(g,landMat);m.receiveShadow=true;scene.add(m)}
@@ -2195,7 +2196,7 @@ if(DET.tank.length){const m=new THREE.InstancedMesh(new THREE.CylinderGeometry(1
  DET.tank.forEach((t,i)=>{T.set(t[0]/2,0,-t[1]/2);S.set(t[2]/2,t[3]/2,t[2]/2);M.compose(T,q,S);m.setMatrixAt(i,M)});m.castShadow=m.receiveShadow=true;scene.add(m)}
 /* ---------- what's free ground: a coarse map of everything built, paved or wet, so trees and props land on grass ---------- */
 const MASK=(()=>{const S=4;let u0=1e9,u1=-1e9,v0=1e9,v1=-1e9;for(const p of BBOX){u0=Math.min(u0,p[0]);u1=Math.max(u1,p[0]);v0=Math.min(v0,p[1]);v1=Math.max(v1,p[1])}
- const W=Math.ceil((u1-u0)/S),H=Math.ceil((v1-v0)/S),c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');
+ const W=Math.ceil((u1-u0)/S),H=Math.ceil((v1-v0)/S),c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d',{willReadFrequently:true});
  g.setTransform(1/S,0,0,-1/S,-u0/S,v1/S);g.fillStyle='#000';g.fillRect(u0,v0,u1-u0,v1-v0);
  const poly=(pts,col)=>{if(pts.length<3)return;g.fillStyle=col;g.beginPath();pts.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.closePath();g.fill()};
  const line=(pts,w,col)=>{if(pts.length<2)return;g.strokeStyle=col;g.lineWidth=w;g.lineCap='round';g.beginPath();pts.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.stroke()};
@@ -4219,7 +4220,12 @@ function frame(now){
 updateSky();showSel();updateList();
 document.getElementById('eagleBtn').addEventListener('click',()=>{const E=eagleGo();eagleUpdate(0,lastNight>0?lastNight:0);sel=E;document.querySelector('[data-cam=follow]').disabled=false;hideHint();showSel();updateList();setCam('follow')});
 document.getElementById('phanBtn').addEventListener('click',()=>{const P=phanGo();phanUpdate(0,lastNight>0?lastNight:0);sel=P;document.querySelector('[data-cam=follow]').disabled=false;hideHint();showSel();updateList();setCam('follow')});
-requestAnimationFrame(t=>{last=t;document.getElementById('loading').style.opacity=0;setTimeout(()=>document.getElementById('loading').remove(),700);frame(t)});
+/* get every shader ready before the first picture: the browser can compile them in the background (KHR_parallel_shader_compile)
+   instead of freezing the page on the first frame while it builds each one in turn; never wait more than 12 s for it */
+{const lm=document.getElementById('loadmsg');if(lm)lm.innerHTML='Getting <b>Tiny PHL</b> ready to draw…';
+ const go=()=>requestAnimationFrame(t=>{last=t;document.getElementById('loading').style.opacity=0;setTimeout(()=>document.getElementById('loading').remove(),700);frame(t)});
+ let started=false;const once=()=>{if(!started){started=true;go()}};
+ try{Promise.race([renderer.compileAsync(scene,camera),new Promise(r=>setTimeout(r,12000))]).then(once,once)}catch(e){once()}}
 rareFocus=p=>{if(camMode==='tv')return;sel=p;document.querySelector('[data-cam=follow]').disabled=false;setCam('follow');showSel();updateList()}
 window.__tiny3d={buildPlane,TYPES,stepSim:(n,h)=>{for(let i=0;i<n;i++)step(h)},rw:()=>RW.map(r=>({le:r.le,he:r.he,a:r.a,b:r.b})),cars:()=>CARS.map(c=>[...carPos(c),c.truck,c.spd]),planes:()=>planes,scene,camera,renderer,controls,setCam,trains:()=>TRV,trainCars:()=>trainPool.map(g=>g.visible?g.children.map(c=>[c.position.x,c.position.z,c.rotation.y]):[]),sel:()=>sel,pick:p=>{sel=p;showSel();updateList()},pickAt,phan:()=>PHAN,phanGo,phanObj:()=>phanObj,eagle:()=>EAGLE,eagleGo,eagleObj:()=>eagleObj,look:(a,b)=>{camMode='free';tween=null;camera.position.copy(P3(...a));controls.target.copy(P3(...b));controls.update()}};
 </script>
