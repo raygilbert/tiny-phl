@@ -115,7 +115,7 @@ dialog.attr .x{position:absolute;top:10px;right:10px;font:600 14px/1 var(--cond)
 </style>
 
 <header class="top">
- <a class="brand" href="../?3d" title="Tiny PHL in 3D" style="text-decoration:none"><span class="l">Tiny</span><span class="r">PHL</span></a>
+ <a class="brand" href="../" title="Tiny PHL in 3D" style="text-decoration:none"><span class="l">Tiny</span><span class="r">PHL</span></a>
  <p class="sub" style="margin:0">A little working model of Philadelphia International. Inspired by <a href="https://tinysfo.com/">Tiny SFO</a> by Eliot Hertenstein.</p>
  <div class="chips">
   <span class="chip" id="clock">PHL time</span>
@@ -143,7 +143,7 @@ dialog.attr .x{position:absolute;top:10px;right:10px;font:600 14px/1 var(--cond)
 </main>
 
 <footer class="credits">
- <strong>3D:</strong> <a href="../?3d">Back to the 3D model</a>. <strong>Idea:</strong> inspired by <a href="https://tinysfo.com/">Tiny SFO</a> by Eliot Hertenstein; this is an independent PHL version with its own code and drawings.
+ <strong>3D:</strong> <a href="../">Back to the 3D model</a>. <strong>Idea:</strong> inspired by <a href="https://tinysfo.com/">Tiny SFO</a> by Eliot Hertenstein; this is an independent PHL version with its own code and drawings.
  <strong>Map:</strong> terminals and aprons © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL); runway ends from <a href="https://ourairports.com/data/">OurAirports</a> (FAA-derived, public domain).
  <strong>Trains:</strong> SEPTA Airport Line positions estimated from SEPTA's published GTFS timetable.
  <strong>ATIS:</strong> runways in use from <a href="https://atis.info/">atis.info</a>.
@@ -1393,7 +1393,6 @@ function boardRows(kind){const now=simNow(),R=[];
   [L(here,'?replay'),'Open with recorded traffic.'],
   [L(here,'?t=20:30'),'Show the airport at that time of day (Philadelphia time), like 20:30 for night.'],
   [L(home,'?tv'),'Open the 3D model straight into TV mode.'],
-  [L(home,'?3d'),'Keep the 3D model on a phone, which otherwise opens the flat map.'],
   [L(here,'?rare=1'),'Bring in a rare visitor in the next arrival slot, usually within a minute or two (Simulated).'],
   [L(here,'?game=eagles'),'Play a test game that starts a minute after the page opens: <code>phillies</code>, <code>eagles</code>, <code>sixers</code>, <code>flyers</code> or <code>union</code>. Add <code>-final</code> for a home win that just ended, like <code>?game=phillies-final</code> for the fireworks.'],
   [L(here,'?deice=1'),'Turn deicing on. <code>?deice=0</code> turns it off.'],
@@ -2061,7 +2060,7 @@ window.__tiny={eagle:()=>EAGLE,eagleGo,planes:()=>planes,step,trains:()=>TR,cam,
      ?guide=1 shows it straight away. -->
 <style>
 #pguide{position:fixed;left:max(14px,env(safe-area-inset-left));bottom:max(14px,env(safe-area-inset-bottom));z-index:6;display:flex;align-items:flex-end;gap:8px;max-width:min(380px,calc(100vw - 28px));font:14px/1.4 var(--sans,system-ui,sans-serif);color:var(--ink,#f3f2ec);opacity:0;transform:translateY(14px);transition:opacity .45s,transform .45s;pointer-events:none}
-#pguide.dock3{bottom:calc(max(14px,env(safe-area-inset-bottom)) + 62px)}
+#pguide.dock3{bottom:calc(max(14px,env(safe-area-inset-bottom)) + var(--dockH,48px) + 14px)}
 #pguide.f2{position:absolute;left:12px;bottom:58px;max-width:min(380px,calc(100% - 76px))}
 #pguide.on{opacity:1;transform:none;pointer-events:auto}
 #pguide[hidden]{display:none}

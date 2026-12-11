@@ -4,9 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Tiny PHL 3D</title>
-<script>/* phones open the flat map: the 3D view needs a bigger screen. ?3d (the flat map's link back) keeps 3D for the visit, and so does ?tv, since TV mode is 3D only. */
-(()=>{try{const q=new URLSearchParams(location.search);if(q.has('3d')||q.has('tv')){sessionStorage.setItem('tp3d','1');return}if(sessionStorage.getItem('tp3d'))return}catch(e){}
- const phone=matchMedia('(pointer:coarse)').matches&&Math.min(screen.width,screen.height)<600;if(phone)location.replace('2d/'+location.search+location.hash)})()</script>
 <meta name="description" content="A live 3D model of Philadelphia International Airport (PHL): planes on the runways and taxiways, SEPTA Airport Line trains, live KPHL weather and the runways in use. Inspired by Tiny SFO by Eliot Hertenstein.">
 <link rel="canonical" href="https://raygilbert.github.io/tiny-phl/">
 <meta property="og:type" content="website">
@@ -123,8 +120,8 @@ body.tv #tvui.ck #tvcap{bottom:auto;top:max(24px,env(safe-area-inset-top))}
  .brand{font-size:22px}
  .top{padding-bottom:18px}
  .chips .chip:nth-child(3){display:none}
- .panel{left:10px;right:10px;width:auto;top:auto;bottom:66px;max-height:46vh;transition:transform .3s}
- .panel.min{transform:translateY(calc(100% - 46px))}
+ .panel{left:10px;right:10px;width:auto;top:auto;bottom:calc(var(--dockH,56px) + 10px);max-height:46vh;transition:max-height .3s}
+ .panel.min{max-height:46px;overflow:hidden}
  #panelToggle{display:block;width:100%;background:transparent;border:0;color:var(--muted);font:600 13px/1 var(--cond);letter-spacing:.06em;text-transform:uppercase;padding:14px;cursor:pointer;border-bottom:1px solid var(--line)}
  .dock{left:10px;right:10px;bottom:max(10px,env(safe-area-inset-bottom));gap:6px}
  .seg button{padding:8px 8px;font-size:13px}
@@ -215,6 +212,8 @@ dialog.attr .x{position:absolute;top:10px;right:10px;font:600 14px/1 var(--cond)
   <button data-s="12" aria-pressed="false">12×</button>
  </div>
 </nav>
+<script>/* on a narrow screen the controls wrap onto two or three rows, so the details panel sits just above however tall they are */
+(()=>{const d=document.querySelector('.dock'),f=()=>document.documentElement.style.setProperty('--dockH',d.offsetHeight+'px');f();addEventListener('resize',f);if(window.ResizeObserver)new ResizeObserver(f).observe(d)})()</script>
 <div id="hint">Drag to look around, scroll or pinch to zoom, tap a plane for details.</div>
 <div id="loading"><p id="loadmsg" style="margin:0;padding:0 24px;text-align:center">Building <b>Tiny PHL</b> in 3D…</p></div>
 
