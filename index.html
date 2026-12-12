@@ -431,10 +431,11 @@ const tname=g=>g.cargo?'the UPS ramp, stand '+g.n:'gate '+g.ref+', '+g.pier.name
    are laid out on the flat map's simplified taxiways, which in 3D would cut across the grass. Where a leg ends at a
    gate or at a takeoff spot that point stays put; elsewhere it moves onto the nearest taxiway. Runway crossings and
    holds are kept, at the spot where the new route actually crosses. */
-let routeTaxi=null,replanTaxi=null;
+let routeTaxi=null,replanTaxi=null,exitAt=null;
 function fitTaxi(legs){if(!routeTaxi)return legs;
  const fixed=lg=>!lg||!lg.taxi||lg.rev||lg.own||/^Parking/.test(lg.label);
  for(let i=0;i<legs.length;i++){const lg=legs[i];if(fixed(lg))continue;
+  if(legs[i-1]&&legs[i-1].roll)lg.afterRoll=legs[i-1].roll.d;
   const pv=legs[i-1],a=pv?pv.pts[pv.pts.length-1]:lg.pts[0],b=lg.pts[lg.pts.length-1],path=routeTaxi(a,b,!fixed(legs[i+1])&&!(legs[i+1]&&legs[i+1].air),lg);
   if(!path){if(Math.hypot(lg.pts[0][0]-a[0],lg.pts[0][1]-a[1])>.5)lg.pts=[a,...lg.pts]}else lg.pts=path;
   const L=[0];for(let k=1;k<lg.pts.length;k++)L.push(L[k-1]+Math.hypot(lg.pts[k][0]-lg.pts[k-1][0],lg.pts[k][1]-lg.pts[k-1][1]));lg.L=L;lg.len=L[L.length-1];
@@ -449,6 +450,8 @@ function arrLegs(p){
  /* keep clear of the taxiway where departures line up to cross this runway: turn off an exit before it if the
     roll allows, otherwise one after it */
  if(Math.abs(ex-crossU)<220){const e1=crossU-d*220;ex=d*(e1-T)>=1450?e1:crossU+d*220}
+ /* in 3D, the real exit nearest that spot, so the roll ends where the plane can turn off ahead of it */
+ if(exitAt)ex=exitAt(A,ex,crossU);
  const legs=[];
  legs.push(leg([[T-d*9500,Vr],td],{v:72,vEnd:66,acc:.6,air:true,glide:A,label:'On approach to '+n}));
  legs.push(leg([td,[ex,Vr]],{v:14,acc:2.4,label:'Landing on '+n,roll:A}));
@@ -468,7 +471,7 @@ function arrLegs(p){
  legs.push(leg(smooth([...taxi,g.Q]),{v:9,acc:1.2,label:'Taxiing to '+tname(g),taxi:true}));
  legs.push(leg(smooth(standPath(g,parkPos(p))),{v:3,acc:.8,label:'Parking at '+tname(g),taxi:true,stop:true}));
  for(const l of legs)l.kind='arr';
- return fitTaxi(legs);
+ fitTaxi(legs);joinRoll(legs);return legs;
 }
 /* where a plane of this type stops at this gate, as the distance of its centre back from the stand's stop end: the
    nose at the stop end, then further back if any part of it would touch a building or a jet bridge. Worked out once per gate and
@@ -501,8 +504,8 @@ function depLegs(p){
  if(p.gate.cargo)return upsDepLegs(p);
  const g=p.gate,legs=[],D_=depRw(),d=D_.d,T=D_.T,Vr=D_.V,n=D_.name,hu=T+d*150;
  const padIce=deiceOn&&d>0&&Vr===V1,gateIce=deiceOn&&!padIce;p.deiceEnd=gateIce?simT+deiceDur():0;p.deicing=null;
- const push=leg(smooth(standPath(g,parkPos(p))).reverse(),{v:1.4,acc:.4,label:'Pushing back',rev:true,taxi:true,stop:true,after:7,wait:'Waiting to push back'});
- push.hold=()=>{if(simT<p.deiceEnd){push.wait='Deicing at the gate';p.deicing='gate';return true}p.deicing=null;push.wait='Waiting to push back';return pushBusy(p,g.Q)};
+ const push=leg(smooth(standPath(g,parkPos(p))).reverse(),{v:1.4,acc:.4,label:'Pushing back',rev:true,taxi:true,stop:true,after:20,wait:'Waiting to push back'});
+ push.hold=()=>{if(simT<p.deiceEnd){push.wait='Deicing at the gate';p.deicing='gate';return true}p.deicing=null;push.wait='Waiting to push back';return pushBusy(p,g.Q,push)};
  legs.push(push);
  let hold;
  if(padIce){
@@ -526,6 +529,26 @@ function depLegs(p){
  }
  return depTail(legs,D_,hold);
 }
+const relen=lg=>{const L=[0];for(let k=1;k<lg.pts.length;k++)L.push(L[k-1]+Math.hypot(lg.pts[k][0]-lg.pts[k-1][0],lg.pts[k][1]-lg.pts[k-1][1]));lg.L=L;lg.len=L[L.length-1]};
+/* A tug doesn't push a jet straight out onto the taxilane and leave it to spin round there: it swings the tail as it
+   pushes, so the plane ends up on the lane already pointing the way it will taxi. The straight push is cut short of
+   the lane and ends in a turn of about 30 m radius, and the taxi starts from where the turn ends. */
+function shapePush(legs){const P0=legs[0],T=legs[1];if(!P0||!P0.rev||!T||!T.taxi||T.rev||P0.len<8)return;
+ const n_=P0.pts.length,Q=P0.pts[n_-1],B=legPos(P0,Math.max(0,P0.len-6)),nl=Math.hypot(Q[0]-B[0],Q[1]-B[1])||1,n=[(Q[0]-B[0])/nl,(Q[1]-B[1])/nl];
+ const F=legPos(T,Math.min(T.len,40)),fl=Math.hypot(F[0]-Q[0],F[1]-Q[1]);if(fl<10)return;let dir=[(F[0]-Q[0])/fl,(F[1]-Q[1])/fl];
+ let a=Math.acos(clamp(-(n[0]*dir[0]+n[1]*dir[1]),-1,1));if(a<20*R)return;
+ /* the route goes straight on across the lane: swing the tail to one side, then taxi forward onto the route */
+ if(a>125*R){const G=legPos(T,Math.min(T.len,120)),sd=Math.sign((G[0]-Q[0])*-n[1]+(G[1]-Q[1])*n[0])||1;dir=[-n[1]*sd,n[0]*sd];a=90*R}
+ const t=Math.min(30*Math.tan(a/2),P0.len-4,fl*.9);if(t<4)return;
+ const s1=P0.len-t,T1=legPos(P0,s1),T2=[Q[0]-dir[0]*t,Q[1]-dir[1]*t],pts=P0.pts.filter((q,i)=>P0.L[i]<s1-.5);pts.push([T1[0],T1[1]]);
+ for(let k=1;k<=12;k++){const u=k/12,w=1-u;pts.push([w*w*T1[0]+2*w*u*Q[0]+u*u*T2[0],w*w*T1[1]+2*w*u*Q[1]+u*u*T2[1]])}
+ P0.pts=pts;relen(P0);T.pts=[T2,...T.pts];relen(T);T.cvP=null}
+/* the turn off the runway is one curve, from the centreline onto the exit, not a corner where the landing roll ends */
+function joinRoll(legs){const i=legs.findIndex(l=>l.roll),Rl=legs[i],X=legs[i+1];if(!Rl||!X||X.len<20||Rl.len<200)return;
+ const E=Rl.pts[Rl.pts.length-1],A=Rl.pts[Rl.pts.length-2],al=Math.hypot(E[0]-A[0],E[1]-A[1])||1,u=[(E[0]-A[0])/al,(E[1]-A[1])/al];
+ const k=Math.min(30,X.len*.4),Ra=[E[0]-u[0]*k,E[1]-u[1]*k],X1=legPos(X,k),pts=[Ra];
+ for(let j=1;j<=10;j++){const t=j/10,w=1-t;pts.push([w*w*Ra[0]+2*w*t*E[0]+t*t*X1[0],w*w*Ra[1]+2*w*t*E[1]+t*t*X1[1]])}
+ Rl.pts=[...Rl.pts.slice(0,-1),Ra];relen(Rl);X.pts=[...pts,...X.pts.filter((q,j)=>X.L[j]>k+.5)];relen(X);X.cvP=null}
 /* the end of every departure: from the hold, line up and take off (sg -1: holding on the runway's south side) */
 function depTail(legs,D_,hold,sg=1){
  const d=D_.d,T=D_.T,Vr=D_.V,n=D_.name,lu=T+d*170,lu2=Vr===V1?lu:T+d*470;
@@ -536,7 +559,7 @@ function depTail(legs,D_,hold,sg=1){
  for(let k=1;k<=10;k++){const t=k/10,x=(1-t)*(1-t)*2400+2*t*(1-t)*5200+t*t*12000,y=t*t*tkOff;tkPts.push([lu2+d*x,Vr+y])}
  legs.push(leg(tkPts,{v:150,acc:2.3,label:'Taking off from '+n,takeoff:D_,air:true,dirTxt:d<0?'Departing west':'Departing east'}));
  for(const l of legs)l.kind='dep';
- fitTaxi(legs);
+ fitTaxi(legs);shapePush(legs);
  /* end the line-up rolling a few metres down the runway, so the plane is pointing the way it will take off */
  const lgU=legs[legs.length-2],lgT=legs[legs.length-1],e=lgU.pts[lgU.pts.length-1],f=[e[0]+d*35,Vr];
  lgU.pts=[...lgU.pts.slice(0,-1),[e[0],(e[1]*2+Vr)/3],[e[0]+d*12,Vr],f];lgT.pts=[f,...lgT.pts.slice(1)];
@@ -586,7 +609,7 @@ function upsArrLegs(p){
  return fitTaxi(legs)}
 function upsDepLegs(p){
  const g=p.gate,D_=upsRw(depRw),d=D_.d,T=D_.T,n=D_.name,X2=RWY[d<0?'27L':'9R'].name,legs=[];
- legs.push(leg(smooth(standPath(g,parkPos(p))).reverse(),{v:1.4,acc:.4,label:'Pushing back',rev:true,taxi:true,stop:true,after:7,hold:()=>pushBusy(p,g.Q),wait:'Waiting to push back'}));
+ legs.push(leg(smooth(standPath(g,parkPos(p))).reverse(),{v:1.4,acc:.4,label:'Pushing back',rev:true,taxi:true,stop:true,after:20,hold:()=>pushBusy(p,g.Q),wait:'Waiting to push back'}));
  legs.push(leg(smooth([...upsIn(g).reverse(),[UPS_U,UPS_N],[UPS_U,V2-55]]),{v:9,acc:1.2,label:'Taxiing to runway '+n,taxi:true,stop:true,own:true}));
  legs.push(leg([[UPS_U,V2-55],[UPS_U,V2],[UPS_U,V2+150]],{v:8,acc:1.2,label:'Crossing '+X2,taxi:true,stop:true,own:true,cross:R2,cu:UPS_U,hold:()=>rwBusy(R2,UPS_U)||p.limX<170,room:()=>p.limX<170,wait:'Holding short of '+X2}));
  /* then to the hold: the north side of 9R/27L, or, for the other runway, its south side */
@@ -653,6 +676,23 @@ function initTraffic(){
  spawnArrival(1500);spawnArrival(6000);upsInit();
 }
 
+/* How fast a plane may take each bend. A jet turns from one taxiway onto another at about 8 to 12 knots, slower on a
+   tight corner, keeping the sideways pull to around a tenth of a g, so it slows before the bend and speeds up after
+   it. cornerV lists the stretches of a leg where the bend sets the speed, worked out once per route. */
+const A_LAT=.9,V_TURN=2.2;
+function cornerV(lg,pv){if(lg.cvP===lg.pts)return lg.cv;const cv=[],w=6;
+ /* the way the plane was going as it came onto this leg, so a turn right at its start (off the runway, say) counts */
+ const q0=lg.pts[0],pe=pv&&pv.pts.length>1&&!pv.rev?pv.pts:null,iu=pe?pe[pe.length-1][0]-pe[pe.length-2][0]:0,ivv=pe?pe[pe.length-1][1]-pe[pe.length-2][1]:0,il=Math.hypot(iu,ivv);
+ const at=s=>s<0&&il>.01?[q0[0]+iu/il*s,q0[1]+ivv/il*s]:legPos(lg,s);
+ for(let s=0;s<=lg.len;s+=3){if((s<w&&!(il>.01))||s>lg.len-w){continue}const A=at(s-w),M=at(s),B=at(s+w);
+  let d=Math.atan2(B[1]-M[1],B[0]-M[0])-Math.atan2(M[1]-A[1],M[0]-A[0]);while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;
+  const k=Math.abs(d)/w;if(k<1e-4)continue;const v=Math.max(V_TURN,Math.sqrt(A_LAT/k));if(v<lg.v)cv.push([s,v])}
+ lg.cv=cv;lg.cvP=lg.pts;return cv}
+function turnLim(p,lg,rem){let v=1e9;const D=lg.roll?1.6:1;
+ const scan=(L,off,pv)=>{for(const c of cornerV(L,pv)){const x=c[0]-off;if(x<-3)continue;if(x>120)break;v=Math.min(v,Math.sqrt(c[1]*c[1]+2*D*Math.max(0,x)))}};
+ if(lg.taxi&&!lg.rev)scan(lg,p.s,p.legs[p.li-1]);
+ const nx=p.legs[p.li+1];if(nx&&nx.taxi&&!nx.rev&&rem<120)scan(nx,-rem,lg);
+ return v}
 function step(dt){
  simT+=dt;
  if(simT-sepT>=.5){sepT=simT;separate()}
@@ -667,6 +707,7 @@ function step(dt){
   let tgt=lg.v;const rem=lg.len-p.s;
   if(lg.stop)tgt=Math.min(tgt,Math.sqrt(2*Math.max(.8,lg.acc)*Math.max(0,rem-2))+.3);
   if(lg.vEnd)tgt=lerp(lg.v,lg.vEnd,p.s/lg.len);
+  if((lg.taxi&&!lg.rev)||lg.roll)tgt=Math.min(tgt,turnLim(p,lg,rem));
   if(lg.taxi&&!lg.rev){const nx=p.legs[p.li+1];if(nx&&nx.hold&&nx.hold())tgt=Math.min(tgt,Math.sqrt(2*1.1*Math.max(0,rem-3))+.2)}
   if((lg.taxi||lg.roll)&&p.lim!=null){const X=p.lim-(p.odo||0);tgt=Math.min(tgt,X<=0?0:Math.sqrt(2*1.1*X));if(X<=0&&p.spd<.2)p.stuck=(p.stuck||0)+dt;else p.stuck=0}
   const a=p.spd<tgt?lg.acc:Math.max(lg.acc,1.6);
@@ -801,8 +842,13 @@ const depQueue=(cargo=false)=>{let n=0;for(const q of planes){if(q.live||q.kind!
 /* push back only when no plane is close to, or about to taxi past, the spot behind the gate */
 /* a departure still standing at its stand, not yet pushing back: it is parked, like a plane at the gate, so it is in nobody's way */
 const atStand=p=>p.kind==='dep'&&p.li===0&&!p.begun;
-function pushBusy(p,Q){if(p.cargo?depQueue(true)>=2:depQueue()>=5)return true;for(const q of planes){if(q===p||q.live||q.kind==='gate'||atStand(q)||!(q.ground||q.kind==='dep'&&q.begun))continue;
- if(Math.hypot(q.u-Q[0],q.v-Q[1])<70)return true;
+function pushBusy(p,Q,lg){if(p.cargo?depQueue(true)>=2:depQueue()>=5)return true;
+ /* the push swings the tail along the lane, so it needs the lane clear where it ends as well as where it meets it,
+    and two pushes from neighbouring gates never swing toward each other at once */
+ const E_=lg?lg.pts[lg.pts.length-1]:Q,near=(x,y,r)=>Math.hypot(x-Q[0],y-Q[1])<r||Math.hypot(x-E_[0],y-E_[1])<r;
+ for(const q of planes){if(q===p||q.live||q.kind==='gate'||atStand(q)||!(q.ground||q.kind==='dep'&&q.begun))continue;
+ if(near(q.u,q.v,70))return true;
+ const ql=q.legs&&q.legs[q.li];if(ql&&ql.rev){const e=ql.pts[ql.pts.length-1];if(near(e[0],e[1],80))return true}
  if(q.A)for(const t of q.A){if(t[2]>250)break;if(Math.hypot(t[0]-Q[0],t[1]-Q[1])<SEP_C+10)return true}}
  return false}
 const status=p=>{
@@ -1764,16 +1810,29 @@ const TAXI=DET.taxi.map(t=>({lane:t[0],ref:t[1],p:dq(t[2]),w:t[0]?15:23}));
   cand.sort((a,b)=>a.d-b.d);for(const c of cand.slice(0,40))if(c.d<2||clear(q,c.p))return c;return cand[0]||null};
  const plen=p=>{let L=0;for(let i=1;i<p.length;i++)L+=Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]);return L};
  /* shortest way through the network between two snapped points; rwW makes runway centrelines dearer to travel along */
- let AVOID=null,NORW=false;
+ let AVOID=null,NORW=false,DIRU=0;
+ /* The search remembers which way the plane is heading as it reaches each point, so a route that would make it turn
+    back sharply at a junction (more than about 100 degrees within 30 m) costs extra: a taxiing jet can't swing round
+    like that, and ATC routes it the long way round instead where there is one. */
  const net=(sa,sb,rwW,cut,pen,used)=>{
   if((sa.i===sb.i&&sa.j===sb.j)||(sa.i===sb.j&&sa.j===sb.i))return[sa.p,sb.p];
-  const dist=new Map(),prev=new Map(),H=[];const push=(n,dd,f)=>{if(dd<(dist.get(n)??1e18)){dist.set(n,dd);prev.set(n,f);H.push([dd,n]);let c=H.length-1;while(c){const q=(c-1)>>1;if(H[q][0]<=H[c][0])break;[H[q],H[c]]=[H[c],H[q]];c=q}}};
+  const dist=new Map(),prev=new Map(),node=new Map(),H=[];const push=(k,n,dd,f)=>{if(dd<(dist.get(k)??1e18)){dist.set(k,dd);prev.set(k,f);node.set(k,n);H.push([dd,k]);let c=H.length-1;while(c){const q=(c-1)>>1;if(H[q][0]<=H[c][0])break;[H[q],H[c]]=[H[c],H[q]];c=q}}};
   const pop=()=>{const top=H[0],last=H.pop();if(H.length){H[0]=last;let c=0;for(;;){const l=2*c+1,r=l+1;let m=c;if(l<H.length&&H[l][0]<H[m][0])m=l;if(r<H.length&&H[r][0]<H[m][0])m=r;if(m===c)break;[H[m],H[c]]=[H[c],H[m]];c=m}}return top};
-  push(sa.i,sa.t*sa.l,-2);push(sa.j,(1-sa.t)*sa.l,-2);
-  const endW=new Map([[sb.i,sb.t*sb.l],[sb.j,(1-sb.t)*sb.l]]);let bestT=1e18,via=-1;
-  while(H.length){const[dd,n]=pop();if(dd>(dist.get(n)??1e18)||dd>=bestT)continue;if(endW.has(n)&&dd+endW.get(n)<bestT){bestT=dd+endW.get(n);via=n}
-   if(dd>cut)break;for(const[m,l,rw]of E[n])push(m,dd+l*(rw?rwW:1)*(pen&&pen.has(m+'>'+n)?400:1)*(AVOID&&AVOID.has(m)?1e4:1)*(NORW&&RWN.has(m)?1e6:1),n)}
-  if(via<0)return null;const ns=[],ids=[];for(let n=via;n>=0;n=prev.get(n)){ns.push(P[n]);ids.push(n)}ns.reverse();ids.reverse();if(used)for(let k=1;k<ids.length;k++)used.push(ids[k-1]+'>'+ids[k]);return[sa.p,...ns,sb.p]};
+  /* DIRU: a plane that has just landed keeps rolling the way it landed until it turns off; it never turns round on the runway */
+  const back=(n,m)=>DIRU&&RWN.has(n)&&RWN.has(m)&&(P[m][0]-P[n][0])*DIRU<-.5;
+  const S0='s';node.set(S0,-1);
+  if(!(DIRU&&RWN.has(sa.i)&&(P[sa.i][0]-sa.p[0])*DIRU<-1))push(sa.i+'<s',sa.i,sa.t*sa.l,S0);if(!(DIRU&&RWN.has(sa.j)&&(P[sa.j][0]-sa.p[0])*DIRU<-1))push(sa.j+'<s',sa.j,(1-sa.t)*sa.l,S0);
+  const at=k=>k===S0?sa.p:P[node.get(k)];
+  /* the point about 30 m back along the way the plane came */
+  const behind=k=>{const q=at(k);let c=k,d=0,r=q;for(let g=0;g<12&&c!==S0;g++){const pk=prev.get(c);if(pk===undefined)break;const z=at(pk);d+=Math.hypot(z[0]-r[0],z[1]-r[1]);r=z;c=pk;if(d>=30)break}return r};
+  const endW=new Map([[sb.i,sb.t*sb.l],[sb.j,(1-sb.t)*sb.l]]);let bestT=1e18,via=null;
+  while(H.length){const[dd,k]=pop();if(dd>(dist.get(k)??1e18)||dd>=bestT)continue;const n=node.get(k);if(endW.has(n)&&dd+endW.get(n)<bestT){bestT=dd+endW.get(n);via=k}
+   if(dd>cut)break;const q=P[n],z=behind(k),iu=q[0]-z[0],iv=q[1]-z[1],il=Math.hypot(iu,iv);
+   const pk=prev.get(k),pn=pk===S0?-1:node.get(pk);
+   for(const[m,l,rw]of E[n]){if(m===pn||rw&&back(n,m))continue;let w=l*(rw?rwW:1)*(pen&&pen.has(m+'>'+n)?400:1)*(AVOID&&AVOID.has(m)?1e4:1)*(NORW&&RWN.has(m)?1e6:1);
+    if(il>5){const ou=P[m][0]-q[0],ov=P[m][1]-q[1],ol=Math.hypot(ou,ov)||1,c=(iu*ou+iv*ov)/(il*ol);if(c<-.17)w+=c<-.6?2500:700}
+    push(m+'<'+n,m,dd+w,k)}}
+  if(via===null)return null;const ns=[],ids=[];for(let k=via;k!==S0&&k!==undefined;k=prev.get(k)){ns.push(P[node.get(k)]);ids.push(node.get(k))}ns.reverse();ids.reverse();if(used)for(let k=1;k<ids.length;k++)used.push(ids[k-1]+'>'+ids[k]);return[sa.p,...ns,sb.p]};
  /* straighten out little jogs, taking a short cut only where it stays within tol of a centreline */
  const pull=(path,tol)=>{const ok=(p,q)=>{const l=Math.hypot(q[0]-p[0],q[1]-p[1]),n=Math.ceil(l/4);for(let k=1;k<n;k++){const s_=snap([p[0]+(q[0]-p[0])*k/n,p[1]+(q[1]-p[1])*k/n],tol+1);if(!s_||s_.d>tol)return false}return true};
   const out=[path[0]];for(let i=0;i<path.length-1;){let j=path.length-1;while(j>i+1&&!ok(path[i],path[j]))j--;out.push(path[j]);i=j}return out};
@@ -1781,7 +1840,7 @@ const TAXI=DET.taxi.map(t=>({lane:t[0],ref:t[1],p:dq(t[2]),w:t[0]?15:23}));
  const round=(path,r)=>{if(path.length<3)return path;const out=[path[0]];
   for(let i=1;i<path.length-1;i++){const a=path[i-1],b=path[i],c=path[i+1],l1=Math.hypot(b[0]-a[0],b[1]-a[1]),l2=Math.hypot(c[0]-b[0],c[1]-b[1]),k=Math.min(r,l1*.45,l2*.45);
    if(k<1){out.push(b);continue}const p=[b[0]+(a[0]-b[0])*k/l1,b[1]+(a[1]-b[1])*k/l1],q=[b[0]+(c[0]-b[0])*k/l2,b[1]+(c[1]-b[1])*k/l2];
-   for(let t=0;t<=1.001;t+=.25){const s=1-t;out.push([s*s*p[0]+2*s*t*b[0]+t*t*q[0],s*s*p[1]+2*s*t*b[1]+t*t*q[1]])}}
+   for(let t=0;t<=1.001;t+=.125){const s=1-t;out.push([s*s*p[0]+2*s*t*b[0]+t*t*q[0],s*s*p[1]+2*s*t*b[1]+t*t*q[1]])}}
   out.push(path[path.length-1]);return out};
  /* live planes: from where one is drawn to its newest report (both normally on the pavement already) */
  routeGround=(a,b)=>{const sa=snap(a),sb=snap(b);if(!sa||!sb)return null;const d=Math.hypot(b[0]-a[0],b[1]-a[1]);
@@ -1802,15 +1861,28 @@ const TAXI=DET.taxi.map(t=>({lane:t[0],ref:t[1],p:dq(t[2]),w:t[0]?15:23}));
   if(lg.avoid){AVOID=new Set();for(let i=0;i<P.length;i++)for(const q of lg.avoid)if(Math.abs(P[i][0]-q[0])<45&&Math.abs(P[i][1]-q[1])<45&&Math.hypot(P[i][0]-q[0],P[i][1]-q[1])<45)AVOID.add(i)}
   /* only a runway crossing or a line-up goes onto a runway; any other taxi route keeps off them */
   NORW=!lineUp&&!lg.cross&&!RWN.has(sa.i)&&!RWN.has(sa.j);
-  const used=[],mid=net(sa,sb,lineUp?1.5:8,1e9,pen,used);AVOID=null;NORW=false;if(!mid)return null;lg.edges=used;for(const e of used){const[x,y]=e.split('>');if(!theirs.has(y+'>'+x))mine.add(e)}
+  DIRU=lg.afterRoll||0;
+  const used=[],mid=net(sa,sb,lineUp?1.5:8,1e9,pen,used);AVOID=null;NORW=false;DIRU=0;if(!mid)return null;lg.edges=used;for(const e of used){const[x,y]=e.split('>');if(!theirs.has(y+'>'+x))mine.add(e)}
   const path=[a,...mid];if(!snapEnd)path.push(b);
   const d=Math.hypot(b[0]-a[0],b[1]-a[1]);if(plen(path)>d*3+900)return null;
-  return round(pull(path,6),14)}
+  return round(pull(path,6),28)}
  /* two planes nose to nose on a taxiway: send one another way round, avoiding the spot where the other stands */
  replanTaxi=(p,o)=>{const lg=p.legs[p.li];if(!lg||!lg.taxi||lg.rev||lg.cross||lg.hold||/^(Parking|Lining)/.test(lg.label))return false;
-  const a=[p.u,p.v],b=lg.pts[lg.pts.length-1],tmp={label:lg.label,kind:lg.kind,avoid:[[o.u,o.v]]},path=routeTaxi(a,b,false,tmp);if(!path)return false;
+  const a=[p.u,p.v],b=lg.pts[lg.pts.length-1],tmp={label:lg.label,kind:lg.kind,avoid:[[o.u,o.v]],afterRoll:lg.afterRoll},path=routeTaxi(a,b,false,tmp);if(!path)return false;
   let d=0;for(let k=1;k<path.length;k++){d+=Math.hypot(path[k][0]-path[k-1][0],path[k][1]-path[k-1][1]);if(d>25&&Math.hypot(path[k][0]-o.u,path[k][1]-o.v)<40)return false}
   lg.pts=path;const L=[0];for(let k=1;k<path.length;k++)L.push(L[k-1]+Math.hypot(path[k][0]-path[k-1][0],path[k][1]-path[k-1][1]));lg.L=L;lg.len=L[L.length-1];lg.edges=tmp.edges;lg.clr=true;p.s=0;return true};
+ /* where a landing plane turns off: the real exit nearest the spot the flat map picks, on the terminal side, and
+    never so early that the roll is cut short. An exit angled the way the plane is rolling (a high speed exit) is
+    preferred, as pilots do. */
+ const EXITS=new Map();
+ exitAt=(A,ex,avoidU)=>{const k=A.name;if(!EXITS.has(k)){const L=[];
+   for(const n of RWN){if(Math.abs(P[n][1]-A.V)>6)continue;for(const[m,,rw]of E[n]){if(rw)continue;const dv=P[m][1]-P[n][1],du=P[m][0]-P[n][0];
+    /* follow the exit a little way to see where it goes: off toward the terminal side, not onto the far side of the field */
+    if(dv<4)continue;L.push({u:P[n][0],fwd:du*A.d/Math.hypot(du,dv)})}}
+   EXITS.set(k,L)}
+  let best=null;for(const e of EXITS.get(k)){if(A.d*(e.u-A.T)<1350)continue;if(avoidU!=null&&Math.abs(e.u-avoidU)<150)continue;
+   const sc=Math.abs(e.u-ex)-(e.fwd>.3?250:0);if(!best||sc<best.sc)best={sc,u:e.u}}
+  return best?best.u:ex};
  /* the planes already on the field when the page opened were laid out before this existed */
  for(const p of planes)if(!p.live&&p.legs&&p.legs.length){fitTaxi(p.legs);const lg=p.legs[p.li];if(lg)p.s=Math.min(p.s,lg.len)}}
 
