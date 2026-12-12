@@ -58,7 +58,15 @@ s0 = next(i for i, l in enumerate(lines) if l.strip() == "seed=11;")
 s1 = next(i for i, l in enumerate(lines) if l.startswith("const SHORE="))
 core = "\n".join(lines[start:end] + ["/* scenery shared with the 2D map */"] + lines[s0:s1 + 1])
 three = (root / "src" / "3d.src.html").read_text()
-detail = (root / "src" / "detail.json").read_text().replace("<", "\\u003c")
+# coordinate lists go in as differences from the point before (the page adds them back up), which gzips far smaller
+_det = json.loads((root / "src" / "detail.json").read_text())
+DZ = {"aero": -1, "apron": -1, "bridge": -1, "park": -1, "water": -1, "wet": -1, "grass": -1, "rail": -1, "pool": -1,
+      "chain": 3, "taxi": 2, "stand": 1, "bldg": 2, "road": 3, "wood": 1, "land": 1, "pitch": 1, "stream": 1, "pier": 1}
+def _dz(f):
+    return f[:2] + [f[i] - f[i - 2] for i in range(2, len(f))]
+for _k, _j in DZ.items():
+    _det[_k] = [_dz(e) if _j < 0 else e[:_j] + [_dz(e[_j])] + e[_j + 1:] for e in _det[_k]]
+detail = json.dumps({"z": DZ, **_det}, separators=(",", ":")).replace("<", "\\u003c")
 three = three.replace("__CORE__", core, 1).replace("__DATA__", data, 1).replace("__DETAIL__", detail, 1)
 i = three.rindex("</body>")
 three = three[:i] + guide + three[i:]

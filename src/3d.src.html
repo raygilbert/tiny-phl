@@ -13,6 +13,11 @@
 <meta name="twitter:card" content="summary">
 <meta name="twitter:title" content="Tiny PHL 3D">
 <meta name="twitter:description" content="A live 3D model of Philadelphia International Airport (PHL): planes, runways, SEPTA trains and live KPHL weather.">
+<!-- start fetching three.js straight away, not after the whole page has arrived (the import map has to come before the preloads) -->
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/controls/OrbitControls.js">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/utils/BufferGeometryUtils.js">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -224,7 +229,6 @@ function noGL(){const m=document.getElementById('loadmsg');if(m)m.innerHTML='Thi
 setTimeout(()=>{if(document.getElementById('loading')&&!window.__tiny3d)noGL()},20000);
 addEventListener('error',e=>{if(!window.__tiny3d)noGL()});
 </script>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
@@ -313,6 +317,8 @@ const landMat=groundVary(mat('#ffffff',{map:landTex,color:'#c8d4b0'}),{big:900,a
 const marshMat=groundVary(mat('#ffffff',{map:marshTex}),{big:300,small:30,amt:.45,warm:'#b9a86a',cool:'#3f6a3a'});
 /* Detail from OpenStreetMap (c) OpenStreetMap contributors, ODbL: built by tools/build-detail.py into src/detail.json. */
 const DET=JSON.parse('__DETAIL__');
+/* build.py stores each coordinate list as differences from the point before (DET.z says which lists, and where in each entry), so add them back up */
+for(const k in DET.z){const j=DET.z[k];for(const e of DET[k]){const f=j<0?e:e[j];for(let i=2;i<f.length;i++)f[i]+=f[i-2]}}
 const dq=f=>{const r=[];for(let i=0;i<f.length;i+=2)r.push([f[i]/2,f[i+1]/2]);if(r.length>2&&r[0][0]===r[r.length-1][0]&&r[0][1]===r[r.length-1][1])r.pop();return r};
 function flatMerged(list,y,m,{receive=true}={}){const gs=[];for(const pts of list){if(pts.length<3)continue;const g=new THREE.ShapeGeometry(shapeOf(pts));g.rotateX(-Math.PI/2);g.translate(0,y,0);gs.push(g.index?g.toNonIndexed():g)}if(!gs.length)return null;const me=new THREE.Mesh(mergeGeometries(gs),m);me.receiveShadow=receive;scene.add(me);return me}
 /* the river beyond the mapped area; inside it, the mapped land and water take over */
@@ -417,11 +423,11 @@ const TAXI=DET.taxi.map(t=>({lane:t[0],ref:t[1],p:dq(t[2]),w:t[0]?15:23}));
    if(best.t<=0||best.t>=1){link(i,best.t<=0?best.a_:best.b_,1,0);continue}
    const j=id(best.x);link(j,best.a_,1,rw);link(j,best.b_,1,rw);link(i,j,1,0)}}
  /* a coarse grid of segments for finding the nearest one quickly */
- const G=new Map(),C=120,gk=(x,y)=>Math.floor(x/C)+','+Math.floor(y/C);
+ const G=new Map(),C=120,gk=(x,y)=>Math.floor(x/C)*65536+Math.floor(y/C);
  for(const sg of seg){const a=P[sg[0]],b=P[sg[1]],n=Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/(C/2))+1,seen=new Set();
   for(let k=0;k<=n;k++){const g=gk(a[0]+(b[0]-a[0])*k/n,a[1]+(b[1]-a[1])*k/n);if(seen.has(g))continue;seen.add(g);if(!G.has(g))G.set(g,[]);G.get(g).push(sg)}}
  const snap=(q,max=40)=>{let best=null;const cx=Math.floor(q[0]/C),cy=Math.floor(q[1]/C),R=Math.ceil(max/C);
-  for(let x=cx-R;x<=cx+R;x++)for(let y=cy-R;y<=cy+R;y++)for(const sg of G.get(x+','+y)||[]){const a=P[sg[0]],b=P[sg[1]],dx=b[0]-a[0],dy=b[1]-a[1],l2=dx*dx+dy*dy||1,
+  for(let x=cx-R;x<=cx+R;x++)for(let y=cy-R;y<=cy+R;y++)for(const sg of G.get(x*65536+y)||[]){const a=P[sg[0]],b=P[sg[1]],dx=b[0]-a[0],dy=b[1]-a[1],l2=dx*dx+dy*dy||1,
    t=clamp(((q[0]-a[0])*dx+(q[1]-a[1])*dy)/l2,0,1),px=a[0]+dx*t,py=a[1]+dy*t,d=Math.hypot(q[0]-px,q[1]-py);if(!best||d<best.d)best={d,i:sg[0],j:sg[1],t,p:[px,py],l:Math.sqrt(l2)}}
   return best&&best.d<max?best:null};
  /* snap for the far end of a leg that stops short of a runway (a hold before crossing it): the nearest taxiway
@@ -430,7 +436,7 @@ const TAXI=DET.taxi.map(t=>({lane:t[0],ref:t[1],p:dq(t[2]),w:t[0]?15:23}));
    return s>-100&&s<L+100&&Math.abs((-(q[0]-r.a[0])*dv+(q[1]-r.a[1])*du)/L)<300});
   if(!near.length)return snap(q,max);const side=(r,z)=>Math.sign(-(z[0]-r.a[0])*(r.b[1]-r.a[1])+(z[1]-r.a[1])*(r.b[0]-r.a[0]));
   let best=null;const cx=Math.floor(q[0]/C),cy=Math.floor(q[1]/C),R=Math.ceil(max/C);
-  for(let x=cx-R;x<=cx+R;x++)for(let y=cy-R;y<=cy+R;y++)for(const sg of G.get(x+','+y)||[]){if(RWZ.has(sg[0])||RWZ.has(sg[1]))continue;
+  for(let x=cx-R;x<=cx+R;x++)for(let y=cy-R;y<=cy+R;y++)for(const sg of G.get(x*65536+y)||[]){if(RWZ.has(sg[0])||RWZ.has(sg[1]))continue;
    const a=P[sg[0]],b=P[sg[1]];if(near.some(r=>side(r,a)!==side(r,q)||side(r,b)!==side(r,q)))continue;const dx=b[0]-a[0],dy=b[1]-a[1],l2=dx*dx+dy*dy||1,
    t=clamp(((q[0]-a[0])*dx+(q[1]-a[1])*dy)/l2,0,1),px=a[0]+dx*t,py=a[1]+dy*t,d=Math.hypot(q[0]-px,q[1]-py);if(!best||d<best.d)best={d,i:sg[0],j:sg[1],t,p:[px,py],l:Math.sqrt(l2)}}
   return best&&best.d<max?best:snap(q,max)};
@@ -441,7 +447,7 @@ const TAXI=DET.taxi.map(t=>({lane:t[0],ref:t[1],p:dq(t[2]),w:t[0]?15:23}));
  const clear=(p,q)=>{const n=Math.ceil(Math.hypot(q[0]-p[0],q[1]-p[1])/5);for(let k=1;k<n;k++)if(!onPave([p[0]+(q[0]-p[0])*k/n,p[1]+(q[1]-p[1])*k/n]))return false;return true};
  /* the nearest point on the network that a straight drive from q reaches without crossing grass (for gates) */
  const snapClear=(q,max)=>{const cx=Math.floor(q[0]/C),cy=Math.floor(q[1]/C),R=Math.ceil(max/C),cand=[],seen=new Set();
-  for(let x=cx-R;x<=cx+R;x++)for(let y=cy-R;y<=cy+R;y++)for(const sg of G.get(x+','+y)||[]){if(seen.has(sg))continue;seen.add(sg);const a=P[sg[0]],b=P[sg[1]],dx=b[0]-a[0],dy=b[1]-a[1],l2=dx*dx+dy*dy||1,
+  for(let x=cx-R;x<=cx+R;x++)for(let y=cy-R;y<=cy+R;y++)for(const sg of G.get(x*65536+y)||[]){if(seen.has(sg))continue;seen.add(sg);const a=P[sg[0]],b=P[sg[1]],dx=b[0]-a[0],dy=b[1]-a[1],l2=dx*dx+dy*dy||1,
    t=clamp(((q[0]-a[0])*dx+(q[1]-a[1])*dy)/l2,0,1),px=a[0]+dx*t,py=a[1]+dy*t,d=Math.hypot(q[0]-px,q[1]-py);if(d<max)cand.push({d,i:sg[0],j:sg[1],t,p:[px,py],l:Math.sqrt(l2)})}
   cand.sort((a,b)=>a.d-b.d);for(const c of cand.slice(0,40))if(c.d<2||clear(q,c.p))return c;return cand[0]||null};
  const plen=p=>{let L=0;for(let i=1;i<p.length;i++)L+=Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]);return L};
@@ -452,13 +458,15 @@ const TAXI=DET.taxi.map(t=>({lane:t[0],ref:t[1],p:dq(t[2]),w:t[0]?15:23}));
     like that, and ATC routes it the long way round instead where there is one. */
  const net=(sa,sb,rwW,cut,pen,used)=>{
   if((sa.i===sb.i&&sa.j===sb.j)||(sa.i===sb.j&&sa.j===sb.i))return[sa.p,sb.p];
-  const dist=new Map(),prev=new Map(),node=new Map(),H=[];const push=(k,n,dd,f)=>{if(dd<(dist.get(k)??1e18)){dist.set(k,dd);prev.set(k,f);node.set(k,n);H.push([dd,k]);let c=H.length-1;while(c){const q=(c-1)>>1;if(H[q][0]<=H[c][0])break;[H[q],H[c]]=[H[c],H[q]];c=q}}};
+  /* states are numbered: node m reached from node n is m*M+n+1 (n=-1 for the start), the start itself is -1 */
+  const M=P.length+1,S0=-1,nodeOf=k=>k<0?-1:Math.floor(k/M);
+  let penN=null;if(pen){penN=new Set();for(const e of pen){const x=e.indexOf('>');penN.add((+e.slice(0,x))*M+(+e.slice(x+1)))}}
+  const dist=new Map(),prev=new Map(),H=[];const push=(k,dd,f)=>{if(dd<(dist.get(k)??1e18)){dist.set(k,dd);prev.set(k,f);H.push([dd,k]);let c=H.length-1;while(c){const q=(c-1)>>1;if(H[q][0]<=H[c][0])break;[H[q],H[c]]=[H[c],H[q]];c=q}}};
   const pop=()=>{const top=H[0],last=H.pop();if(H.length){H[0]=last;let c=0;for(;;){const l=2*c+1,r=l+1;let m=c;if(l<H.length&&H[l][0]<H[m][0])m=l;if(r<H.length&&H[r][0]<H[m][0])m=r;if(m===c)break;[H[m],H[c]]=[H[c],H[m]];c=m}}return top};
   /* DIRU: a plane that has just landed keeps rolling the way it landed until it turns off; it never turns round on the runway */
   const back=(n,m)=>DIRU&&RWN.has(n)&&RWN.has(m)&&(P[m][0]-P[n][0])*DIRU<-.5;
-  const S0='s';node.set(S0,-1);
-  if(!(DIRU&&RWN.has(sa.i)&&(P[sa.i][0]-sa.p[0])*DIRU<-1))push(sa.i+'<s',sa.i,sa.t*sa.l,S0);if(!(DIRU&&RWN.has(sa.j)&&(P[sa.j][0]-sa.p[0])*DIRU<-1))push(sa.j+'<s',sa.j,(1-sa.t)*sa.l,S0);
-  const at=k=>k===S0?sa.p:P[node.get(k)];
+  if(!(DIRU&&RWN.has(sa.i)&&(P[sa.i][0]-sa.p[0])*DIRU<-1))push(sa.i*M,sa.t*sa.l,S0);if(!(DIRU&&RWN.has(sa.j)&&(P[sa.j][0]-sa.p[0])*DIRU<-1))push(sa.j*M,(1-sa.t)*sa.l,S0);
+  const at=k=>k===S0?sa.p:P[nodeOf(k)];
   /* the point about 30 m back along the way the plane came */
   const behind=k=>{const q=at(k);let c=k,d=0,r=q;for(let g=0;g<12&&c!==S0;g++){const pk=prev.get(c);if(pk===undefined)break;const z=at(pk);d+=Math.hypot(z[0]-r[0],z[1]-r[1]);r=z;c=pk;if(d>=30)break}return r};
   /* runway points (on the centreline, or taxiway points on the runway's pavement: RWZ) an ordinary taxi route may use: only where it starts or ends, and, for a plane that has just
@@ -466,15 +474,19 @@ const TAXI=DET.taxi.map(t=>({lane:t[0],ref:t[1],p:dq(t[2]),w:t[0]?15:23}));
   const okRw=m=>m===sa.i||m===sa.j||m===sb.i||m===sb.j||DIRU&&(RWN.has(m)?Math.abs(P[m][1]-sa.p[1])<8:P[m][1]-sa.p[1]>-8&&P[m][1]-sa.p[1]<45);
   /* and it reaches its end along the runway the same way, not by turning back to it */
   const endW=new Map([[sb.i,sb.t*sb.l],[sb.j,(1-sb.t)*sb.l]].filter(([n])=>!(DIRU&&RWN.has(n)&&(sb.p[0]-P[n][0])*DIRU<-1)));let bestT=1e18,via=null;
-  while(H.length){const[dd,k]=pop();if(dd>(dist.get(k)??1e18)||dd>=bestT)continue;const n=node.get(k);if(endW.has(n)&&dd+endW.get(n)<bestT){bestT=dd+endW.get(n);via=k}
+  while(H.length){const[dd,k]=pop();if(dd>(dist.get(k)??1e18)||dd>=bestT)continue;const n=nodeOf(k);if(endW.has(n)&&dd+endW.get(n)<bestT){bestT=dd+endW.get(n);via=k}
    if(dd>cut)break;const q=P[n],z=behind(k),iu=q[0]-z[0],iv=q[1]-z[1],il=Math.hypot(iu,iv);
-   const pk=prev.get(k),pn=pk===S0?-1:node.get(pk);
-   for(const[m,l,rw]of E[n]){if(m===pn||rw&&back(n,m))continue;let w=l*(rw?rwW:1)*(pen&&pen.has(m+'>'+n)?400:1)*(AVOID&&AVOID.has(m)?1e4:1)+(NORW&&(RWN.has(m)||RWZ.has(m))&&!okRw(m)?1e8:0);
+   const pk=prev.get(k),pn=nodeOf(pk);
+   for(const[m,l,rw]of E[n]){if(m===pn||rw&&back(n,m))continue;let w=l*(rw?rwW:1)*(penN&&penN.has(m*M+n)?400:1)*(AVOID&&AVOID.has(m)?1e4:1)+(NORW&&(RWN.has(m)||RWZ.has(m))&&!okRw(m)?1e8:0);
     if(il>5){const ou=P[m][0]-q[0],ov=P[m][1]-q[1],ol=Math.hypot(ou,ov)||1,c=(iu*ou+iv*ov)/(il*ol);if(c<-.17)w+=c<-.6?2500:700}
-    push(m+'<'+n,m,dd+w,k)}}
-  if(via===null)return null;const ns=[],ids=[];for(let k=via;k!==S0&&k!==undefined;k=prev.get(k)){ns.push(P[node.get(k)]);ids.push(node.get(k))}ns.reverse();ids.reverse();if(used)for(let k=1;k<ids.length;k++)used.push(ids[k-1]+'>'+ids[k]);return[sa.p,...ns,sb.p]};
+    push(m*M+n+1,dd+w,k)}}
+  if(via===null)return null;const ns=[],ids=[];for(let k=via;k!==S0&&k!==undefined;k=prev.get(k)){ns.push(P[nodeOf(k)]);ids.push(nodeOf(k))}ns.reverse();ids.reverse();if(used)for(let k=1;k<ids.length;k++)used.push(ids[k-1]+'>'+ids[k]);return[sa.p,...ns,sb.p]};
  /* straighten out little jogs, taking a short cut only where it stays within tol of a centreline */
- const pull=(path,tol)=>{const ok=(p,q)=>{const l=Math.hypot(q[0]-p[0],q[1]-p[1]),n=Math.ceil(l/4);for(let k=1;k<n;k++){const s_=snap([p[0]+(q[0]-p[0])*k/n,p[1]+(q[1]-p[1])*k/n],tol+1);if(!s_||s_.d>tol)return false}return true};
+ /* is there a centreline within tol of (x,y)? the same test as snap(q,tol+1).d<=tol, stopping at the first one found */
+ const near=(x,y,tol)=>{const cx=Math.floor(x/C),cy=Math.floor(y/C),R=Math.ceil((tol+1)/C);
+  for(let gx=cx-R;gx<=cx+R;gx++)for(let gy=cy-R;gy<=cy+R;gy++){const L_=G.get(gx*65536+gy);if(!L_)continue;for(const sg of L_){const a=P[sg[0]],b=P[sg[1]],dx=b[0]-a[0],dy=b[1]-a[1],l2=dx*dx+dy*dy||1,
+   t=clamp(((x-a[0])*dx+(y-a[1])*dy)/l2,0,1);if(Math.hypot(x-(a[0]+dx*t),y-(a[1]+dy*t))<=tol)return true}}return false};
+ const pull=(path,tol)=>{const ok=(p,q)=>{const l=Math.hypot(q[0]-p[0],q[1]-p[1]),n=Math.ceil(l/4);for(let k=1;k<n;k++){if(!near(p[0]+(q[0]-p[0])*k/n,p[1]+(q[1]-p[1])*k/n,tol))return false}return true};
   const out=[path[0]];for(let i=0;i<path.length-1;){let j=path.length-1;while(j>i+1&&!ok(path[i],path[j]))j--;out.push(path[j]);i=j}return out};
  /* round each corner with a short curve that stays close to the centreline, so a plane turns rather than pivots */
  const round=(path,r)=>{if(path.length<3)return path;const out=[path[0]];
@@ -905,10 +917,17 @@ const holiEdge=(a,b,z,pal,k0=0,ice=false,z2=z)=>{const L=Math.hypot(b[0]-a[0],b[
   if(cls===0&&r<.35){let cx=0,cy=0;for(const p of pts){cx+=p[0];cy+=p[1]}HOMES.push([cx/pts.length,cy/pts.length,H])}}
  for(const k in W)if(W[k].length){const me=new THREE.Mesh(mergeGeometries(W[k]),facMat[k]);me.castShadow=me.receiveShadow=true;scene.add(me)}
  for(const[l,m]of[[roofs,bldgRoof],[pitch,roofPitch]])if(l.length){const me=new THREE.Mesh(mergeGeometries(l),m);me.castShadow=me.receiveShadow=true;scene.add(me)}}
+/* the city-wide instanced lots (trees, rooftop plant) are cut into 1.5 km tiles, so the camera and each shadow pass
+   skip the tiles out of view instead of drawing every tree in the city every frame */
+function addTiled(m,TILE=1500){const G=new Map(),M=new THREE.Matrix4(),c=new THREE.Color();
+ for(let i=0;i<m.count;i++){m.getMatrixAt(i,M);const k=Math.floor(M.elements[12]/TILE)*4096+Math.floor(M.elements[14]/TILE);let a=G.get(k);if(!a)G.set(k,a=[]);a.push(i)}
+ for(const ids of G.values()){const t=new THREE.InstancedMesh(m.geometry,m.material,ids.length);
+  ids.forEach((i,j)=>{m.getMatrixAt(i,M);t.setMatrixAt(j,M);if(m.instanceColor){m.getColorAt(i,c);t.setColorAt(j,c)}});
+  t.castShadow=m.castShadow;t.receiveShadow=m.receiveShadow;t.computeBoundingSphere();scene.add(t)}}
 /* rooftop plant, chimneys and skylights, all instanced */
 {const M=new THREE.Matrix4(),q=new THREE.Quaternion(),S=new THREE.Vector3(),T=new THREE.Vector3(),up=new THREE.Vector3(0,1,0);
  const unit=mergeGeometries([vc(new THREE.BoxGeometry(1,1,1).translate(0,.5,0),[.86,.87,.88]),vc(new THREE.CylinderGeometry(.18,.18,.06,12).translate(.22,1.03,0),[.35,.36,.38]),vc(new THREE.CylinderGeometry(.18,.18,.06,12).translate(-.22,1.03,0),[.35,.36,.38])]);
- if(ROOFTOP.length){const m=new THREE.InstancedMesh(unit,paintMat,ROOFTOP.length);ROOFTOP.forEach(([x,y,z,a,r],i)=>{T.set(x,z,-y);q.setFromAxisAngle(up,a);const big=r<.25;S.set(big?6+r*12:1.6+r*3,big?2.2:1+r*.8,big?3+r*6:1.4+r*2);M.compose(T,q,S);m.setMatrixAt(i,M)});m.castShadow=true;scene.add(m)}
+ if(ROOFTOP.length){const m=new THREE.InstancedMesh(unit,paintMat,ROOFTOP.length);ROOFTOP.forEach(([x,y,z,a,r],i)=>{T.set(x,z,-y);q.setFromAxisAngle(up,a);const big=r<.25;S.set(big?6+r*12:1.6+r*3,big?2.2:1+r*.8,big?3+r*6:1.4+r*2);M.compose(T,q,S);m.setMatrixAt(i,M)});m.castShadow=true;addTiled(m)}
  if(CHIMNEY.length){const m=new THREE.InstancedMesh(new THREE.BoxGeometry(.9,2.2,.9).translate(0,1.1,0),mat('#8a5a4a'),CHIMNEY.length);CHIMNEY.forEach(([x,y,z,a],i)=>{T.set(x,y,z);q.setFromAxisAngle(up,a);S.set(1,1,1);M.compose(T,q,S);m.setMatrixAt(i,M)});m.castShadow=true;scene.add(m)}
  if(SKY.length){const m=new THREE.InstancedMesh(new THREE.BoxGeometry(5,.5,2.2).translate(0,.25,0),new THREE.MeshStandardMaterial({color:'#c8dbe6',roughness:.2,metalness:.3,emissive:'#ffe9c4',emissiveIntensity:0}),SKY.length);NIGHTMATS.push([m.material,.5]);SKY.forEach(([x,y,z,a],i)=>{T.set(x,z,-y);q.setFromAxisAngle(up,a);S.set(1,1,1);M.compose(T,q,S);m.setMatrixAt(i,M)});scene.add(m)}}
 /* fuel and storage tanks along the river */
@@ -947,7 +966,7 @@ const MASK=(()=>{const S=4;let u0=1e9,u1=-1e9,v0=1e9,v1=-1e9;for(const p of BBOX
    if(kind){T.set(p[0],s*1.3,-p[1]);S.set(s*.75,s*1.15,s*.75)}else{T.set(p[0],s*1.55,-p[1]);S.set(s,s*.85,s)}M.compose(T,q,S);cm.setMatrixAt(i,M);
    const c=C((kind?firs:greens)[Math.floor(trnd()*(kind?firs:greens).length)]).multiplyScalar(.85+trnd()*.3);cm.setColorAt(i,c);
    T.set(p[0],0,-p[1]);S.set(s*.9,kind?s*.7:s*1.1,s*.9);M.compose(T,q,S);tm.setMatrixAt(i,M)});
-  cm.castShadow=true;cm.receiveShadow=true;scene.add(cm);scene.add(tm)}
+  cm.castShadow=true;cm.receiveShadow=true;addTiled(cm);addTiled(tm)}
  window.__treeCount=pts.length}
 /* ---------- truck trailers backed up to the warehouse docks ---------- */
 {const tr=[];for(const b of DET.bldg){if(b[0]!==1)continue;const pts=dq(b[2]);let A=0;for(let i=0;i<pts.length;i++){const a=pts[i],c=pts[(i+1)%pts.length];A+=a[0]*c[1]-c[0]*a[1]}if(Math.abs(A)/2<1800)continue;
@@ -2315,10 +2334,26 @@ function liveryMats(p,g){
  if(g.finB){const fc=document.createElement('canvas');fc.width=256;fc.height=256;const F=finPainter(fc.getContext('2d'),256,256,g.finB);lv.fin(F,v);const ft=new THREE.CanvasTexture(fc);ft.colorSpace=THREE.SRGBColorSpace;ft.anisotropy=MAXANI;out.fin=new THREE.MeshStandardMaterial({map:ft,roughness:.38,metalness:.1})}
  else out.fin=new THREE.MeshStandardMaterial({color:lv.base,roughness:.4});
  out.brand=br;matCache[key]=out;return out}
+const SHADE_MAT=new THREE.MeshBasicMaterial({colorWrite:false,depthWrite:false,visible:false});
+if(renderer){const r0=renderer.shadowMap.render.bind(renderer.shadowMap);renderer.shadowMap.render=(...a)=>{SHADE_MAT.visible=true;try{r0(...a)}finally{SHADE_MAT.visible=false}}}
+/* lights that only show at night (windows, street and apron lights, glows) sit at opacity 0 by day but would still be drawn;
+   every couple of seconds this gathers the see-through, non-depth-writing materials, and each frame a material at 0 is skipped.
+   Things that set their own opacity just before they draw (the stadium glows) are left alone, or they could never come back. */
+let unlitList=[],unlitAt=0;
+function hideUnlit(){if(--unlitAt<=0){unlitAt=120;const S=new Set();const own=new Set();scene.traverse(o=>{if(!(o.isMesh||o.isPoints||o.isSprite||o.isLine))return;const ms=Array.isArray(o.material)?o.material:[o.material];
+  if(o.onBeforeRender!==THREE.Object3D.prototype.onBeforeRender){ms.forEach(m=>own.add(m));return}
+  for(const m of ms)if(m&&m.transparent&&!m.depthWrite&&!m.isShaderMaterial)S.add(m)});own.forEach(m=>S.delete(m));
+  for(const m of unlitList)if(!S.has(m))m.visible=true;unlitList=[...S]}
+ for(const m of unlitList)m.visible=m.opacity>0}
 function buildPlane(p){
  const g=planeGeos(p.type),lv=liveryMats(p,g),grp=new THREE.Group(),inner=new THREE.Group();
- const add=(geo,m,sh=true)=>{if(!geo)return null;const x=new THREE.Mesh(geo,m);x.castShadow=sh;inner.add(x);return x};
- add(g.body,lv.body);add(g.cab,lv.body);add(g.wings,g.o.k==='heli'?lv.body:wingMat);add(g.fin,lv.fin);add(g.eng,lv.eng);add(g.wl,lv.wl);add(g.dark,darkMat,false);add(g.lamp,new THREE.MeshBasicMaterial({color:'#ff9a1f'}),false);add(g.disc,discMat,false);
+ const add=(geo,m,sh=false)=>{if(!geo)return null;const x=new THREE.Mesh(geo,m);x.castShadow=sh;inner.add(x);return x};
+ add(g.body,lv.body);add(g.cab,lv.body);add(g.wings,g.o.k==='heli'?lv.body:wingMat);add(g.fin,lv.fin);add(g.eng,lv.eng);add(g.wl,lv.wl);
+ /* the shadow comes from one merged copy of the plane's shape, drawn only while the sun's shadow map is made (its material
+    is switched on just for that), so each plane costs one shadow draw instead of six; the coloured parts above cast none */
+ if(!g.shade)g.shade=mergeGeometries([g.body,g.cab,g.wings,g.fin,g.eng,g.wl].filter(Boolean).map(x=>{const n=new THREE.BufferGeometry();n.setAttribute('position',x.attributes.position);if(x.index)n.setIndex(x.index);return n.index?n.toNonIndexed():n}));
+ add(g.shade,SHADE_MAT,true);
+ add(g.dark,darkMat,false);add(g.lamp,new THREE.MeshBasicMaterial({color:'#ff9a1f'}),false);add(g.disc,discMat,false);
  const gr=add(g.gear,gearMat,false)||new THREE.Object3D();let rotor=null;if(g.blades){rotor=add(g.blades,darkMat,false);rotor.position.set(...g.rotorAt)}
  inner.position.y=g.lift;grp.add(inner);grp.rotation.order='YZX';grp.userData={p,g,gear:gr,rotor,inner,pitch:0,bank:0,prevAlt:p.alt||0,prevH:p.h||0};scene.add(grp);return grp}
 
@@ -2714,7 +2749,7 @@ const ghosts=[];
 /* fading a plane in or out: its meshes get their own see-through copies of the shared materials while it fades, and the shared ones back once it is solid again */
 function fadeMats(m,f){return Array.isArray(m)?m.map(f):f(m)}
 function objFade(o,a){const ud=o.userData;if(a>=1&&!ud.faded)return;ud.faded=a<1;
- o.traverse(m=>{if(!m.isMesh)return;const U=m.userData;
+ o.traverse(m=>{if(!m.isMesh)return;if(m.material===SHADE_MAT){m.castShadow=a>.6;return}const U=m.userData;
   if(!U.om){if(a>=1)return;U.om=m.material;U.cs=m.castShadow;m.material=fadeMats(m.material,x=>{const c=x.clone();c.transparent=true;c.depthWrite=false;return c})}
   if(a>=1){fadeMats(m.material,x=>x.dispose());m.material=U.om;m.castShadow=U.cs;delete U.om;return}
   const om=U.om;if(Array.isArray(m.material))m.material.forEach((x,i)=>x.opacity=a*(om[i].opacity??1));else m.material.opacity=a*(om.opacity??1);m.castShadow=U.cs&&a>.6})}
@@ -2939,7 +2974,7 @@ function frame(now){
  moon.position.copy(MOON.dir).multiplyScalar(6000).add(controls.target);
  {const md=MOON.dir,S=1150;moonDisc.position.copy(camera.position).addScaledVector(md,45000);moonDisc.quaternion.copy(camera.quaternion);moonDisc.scale.setScalar(S*3);
   const b=md.clone().negate(),u=new THREE.Vector3(0,1,0).applyQuaternion(camera.quaternion),r=new THREE.Vector3().crossVectors(u,b).normalize();u.crossVectors(b,r);moonU.mR.value.copy(r);moonU.mU.value.copy(u);moonU.mB.value.copy(b);}
- for(const d of radarDish)d.rotation.y=SIMT*1.2;renderer.render(scene,camera);
+ for(const d of radarDish)d.rotation.y=SIMT*1.2;hideUnlit();renderer.render(scene,camera);
  updateLabels();
  if(camMode==='cockpit'&&(ckT+=dt)>.04){ckT=0;ckUpd()}
  if((uiT+=dt)>.5){uiT=0;updateSel();updateList();document.getElementById('clock').innerHTML='PHL <b>'+new Date(simNow()).toLocaleTimeString('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit'})+'</b>'}

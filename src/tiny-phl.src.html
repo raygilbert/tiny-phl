@@ -348,7 +348,7 @@ function depRw(){const r=FLOW.dep.find(x=>RWY[x]&&!rwClosed(x));return RWY[r||de
 const otherEnd=n=>({'27R':'9L','9L':'27R','27L':'9R','9R':'27L'})[n];
 const smooth=pts=>{let p=pts;for(let k=0;k<2;k++){const q=[p[0]];for(let i=0;i<p.length-1;i++){const a=p[i],b=p[i+1];q.push([a[0]*.75+b[0]*.25,a[1]*.75+b[1]*.25],[a[0]*.25+b[0]*.75,a[1]*.25+b[1]*.75])}q.push(p[p.length-1]);p=q}return p};
 const leg=(pts,o)=>{const L=[0];for(let i=1;i<pts.length;i++)L.push(L[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));return Object.assign({pts,L,len:L[L.length-1]},o)};
-const legPos=(lg,s)=>{s=clamp(s,0,lg.len);let i=1;while(i<lg.L.length-1&&lg.L[i]<s)i++;const t=(s-lg.L[i-1])/((lg.L[i]-lg.L[i-1])||1),a=lg.pts[i-1],b=lg.pts[i];return[lerp(a[0],b[0],t),lerp(a[1],b[1],t),Math.atan2(b[1]-a[1],b[0]-a[0])]};
+const legPos=(lg,s)=>{s=clamp(s,0,lg.len);const L_=lg.L;let i=1,hi=L_.length-1;while(i<hi){const m=(i+hi)>>1;if(L_[m]<s)i=m+1;else hi=m}const t=(s-lg.L[i-1])/((lg.L[i]-lg.L[i-1])||1),a=lg.pts[i-1],b=lg.pts[i];return[lerp(a[0],b[0],t),lerp(a[1],b[1],t),Math.atan2(b[1]-a[1],b[0]-a[0])]};
 
 const tname=g=>g.cargo?'the UPS ramp, stand '+g.n:'gate '+g.ref+', '+g.pier.name;
 /* The 3D view knows the real taxiways, so there routeTaxi re-draws each simulated taxi leg along them: the legs above
@@ -688,7 +688,7 @@ const pLen=p=>{const t=TYPES[p.type]||[0,38,36];return Math.max(t[1],t[2]||0)};/
 function routePts(p){const out=[];let d=0,li=p.li,s=p.s;
  while(li<p.legs.length&&!p.legs[li].taxi&&!p.legs[li].roll){d+=p.legs[li].len-s;li++;s=0}
  while(li<p.legs.length&&d<SEP_FAR){const lg=p.legs[li];if(!lg||!(lg.taxi||lg.roll))break;
-  for(let x=s;x<lg.len&&d+(x-s)<=SEP_FAR;x+=10){const q=legPos(lg,x);out.push([q[0],q[1],d+x-s])}
+  {const L=lg.L,n=L.length-1;let i=1;for(let x=s;x<lg.len&&d+(x-s)<=SEP_FAR;x+=10){const xs=clamp(x,0,lg.len);while(i<n&&L[i]<xs)i++;const t=(xs-L[i-1])/((L[i]-L[i-1])||1),a=lg.pts[i-1],b=lg.pts[i];out.push([lerp(a[0],b[0],t),lerp(a[1],b[1],t),d+x-s])}}
   d+=lg.len-s;li++;s=0}
  const lg=p.legs[li-1];if(out.length&&lg&&(lg.taxi||lg.roll)){const q=legPos(lg,lg.len);out.push([q[0],q[1],d])}
  return out}
@@ -706,7 +706,7 @@ function separate(){
   /* a plane rolling out after landing counts as on the ground: it slows to a stop behind anything in its way */
   const ground=(lg.taxi||lg.roll)&&p.alt<=3;if(!ground&&p.kind!=='arr')continue;
   p.A=routePts(p);if(!p.A.length)continue;p.ground=ground;p.limX=Infinity;p.why=null;
-  const H=new Map();p.A.forEach((t,k)=>{const c=cellK(t[0],t[1]);if(!H.has(c))H.set(c,[]);H.get(c).push(k)});p.H=H;G.push(p)}
+  const H=new Map();let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;p.A.forEach((t,k)=>{const c=cellK(t[0],t[1]);if(!H.has(c))H.set(c,[]);H.get(c).push(k);if(t[0]<x0)x0=t[0];if(t[0]>x1)x1=t[0];if(t[1]<y0)y0=t[1];if(t[1]>y1)y1=t[1]});p.H=H;p.bb=[x0-SEP_C,x1+SEP_C,y0-SEP_C,y1+SEP_C];G.push(p)}
  const live=new Set();
  for(let i=0;i<G.length;i++)for(let j=i+1;j<G.length;j++){const p=G[i],q=G[j];if(!p.ground&&!q.ground)continue;
   const gap=(pLen(p)+pLen(q))/2+12;
@@ -715,9 +715,10 @@ function separate(){
    const rr=Math.max(SEP_C,pLen(b)/2+8);for(const t of a.A){if(t[2]>SEP_NEAR)break;if(Math.abs(t[0]-b.u)<rr&&Math.abs(t[1]-b.v)<rr&&Math.hypot(t[0]-b.u,t[1]-b.v)<rr){if(t[2]<15&&((b.u-a.u)*fx+(b.v-a.v)*fy)<=0)break;if(t[2]-gap<a.limX){a.limX=t[2]-gap;a.why=['on',b.id,Math.round(t[2])]}break}}}
   /* where the two routes first meet */
   let mp=-1,mq=-1,ip=0,iq=0;
-  for(const t of p.A){const cx=Math.floor(t[0]/SEP_C),cy=Math.floor(t[1]/SEP_C);let best=-1;
+  if(p.bb[0]>q.bb[1]-SEP_C||q.bb[0]>p.bb[1]-SEP_C||p.bb[2]>q.bb[3]-SEP_C||q.bb[2]>p.bb[3]-SEP_C)continue;
+  for(let ti=0;ti<p.A.length;ti++){const t=p.A[ti];const cx=Math.floor(t[0]/SEP_C),cy=Math.floor(t[1]/SEP_C);let best=-1;
    for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){const L=q.H.get((cx+dx)*65536+cy+dy);if(!L)continue;for(const k of L){const r=q.A[k];if((best<0||k<best)&&Math.hypot(t[0]-r[0],t[1]-r[1])<SEP_C)best=k}}
-   if(best>=0){mp=t[2];mq=q.A[best][2];ip=p.A.indexOf(t);iq=best;break}}
+   if(best>=0){mp=t[2];mq=q.A[best][2];ip=ti;iq=best;break}}
   if(mp<0)continue;
   /* do the two routes run the same way where they meet, or at each other? */
   const dir=(A,k)=>{const a=A[Math.max(0,k-1)],b=A[Math.min(A.length-1,k+2)];return[b[0]-a[0],b[1]-a[1]]};const dp=dir(p.A,ip),dq=dir(q.A,iq),opp=dp[0]*dq[0]+dp[1]*dq[1]<-.3*Math.hypot(...dp)*Math.hypot(...dq);
@@ -1769,8 +1770,15 @@ function lightBowl(l,S){const N=S.N,st=cam.z>.25?2:4,tc=S.cl||(S.cl=STCOL[S.kind
  let gr=l.createRadialGradient(x,yy,0,x,yy,rr);gr.addColorStop(0,'rgba(255,248,230,.5)');gr.addColorStop(1,'rgba(255,248,230,0)');l.fillStyle=gr;l.fillRect(x-rr,yy-rr,rr*2,rr*2);
  const r2=rr*1.25;gr=l.createRadialGradient(x,yy,rr*.35,x,yy,r2);gr.addColorStop(0,'rgba('+tc+',.32)');gr.addColorStop(1,'rgba('+tc+',0)');l.fillStyle=gr;l.fillRect(x-r2,yy-r2,r2*2,r2*2)}
 let STPILL=[];
+/* The still map (and the night lights) are drawn into offscreen canvases a margin larger than the view, then copied in at an
+   offset each frame, so following a plane or dragging the map only shifts the copy. They are redrawn only on a zoom or resize,
+   when the view leaves the margin, or when something on them changes (dirty). The lights are drawn only when it is dark. */
+const SM=()=>Math.round(Math.min(160,Math.max(W,H)*.2));let S0=null,LOK=false;
 function drawStatic(){
- stat.width=cv.width;stat.height=cv.height;lights.width=cv.width;lights.height=cv.height;
+ const M=SM(),W0=W,H0=H;W=W0+2*M;H=H0+2*M;try{drawStatic0()}finally{W=W0;H=H0}S0={u:cam.u,v:cam.v,z:cam.z,M,W,H,DPR};LOK=false;dirty=false}
+function drawLights(){const M=S0.M,W0=W,H0=H,cu=cam.u,cv_=cam.v;W=W0+2*M;H=H0+2*M;cam.u=S0.u;cam.v=S0.v;try{drawLights0()}finally{W=W0;H=H0;cam.u=cu;cam.v=cv_}LOK=true}
+function drawStatic0(){
+ {const w=Math.round(W*DPR),h=Math.round(H*DPR);if(stat.width!==w||stat.height!==h){stat.width=w;stat.height=h}}
  const c=sc;c.setTransform(DPR,0,0,DPR,0,0);
  c.fillStyle='#b9b2a3';c.fillRect(0,0,W,H);
  // neighborhood rowhomes north of the airport
@@ -1880,7 +1888,9 @@ function drawStatic(){
    for(let k=0;k<44;k++){const y=4.5+(1-Math.sqrt(rn()))*25,r=10.6*(1-(y-3)/29),px=x+(rn()*2-1)*r*.85*z,py=sy(v,y);c.fillStyle=OC[k%6];c.beginPath();c.arc(px,py,Math.max(.8,.5*z),0,7);c.fill();c.fillStyle='rgba(255,255,255,.7)';c.beginPath();c.arc(px-.18*z,py-.18*z,Math.max(.3,.16*z),0,7);c.fill()}}
   /* the star */
   const st=sy(v,33.7),sr=Math.max(2.2,2.5*z);c.fillStyle='#e8bc3c';c.strokeStyle='#8a6a14';c.lineWidth=Math.max(.5,.2*z);c.beginPath();for(let k=0;k<10;k++){const a=-Math.PI/2+k*Math.PI/5,rr=k%2?sr*.42:sr;c.lineTo(x+Math.cos(a)*rr,st+Math.sin(a)*rr)}c.closePath();c.fill();c.stroke()}
- // night lights layer
+}
+function drawLights0(){
+ {const w=Math.round(W*DPR),h=Math.round(H*DPR);if(lights.width!==w||lights.height!==h){lights.width=w;lights.height=h}}
  const l=lc;l.setTransform(DPR,0,0,DPR,0,0);l.clearRect(0,0,W,H);
  for(const r of RW){if(rwShut(r))continue;const dx=r.b[0]-r.a[0],dy=r.b[1]-r.a[1],L=Math.hypot(dx,dy);for(let s=0;s<=L;s+=60){for(const side of[1,-1]){const u=r.a[0]+dx*s/L-dy/L*r.w/2*side,v=r.a[1]+dy*s/L+dx/L*r.w/2*side;glow(l,sx(u),sy(v),'255,246,214',1.6)}}
   for(const e of[r.a,r.b])for(let k=-3;k<=3;k++)glow(l,sx(e[0]-dy/L*k*8),sy(e[1]+dx/L*k*8),'90,255,120',1.6)}
@@ -1901,7 +1911,6 @@ function drawStatic(){
  {const LK=LOTS2.map((_,i)=>lotK(i));for(const q of LOTLIGHTS){l.globalAlpha=.3+.7*(LK[q[2]]||0);glow(l,sx(q[0]),sy(q[1],18),'255,215,160',1)}l.globalAlpha=1;
   /* a few of the cars with their lights on, coming and going */
   if(cam.z>.35)for(const q of CARS2){if(q[2]>=LK[q[3]]*.07)continue;glow(l,sx(q[0]),sy(q[1],1),q[5]?'255,250,225':'255,60,50',.5*Math.min(1,cam.z))}}
- dirty=false;
 }
 function glow(c,x,y,rgb,r){if(x<-5||x>W+5||y<-5||y>H+5)return;c.fillStyle='rgba('+rgb+',.95)';c.beginPath();c.arc(x,y,r,0,7);c.fill();c.fillStyle='rgba('+rgb+',.18)';c.beginPath();c.arc(x,y,r*3.2,0,7);c.fill()}
 const rwShut=r=>[r.le,r.he].some(x=>FLOW.closed.includes(String(x).replace(/^0/,'')));
@@ -1932,8 +1941,10 @@ function planeShape(c,ty,body,wing,tail,stripe,shadow){
 }
 
 function render(now){
- if(dirty)drawStatic();
- ctx.setTransform(1,0,0,1,0,0);ctx.drawImage(stat,0,0);
+ let ox,oy;const off=()=>{ox=Math.round((S0.M+(cam.u-S0.u)*cam.z)*DPR);oy=Math.round((S0.M-(cam.v-S0.v)*cam.z*K)*DPR)};
+ if(!dirty&&S0&&S0.z===cam.z&&S0.DPR===DPR&&S0.W===W&&S0.H===H){off();if(ox<0||oy<0||ox>2*S0.M*DPR||oy>2*S0.M*DPR)dirty=true}else dirty=true;
+ if(dirty){drawStatic();off()}
+ ctx.setTransform(1,0,0,1,0,0);ctx.drawImage(stat,-ox,-oy);
  const night=nightFactor();
  // trains
  TR=trains();
@@ -1983,7 +1994,7 @@ function render(now){
   setT(ctx,E.u,E.v,E.alt,hc,hs,sc);drawEagle2D(ctx,E,false);
   if(sel===E){ctx.setTransform(1,0,0,1,0,0);ctx.strokeStyle='#ffcc00';ctx.lineWidth=2*DPR;ctx.beginPath();ctx.arc(sx(E.u)*DPR,sy(E.v,E.alt)*DPR,spx*.6*DPR,0,7);ctx.stroke()}}
  ctx.setTransform(1,0,0,1,0,0);
- if(night>0){ctx.fillStyle='rgba(8,16,40,'+(.6*night)+')';ctx.fillRect(0,0,cv.width,cv.height);ctx.globalAlpha=night;ctx.globalCompositeOperation='lighter';ctx.drawImage(lights,0,0);ctx.globalCompositeOperation='source-over';
+ if(night>0){ctx.fillStyle='rgba(8,16,40,'+(.6*night)+')';ctx.fillRect(0,0,cv.width,cv.height);ctx.globalAlpha=night;ctx.globalCompositeOperation='lighter';if(!LOK)drawLights();ctx.drawImage(lights,-ox,-oy);ctx.globalCompositeOperation='source-over';
   ctx.setTransform(DPR,0,0,DPR,0,0);const blink=SIMT%1.2<.15;
   for(const p of planes.concat(GH2)){const ty=TYPES[p.type]||TYPES.A320,c=Math.cos(p.h),s=Math.sin(p.h),hs=ty[2]/2*ps,x=sx(p.u),y=sy(p.v,p.alt),fa=pA(p,now);if(fa<=0)continue;ctx.globalAlpha=night*fa;
    glow(ctx,sx(p.u-s*hs),sy(p.v+c*hs,p.alt),'255,60,60',1.3);glow(ctx,sx(p.u+s*hs),sy(p.v-c*hs,p.alt),'60,255,110',1.3);if(blink)glow(ctx,x,y,'255,40,40',1.6);
@@ -2055,7 +2066,7 @@ document.getElementById('phanBtn').onclick=()=>{const P=phanGo();sel=P;follow=tr
 field.addEventListener('wheel',e=>{e.preventDefault();const r=cv.getBoundingClientRect();zoomAt(Math.exp(-e.deltaY*.0015),e.clientX-r.left,e.clientY-r.top)},{passive:false});
 let drag=null;
 cv.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,u:cam.u,v:cam.v,moved:false};cv.setPointerCapture(e.pointerId)});
-cv.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.hypot(dx,dy)>5){drag.moved=true;field.classList.add('drag');follow=false}if(drag.moved){cam.u=drag.u-dx/cam.z;cam.v=drag.v+dy/(cam.z*K);dirty=true}});
+cv.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.hypot(dx,dy)>5){drag.moved=true;field.classList.add('drag');follow=false}if(drag.moved){cam.u=drag.u-dx/cam.z;cam.v=drag.v+dy/(cam.z*K)}});
 cv.addEventListener('pointermove',e=>{if(drag)return;const r=cv.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,hit=STPILL.some(P=>x>=P.x0&&x<=P.x1&&y>=P.y0&&y<=P.y1);if(hit!==(cv.style.cursor==='pointer'))cv.style.cursor=hit?'pointer':''});
 cv.addEventListener('pointerup',e=>{field.classList.remove('drag');if(drag&&!drag.moved){const r=cv.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;let best=null,bd=22;
  const pt=STPILL.find(P=>x>=P.x0&&x<=P.x1&&y>=P.y0&&y<=P.y1);if(pt){follow=false;if(pt.S){cam.z=clamp(Math.min(W,H)*.32/(pt.S.r||150),.6,2.2);cam.u=pt.S.u;cam.v=pt.S.v}else{cam.z=Math.max(cam.z,.4);cam.u=pt.g.u;cam.v=pt.g.v}dirty=true;drag=null;return}
@@ -2074,7 +2085,7 @@ let last=performance.now(),acc=0,uiT=0;
 const FADE_IN=1500,FADE_OUT=2500,GH2=[];let PREV2=new Set();
 function ghostStep(dt,now){const cur=new Set(planes);for(const p of PREV2)if(!cur.has(p)&&!p._gt){p._gt=now;GH2.push(p)}PREV2=cur;
  for(let i=GH2.length-1;i>=0;i--){const p=GH2[i];if(now-p._gt>FADE_OUT){GH2.splice(i,1);continue}const v=p.alt>2?Math.max(p.spd||0,70):(p.spd||0);p.u+=Math.cos(p.h)*v*dt;p.v+=Math.sin(p.h)*v*dt;if(p.alt>2)p.alt+=(p.vs||(p.kind==='dep'?8:0))*dt}
- if(GH2.length)dirty=true}
+ }
 const pA=(p,now)=>p._gt?clamp(1-(now-p._gt)/FADE_OUT,0,1):clamp((now-(p._b??=now))/FADE_IN,0,1);
 function frame(now){
  const dt=Math.min(.1,(now-last)/1000);last=now;
@@ -2083,7 +2094,7 @@ function frame(now){
  phanStep(dt*speed);if(sel&&sel.phan&&sel!==PHAN){sel=null;follow=false;showSel()}
  eagleStep(dt*speed);if(sel&&sel.eagle&&sel!==EAGLE){sel=null;follow=false;showSel()}
  shipStep(dt*speed);ghostStep(dt*(mode==='sim'?speed:1),now);
- if(follow&&sel&&(sel===PHAN||sel===EAGLE||!sel.train&&planes.includes(sel))){const tv=sel.v+((sel===PHAN||sel===EAGLE)&&sel.alt?sel.alt*LIFT/K:0),nu=lerp(cam.u,sel.u,.08),nv=lerp(cam.v,tv,.08);if(Math.abs(nu-cam.u)>.3||Math.abs(nv-cam.v)>.3){cam.u=nu;cam.v=nv;dirty=true}}
+ if(follow&&sel&&(sel===PHAN||sel===EAGLE||!sel.train&&planes.includes(sel))){const tv=sel.v+((sel===PHAN||sel===EAGLE)&&sel.alt?sel.alt*LIFT/K:0),nu=lerp(cam.u,sel.u,.08),nv=lerp(cam.v,tv,.08);if(Math.abs(nu-cam.u)>.3||Math.abs(nv-cam.v)>.3){cam.u=nu;cam.v=nv}}
  if(W&&H)render(now);
  if((uiT+=dt)>.5){uiT=0;updateSel();updateList();
   document.getElementById('clock').innerHTML='PHL <b>'+new Date(simNow()).toLocaleTimeString('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit'})+'</b>'}
