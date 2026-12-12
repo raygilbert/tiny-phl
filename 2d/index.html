@@ -148,15 +148,15 @@ dialog.attr .x{position:absolute;top:10px;right:10px;font:600 14px/1 var(--cond)
  <strong>Trains:</strong> SEPTA Airport Line positions estimated from SEPTA's published GTFS timetable.
  <strong>ATIS:</strong> runways in use from <a href="https://atis.info/">atis.info</a>.
  <strong>Weather:</strong> KPHL METAR from <a href="https://www.weather.gov/">weather.gov</a> and <a href="https://aviationweather.gov/">aviationweather.gov</a> (NOAA).
- <strong>Planes:</strong> live ADS-B from <a href="https://adsb.lol/">adsb.lol</a>, <a href="https://airplanes.live/">airplanes.live</a>, <a href="https://adsb.fi/">adsb.fi</a> or <a href="https://opensky-network.org/">The OpenSky Network</a>, whichever answers our small relay, otherwise simulated from typical PHL airlines and runway use.
+ <strong>Planes:</strong> simulated from typical PHL airlines and runway use, or a recording of real ADS-B traffic from <a href="https://adsb.lol/">adsb.lol</a>, <a href="https://airplanes.live/">airplanes.live</a>, <a href="https://adsb.fi/">adsb.fi</a> and <a href="https://opensky-network.org/">The OpenSky Network</a>. The live feed is paused for now because the free feeds are too patchy.
 </footer>
 
 <dialog class="attr" id="attr" aria-labelledby="attrH">
  <button class="x" id="attrX" aria-label="Close">Close</button>
  <h2 id="attrH">Attribution</h2>
- <p><strong>About Tiny PHL.</strong> A little working model of Philadelphia International Airport (PHL) in Philadelphia, Pennsylvania: a flat map of the airport with planes on the runways and taxiways, SEPTA Airport Line trains, real KPHL weather and the runways in use. Planes can be live ADS-B traffic, a recording of real traffic, or simulated flights following typical PHL airlines and runway use. Inspired by <a href="https://tinysfo.com/">Tiny SFO</a> by Eliot Hertenstein; Tiny PHL is an independent version with its own code and drawings.</p>
+ <p><strong>About Tiny PHL.</strong> A little working model of Philadelphia International Airport (PHL) in Philadelphia, Pennsylvania: a flat map of the airport with planes on the runways and taxiways, SEPTA Airport Line trains, real KPHL weather and the runways in use. Planes are simulated flights or a recording of real traffic (the live feed is paused for now), with simulated flights following typical PHL airlines and runway use. Inspired by <a href="https://tinysfo.com/">Tiny SFO</a> by Eliot Hertenstein; Tiny PHL is an independent version with its own code and drawings.</p>
  <dl>
-  <dt>Aircraft</dt><dd>Live ADS-B positions from <a href="https://adsb.lol/">adsb.lol</a>, <a href="https://airplanes.live/">airplanes.live</a>, <a href="https://adsb.fi/">adsb.fi</a> and <a href="https://opensky-network.org/">The OpenSky Network</a>, whichever answers our small relay. When none answer, the planes are simulated.</dd>
+  <dt>Aircraft</dt><dd>Simulated flights, or recorded ADS-B positions from <a href="https://adsb.lol/">adsb.lol</a>, <a href="https://airplanes.live/">airplanes.live</a>, <a href="https://adsb.fi/">adsb.fi</a> and <a href="https://opensky-network.org/">The OpenSky Network</a>. The live feed is paused for now.</dd>
   <dt>ATIS</dt><dd>Runways in use, closures and weather from PHL's digital ATIS via <a href="https://atis.info/">atis.info</a>.</dd>
   <dt>Weather</dt><dd>KPHL METAR from NOAA's <a href="https://www.weather.gov/">weather.gov</a> and <a href="https://aviationweather.gov/">aviationweather.gov</a>.</dd>
   <dt>Map</dt><dd>Terminals, taxiways, buildings, roads and woods © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL).</dd>
@@ -376,6 +376,10 @@ function fitTaxi(legs){if(!routeTaxi)return legs;
  const fixed=lg=>!lg||!lg.taxi||lg.rev||lg.own||/^Parking/.test(lg.label);
  for(let i=0;i<legs.length;i++){const lg=legs[i];if(fixed(lg))continue;
   if(legs[i-1]&&legs[i-1].roll)lg.afterRoll=legs[i-1].roll.d;
+  /* a leg that ends holding short of a runway it will then cross must end on this side of it */
+  lg.preCross=!!(legs[i+1]&&legs[i+1].cross);
+  /* a plane lining up comes onto the runway already rolling the way it will take off, never turning round on it */
+  if(/^Lining up/.test(lg.label)&&legs[i+1]){const t=legs[i+1].pts;lg.rwDir=Math.sign(t[1][0]-t[0][0])}
   const pv=legs[i-1],a=pv?pv.pts[pv.pts.length-1]:lg.pts[0],b=lg.pts[lg.pts.length-1],path=routeTaxi(a,b,!fixed(legs[i+1])&&!(legs[i+1]&&legs[i+1].air),lg);
   if(!path){if(Math.hypot(lg.pts[0][0]-a[0],lg.pts[0][1]-a[1])>.5)lg.pts=[a,...lg.pts]}else lg.pts=path;
   const L=[0];for(let k=1;k<lg.pts.length;k++)L.push(L[k-1]+Math.hypot(lg.pts[k][0]-lg.pts[k-1][0],lg.pts[k][1]-lg.pts[k-1][1]));lg.L=L;lg.len=L[L.length-1];
@@ -782,7 +786,14 @@ const depQueue=(cargo=false)=>{let n=0;for(const q of planes){if(q.live||q.kind!
 /* push back only when no plane is close to, or about to taxi past, the spot behind the gate */
 /* a departure still standing at its stand, not yet pushing back: it is parked, like a plane at the gate, so it is in nobody's way */
 const atStand=p=>p.kind==='dep'&&p.li===0&&!p.begun;
+/* departures still to cross a runway on their way out: they wait to cross on the taxiway arriving planes use to
+   leave the runway they cross, and the line backs up from the far runway's queue, so one such departure on its way
+   at a time: more would fill that taxiway, arrivals could not get off the runway, and the next plane to land would
+   have to stop on the runway behind them. Tested in west flow: no fewer takeoffs an hour. */
+const crossQueue=()=>{let n=0;for(const q of planes){if(q.live||q.kind!=='dep'||q.cargo)continue;const lg=q.legs[q.li];
+ if(lg&&lg.taxi&&!lg.rev&&q.legs.slice(q.li).some(l=>l.cross))n++}return n};
 function pushBusy(p,Q,lg){if(p.cargo?depQueue(true)>=2:depQueue()>=5)return true;
+ if(!p.cargo&&p.legs.some(l=>l.cross)&&crossQueue()>=1)return true;
  /* the push swings the tail along the lane, so it needs the lane clear where it ends as well as where it meets it,
     and two pushes from neighbouring gates never swing toward each other at once */
  const E_=lg?lg.pts[lg.pts.length-1]:Q,near=(x,y,r)=>Math.hypot(x-Q[0],y-Q[1])<r||Math.hypot(x-E_[0],y-E_[1])<r;
@@ -935,7 +946,7 @@ function recFrame(){const F=rec.frames,dur=F[F.length-1].t+(rec.interval||10),e=
  return f.ac.map(a=>{const o={};rec.fields.forEach((k,i)=>{if(a[i]!=null)o[k]=a[i]});const inf=(rec.info||{})[o.hex]||[];(rec.infoFields||[]).forEach((k,i)=>{if(inf[i]!=null)o[k]=inf[i]});return o})}
 {const box=document.getElementById('srcpick');if(box){const q=new URLSearchParams(location.search);q.delete('replay');q.delete('live');const rest=q.toString();
  const tip={live:'Real planes near PHL right now, from public ADS-B feeds',sim:'Made-up flights that follow typical PHL airlines and runway use',rec:'A recorded stretch of real PHL traffic, playing on a loop'};
- for(const a of box.querySelectorAll('a')){const m=a.dataset.m,k=m==='live'?'live':m==='rec'?'replay':'';a.href=location.pathname+(k?'?'+k+(rest?'&'+rest:''):(rest?'?'+rest:''));a.title=tip[m];if(m===SRCMODE)a.setAttribute('aria-current','true')}}}
+ for(const a of box.querySelectorAll('a')){if(a.dataset.m==='live'&&SRCMODE!=='live'){a.remove();continue}/* Live is paused (patchy free feeds); ?live still opens it */const m=a.dataset.m,k=m==='live'?'live':m==='rec'?'replay':'';a.href=location.pathname+(k?'?'+k+(rest?'&'+rest:''):(rest?'?'+rest:''));a.title=tip[m];if(m===SRCMODE)a.setAttribute('aria-current','true')}}}
 /* Plane feeds, tried in order. Most free ADS-B APIs do not allow calls from a web page (no CORS),
    so the page reads them through the small Cloudflare Worker in worker/flights.js.
    Set PROXY to that Worker's address once it is deployed. */

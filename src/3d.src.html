@@ -171,7 +171,7 @@ dialog.attr .x{position:absolute;top:10px;right:10px;font:600 14px/1 var(--cond)
    <strong>Trains:</strong> estimated from SEPTA's published timetable.
    <strong>ATIS:</strong> runways in use from <a href="https://atis.info/">atis.info</a>.
    <strong>Weather:</strong> KPHL METAR from <a href="https://www.weather.gov/">weather.gov</a> (NOAA).
-   <strong>Planes:</strong> live from <a href="https://adsb.lol/">adsb.lol</a>, <a href="https://airplanes.live/">airplanes.live</a>, <a href="https://adsb.fi/">adsb.fi</a> or <a href="https://opensky-network.org/">OpenSky</a>, whichever answers, otherwise simulated.
+   <strong>Planes:</strong> simulated, or a recording of real traffic from <a href="https://adsb.lol/">adsb.lol</a>, <a href="https://airplanes.live/">airplanes.live</a>, <a href="https://adsb.fi/">adsb.fi</a> and <a href="https://opensky-network.org/">OpenSky</a>. The live feed is paused for now.
    <strong>3D:</strong> <a href="https://threejs.org/">three.js</a>. Prefer the flat map? <a href="2d/">Open the 2D version</a>.
   </div>
  </div>
@@ -179,9 +179,9 @@ dialog.attr .x{position:absolute;top:10px;right:10px;font:600 14px/1 var(--cond)
 <dialog class="attr" id="attr" aria-labelledby="attrH">
  <button class="x" id="attrX" aria-label="Close">Close</button>
  <h2 id="attrH">Attribution</h2>
- <p><strong>About Tiny PHL.</strong> A little working model of Philadelphia International Airport (PHL) in Philadelphia, Pennsylvania: a live 3D airport with planes on the runways and taxiways, SEPTA Airport Line trains on the viaduct, real KPHL weather and the runways in use. Planes can be live ADS-B traffic, a recording of real traffic, or simulated flights following typical PHL airlines and runway use. Inspired by <a href="https://tinysfo.com/">Tiny SFO</a> by Eliot Hertenstein; Tiny PHL is an independent version with its own code and models.</p>
+ <p><strong>About Tiny PHL.</strong> A little working model of Philadelphia International Airport (PHL) in Philadelphia, Pennsylvania: a live 3D airport with planes on the runways and taxiways, SEPTA Airport Line trains on the viaduct, real KPHL weather and the runways in use. Planes are simulated flights or a recording of real traffic (the live feed is paused for now), with simulated flights following typical PHL airlines and runway use. Inspired by <a href="https://tinysfo.com/">Tiny SFO</a> by Eliot Hertenstein; Tiny PHL is an independent version with its own code and models.</p>
  <dl>
-  <dt>Aircraft</dt><dd>Live ADS-B positions from <a href="https://adsb.lol/">adsb.lol</a>, <a href="https://airplanes.live/">airplanes.live</a>, <a href="https://adsb.fi/">adsb.fi</a> and <a href="https://opensky-network.org/">The OpenSky Network</a>, whichever answers our small relay. When none answer, the planes are simulated.</dd>
+  <dt>Aircraft</dt><dd>Simulated flights, or recorded ADS-B positions from <a href="https://adsb.lol/">adsb.lol</a>, <a href="https://airplanes.live/">airplanes.live</a>, <a href="https://adsb.fi/">adsb.fi</a> and <a href="https://opensky-network.org/">The OpenSky Network</a>. The live feed is paused for now.</dd>
   <dt>ATIS</dt><dd>Runways in use, closures and weather from PHL's digital ATIS via <a href="https://atis.info/">atis.info</a>.</dd>
   <dt>Weather</dt><dd>KPHL METAR from NOAA's <a href="https://www.weather.gov/">weather.gov</a> and <a href="https://aviationweather.gov/">aviationweather.gov</a>.</dd>
   <dt>Map</dt><dd>Terminals, taxiways, buildings, roads and woods © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL).</dd>
@@ -378,17 +378,34 @@ const TAXI=DET.taxi.map(t=>({lane:t[0],ref:t[1],p:dq(t[2]),w:t[0]?15:23}));
 /* The taxiway network as a graph, so a plane on the ground can be drawn following the centrelines from one report to
    the next instead of cutting across the grass. OpenStreetMap taxiways meet at shared points; each runway centreline
    is joined to every taxiway point that lies on it. */
-{const RWN=new Set(),P=[],E=[],key=new Map(),id=q=>{const k=q[0]+','+q[1];let i=key.get(k);if(i===undefined){i=P.length;P.push(q);E.push([]);key.set(k,i)}return i};
+{const RWN=new Set(),RWZ=new Set(),P=[],E=[],key=new Map(),id=q=>{const k=q[0]+','+q[1];let i=key.get(k);if(i===undefined){i=P.length;P.push(q);E.push([]);key.set(k,i)}return i};
  const seg=[],link=(i,j,w,rw)=>{if(i===j)return;const l=Math.hypot(P[j][0]-P[i][0],P[j][1]-P[i][1])*w;E[i].push([j,l,rw]);E[j].push([i,l,rw]);seg.push([i,j])};
- for(const t of TAXI)for(let i=1;i<t.p.length;i++)link(id(t.p[i-1]),id(t.p[i]),t.lane?1.15:1,0);
+ /* OpenStreetMap sometimes draws two taxiways crossing without a point they share, so a plane could not turn from
+    one onto the other there and had to go far round (once even across a runway). Add the point where they cross. */
+ const TP=TAXI.map(t=>({p:t.p,lane:t.lane}));
+ {const S=[],GG=new Map(),CE=150,ins=new Map();TP.forEach((t,ti)=>{for(let k=1;k<t.p.length;k++)S.push([ti,k])});
+  S.forEach((g,si)=>{const a=TP[g[0]].p[g[1]-1],b=TP[g[0]].p[g[1]];for(let x=Math.floor(Math.min(a[0],b[0])/CE);x<=Math.floor(Math.max(a[0],b[0])/CE);x++)
+   for(let y=Math.floor(Math.min(a[1],b[1])/CE);y<=Math.floor(Math.max(a[1],b[1])/CE);y++){const k=x+','+y;if(!GG.has(k))GG.set(k,[]);GG.get(k).push(si)}});
+  const done=new Set();for(const L of GG.values())for(let i=0;i<L.length;i++)for(let j=i+1;j<L.length;j++){const A=S[L[i]],B=S[L[j]],pk=L[i]<L[j]?L[i]+'|'+L[j]:L[j]+'|'+L[i];
+   if(done.has(pk))continue;done.add(pk);const p=TP[A[0]].p[A[1]-1],q=TP[A[0]].p[A[1]],r=TP[B[0]].p[B[1]-1],t=TP[B[0]].p[B[1]];
+   const d1=[q[0]-p[0],q[1]-p[1]],d2=[t[0]-r[0],t[1]-r[1]],den=d1[0]*d2[1]-d1[1]*d2[0];if(Math.abs(den)<1e-9)continue;
+   const ta=((r[0]-p[0])*d2[1]-(r[1]-p[1])*d2[0])/den,tb=((r[0]-p[0])*d1[1]-(r[1]-p[1])*d1[0])/den;
+   if(ta<=.001||ta>=.999||tb<=.001||tb>=.999)continue;const x=[Math.round((p[0]+d1[0]*ta)*100)/100,Math.round((p[1]+d1[1]*ta)*100)/100];
+   for(const[g,tt]of[[A,ta],[B,tb]]){const k=g[0]+','+g[1];if(!ins.has(k))ins.set(k,[]);ins.get(k).push([tt,x])}}
+  for(const[k,v]of ins){const[ti,kk]=k.split(',').map(Number);(TP[ti].ins=TP[ti].ins||new Map()).set(kk,v.sort((a,b)=>a[0]-b[0]).map(z=>z[1]))}
+  for(const t of TP)if(t.ins){const np=[t.p[0]];for(let k=1;k<t.p.length;k++){for(const x of t.ins.get(k)||[])np.push(x);np.push(t.p[k])}t.p=np;delete t.ins}}
+ for(const t of TP)for(let i=1;i<t.p.length;i++)link(id(t.p[i-1]),id(t.p[i]),t.lane?1.15:1,0);
  const n0=P.length;
  for(const r of RW){const du=r.b[0]-r.a[0],dv=r.b[1]-r.a[1],L=Math.hypot(du,dv),ux=du/L,uy=dv/L,on=[[0,id(r.a)],[L,id(r.b)]];
   for(let i=0;i<n0;i++){const x=P[i][0]-r.a[0],y=P[i][1]-r.a[1],s=x*ux+y*uy,o=Math.abs(-x*uy+y*ux);
-   if(s>0&&s<L&&o<r.w/2+4){const j=id([r.a[0]+ux*s,r.a[1]+uy*s]);on.push([s,j]);link(i,j,1,0)}}
+   if(s>0&&s<L&&o<r.w/2+4){const j=id([r.a[0]+ux*s,r.a[1]+uy*s]);on.push([s,j]);link(i,j,1,0);RWZ.add(i)}}
   /* taxiway segments that pass over the centreline without a point on it */
-  for(const t of TAXI)for(let k=1;k<t.p.length;k++){const p0=t.p[k-1],p1=t.p[k],o0=-(p0[0]-r.a[0])*uy+(p0[1]-r.a[1])*ux,o1=-(p1[0]-r.a[0])*uy+(p1[1]-r.a[1])*ux;
+  for(const t of TP)for(let k=1;k<t.p.length;k++){const p0=t.p[k-1],p1=t.p[k],o0=-(p0[0]-r.a[0])*uy+(p0[1]-r.a[1])*ux,o1=-(p1[0]-r.a[0])*uy+(p1[1]-r.a[1])*ux;
    if(o0*o1>=0||Math.abs(o0)<r.w/2+4||Math.abs(o1)<r.w/2+4)continue;const f=o0/(o0-o1),x=[p0[0]+(p1[0]-p0[0])*f,p0[1]+(p1[1]-p0[1])*f],s=(x[0]-r.a[0])*ux+(x[1]-r.a[1])*uy;
-   if(s<=0||s>=L)continue;const j=id([r.a[0]+ux*s,r.a[1]+uy*s]);on.push([s,j]);link(id(p0),j,1,0);link(id(p1),j,1,0)}
+   if(s<=0||s>=L)continue;const j=id([r.a[0]+ux*s,r.a[1]+uy*s]);on.push([s,j]);const i0=id(p0),i1=id(p1);link(i0,j,1,0);link(i1,j,1,0);
+   /* and the old straight segment across goes, so no route can cross the runway without passing the point on its
+      centreline, which is how the router knows it is crossing (and keeps ordinary taxi routes off runways) */
+   E[i0]=E[i0].filter(e=>e[0]!==i1);E[i1]=E[i1].filter(e=>e[0]!==i0);for(let q=seg.length-1;q>=0;q--){const g=seg[q];if(g[0]===i0&&g[1]===i1||g[0]===i1&&g[1]===i0)seg.splice(q,1)}}
   on.sort((a,b)=>a[0]-b[0]);for(let k=1;k<on.length;k++)link(on[k-1][1],on[k][1],1,1);for(const o of on)RWN.add(o[1])}
  /* OpenStreetMap taxiways often stop a few metres short of the one they meet, or at a runway's edge; join each loose
     end to the nearest other centreline close by */
@@ -407,6 +424,16 @@ const TAXI=DET.taxi.map(t=>({lane:t[0],ref:t[1],p:dq(t[2]),w:t[0]?15:23}));
   for(let x=cx-R;x<=cx+R;x++)for(let y=cy-R;y<=cy+R;y++)for(const sg of G.get(x+','+y)||[]){const a=P[sg[0]],b=P[sg[1]],dx=b[0]-a[0],dy=b[1]-a[1],l2=dx*dx+dy*dy||1,
    t=clamp(((q[0]-a[0])*dx+(q[1]-a[1])*dy)/l2,0,1),px=a[0]+dx*t,py=a[1]+dy*t,d=Math.hypot(q[0]-px,q[1]-py);if(!best||d<best.d)best={d,i:sg[0],j:sg[1],t,p:[px,py],l:Math.sqrt(l2)}}
   return best&&best.d<max?best:null};
+ /* snap for the far end of a leg that stops short of a runway (a hold before crossing it): the nearest taxiway
+    point on the same side of the runway, never one on a segment that reaches onto the runway or across it */
+ const snapSide=(q,max)=>{const near=RW.filter(r=>{const du=r.b[0]-r.a[0],dv=r.b[1]-r.a[1],L=Math.hypot(du,dv),s=((q[0]-r.a[0])*du+(q[1]-r.a[1])*dv)/L;
+   return s>-100&&s<L+100&&Math.abs((-(q[0]-r.a[0])*dv+(q[1]-r.a[1])*du)/L)<300});
+  if(!near.length)return snap(q,max);const side=(r,z)=>Math.sign(-(z[0]-r.a[0])*(r.b[1]-r.a[1])+(z[1]-r.a[1])*(r.b[0]-r.a[0]));
+  let best=null;const cx=Math.floor(q[0]/C),cy=Math.floor(q[1]/C),R=Math.ceil(max/C);
+  for(let x=cx-R;x<=cx+R;x++)for(let y=cy-R;y<=cy+R;y++)for(const sg of G.get(x+','+y)||[]){if(RWZ.has(sg[0])||RWZ.has(sg[1]))continue;
+   const a=P[sg[0]],b=P[sg[1]];if(near.some(r=>side(r,a)!==side(r,q)||side(r,b)!==side(r,q)))continue;const dx=b[0]-a[0],dy=b[1]-a[1],l2=dx*dx+dy*dy||1,
+   t=clamp(((q[0]-a[0])*dx+(q[1]-a[1])*dy)/l2,0,1),px=a[0]+dx*t,py=a[1]+dy*t,d=Math.hypot(q[0]-px,q[1]-py);if(!best||d<best.d)best={d,i:sg[0],j:sg[1],t,p:[px,py],l:Math.sqrt(l2)}}
+  return best&&best.d<max?best:snap(q,max)};
  /* is a point on pavement: an apron, or within a taxiway or runway */
  const PV=[...APR,...DET.apron.map(dq)].map(p=>{let a=1e9,b=1e9,c=-1e9,d=-1e9;for(const q of p){a=Math.min(a,q[0]);b=Math.min(b,q[1]);c=Math.max(c,q[0]);d=Math.max(d,q[1])}return{p,a,b,c,d}});
  const inPoly=(q,P)=>{let c=false;for(let i=0,j=P.length-1;i<P.length;j=i++){const a=P[i],b=P[j];if((a[1]>q[1])!==(b[1]>q[1])&&q[0]<(b[0]-a[0])*(q[1]-a[1])/(b[1]-a[1])+a[0])c=!c}return c};
@@ -434,11 +461,15 @@ const TAXI=DET.taxi.map(t=>({lane:t[0],ref:t[1],p:dq(t[2]),w:t[0]?15:23}));
   const at=k=>k===S0?sa.p:P[node.get(k)];
   /* the point about 30 m back along the way the plane came */
   const behind=k=>{const q=at(k);let c=k,d=0,r=q;for(let g=0;g<12&&c!==S0;g++){const pk=prev.get(c);if(pk===undefined)break;const z=at(pk);d+=Math.hypot(z[0]-r[0],z[1]-r[1]);r=z;c=pk;if(d>=30)break}return r};
-  const endW=new Map([[sb.i,sb.t*sb.l],[sb.j,(1-sb.t)*sb.l]]);let bestT=1e18,via=null;
+  /* runway points (on the centreline, or taxiway points on the runway's pavement: RWZ) an ordinary taxi route may use: only where it starts or ends, and, for a plane that has just
+     landed, the rest of the runway it is rolling along */
+  const okRw=m=>m===sa.i||m===sa.j||m===sb.i||m===sb.j||DIRU&&(RWN.has(m)?Math.abs(P[m][1]-sa.p[1])<8:P[m][1]-sa.p[1]>-8&&P[m][1]-sa.p[1]<45);
+  /* and it reaches its end along the runway the same way, not by turning back to it */
+  const endW=new Map([[sb.i,sb.t*sb.l],[sb.j,(1-sb.t)*sb.l]].filter(([n])=>!(DIRU&&RWN.has(n)&&(sb.p[0]-P[n][0])*DIRU<-1)));let bestT=1e18,via=null;
   while(H.length){const[dd,k]=pop();if(dd>(dist.get(k)??1e18)||dd>=bestT)continue;const n=node.get(k);if(endW.has(n)&&dd+endW.get(n)<bestT){bestT=dd+endW.get(n);via=k}
    if(dd>cut)break;const q=P[n],z=behind(k),iu=q[0]-z[0],iv=q[1]-z[1],il=Math.hypot(iu,iv);
    const pk=prev.get(k),pn=pk===S0?-1:node.get(pk);
-   for(const[m,l,rw]of E[n]){if(m===pn||rw&&back(n,m))continue;let w=l*(rw?rwW:1)*(pen&&pen.has(m+'>'+n)?400:1)*(AVOID&&AVOID.has(m)?1e4:1)*(NORW&&RWN.has(m)?1e6:1);
+   for(const[m,l,rw]of E[n]){if(m===pn||rw&&back(n,m))continue;let w=l*(rw?rwW:1)*(pen&&pen.has(m+'>'+n)?400:1)*(AVOID&&AVOID.has(m)?1e4:1)+(NORW&&(RWN.has(m)||RWZ.has(m))&&!okRw(m)?1e8:0);
     if(il>5){const ou=P[m][0]-q[0],ov=P[m][1]-q[1],ol=Math.hypot(ou,ov)||1,c=(iu*ou+iv*ov)/(il*ol);if(c<-.17)w+=c<-.6?2500:700}
     push(m+'<'+n,m,dd+w,k)}}
   if(via===null)return null;const ns=[],ids=[];for(let k=via;k!==S0&&k!==undefined;k=prev.get(k)){ns.push(P[node.get(k)]);ids.push(node.get(k))}ns.reverse();ids.reverse();if(used)for(let k=1;k<ids.length;k++)used.push(ids[k-1]+'>'+ids[k]);return[sa.p,...ns,sb.p]};
@@ -459,7 +490,7 @@ const TAXI=DET.taxi.map(t=>({lane:t[0],ref:t[1],p:dq(t[2]),w:t[0]?15:23}));
  /* simulated planes: a whole taxi leg, from a gate, runway exit or hold to the next; runways are only crossed or used
     to line up, not taxied along. snapEnd moves the far end onto the nearest taxiway. */
  const FLOWA=new Set(),FLOWD=new Set();
- routeTaxi=(a,b,snapEnd,lg)=>{const sa=snapClear(a,400),sb=snapEnd?snap(b,400):snapClear(b,400);if(!sa||!sb)return null;
+ routeTaxi=(a,b,snapEnd,lg)=>{const sa=snapClear(a,400),sb=snapEnd?(lg.preCross?snapSide(b,400):snap(b,400)):snapClear(b,400);if(!sa||!sb)return null;
   const lineUp=/^Lining up/.test(lg.label);
   /* keep two-way traffic apart: a taxiway another plane is about to use in the other direction costs far more, so
      where there is a parallel taxiway or another exit, arrivals and departures take different ones */
@@ -469,11 +500,15 @@ const TAXI=DET.taxi.map(t=>({lane:t[0],ref:t[1],p:dq(t[2]),w:t[0]?15:23}));
   const mine=lg.kind==='arr'?FLOWA:FLOWD,theirs=lg.kind==='arr'?FLOWD:FLOWA;for(const e of theirs)pen.add(e);
   if(lg.avoid){AVOID=new Set();for(let i=0;i<P.length;i++)for(const q of lg.avoid)if(Math.abs(P[i][0]-q[0])<45&&Math.abs(P[i][1]-q[1])<45&&Math.hypot(P[i][0]-q[0],P[i][1]-q[1])<45)AVOID.add(i)}
   /* only a runway crossing or a line-up goes onto a runway; any other taxi route keeps off them */
-  NORW=!lineUp&&!lg.cross&&!RWN.has(sa.i)&&!RWN.has(sa.j);
-  DIRU=lg.afterRoll||0;
-  const used=[],mid=net(sa,sb,lineUp?1.5:8,1e9,pen,used);AVOID=null;NORW=false;DIRU=0;if(!mid)return null;lg.edges=used;for(const e of used){const[x,y]=e.split('>');if(!theirs.has(y+'>'+x))mine.add(e)}
+  NORW=!lineUp&&!lg.cross;
+  DIRU=lg.afterRoll||lg.rwDir||0;
+  const d=Math.hypot(b[0]-a[0],b[1]-a[1]);let used=[],mid=net(sa,sb,lineUp?1.5:8,1e9,pen,used);
+  /* the one-way lanes are only a preference: where keeping to them would send the plane far out of its way (or
+     there is no way round at all), it takes the direct route instead */
+  if(!mid||plen([a,...mid])>d*3+900){used=[];mid=net(sa,sb,lineUp?1.5:8,1e9,null,used)}
+  AVOID=null;NORW=false;DIRU=0;if(!mid)return null;lg.edges=used;for(const e of used){const[x,y]=e.split('>');if(!theirs.has(y+'>'+x))mine.add(e)}
   const path=[a,...mid];if(!snapEnd)path.push(b);
-  const d=Math.hypot(b[0]-a[0],b[1]-a[1]);if(plen(path)>d*3+900)return null;
+  if(plen(path)>d*3+900)return null;
   return round(pull(path,6),28)}
  /* two planes nose to nose on a taxiway: send one another way round, avoiding the spot where the other stands */
  replanTaxi=(p,o)=>{const lg=p.legs[p.li];if(!lg||!lg.taxi||lg.rev||lg.cross||lg.hold||/^(Parking|Lining)/.test(lg.label))return false;
