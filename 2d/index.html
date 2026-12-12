@@ -1159,17 +1159,24 @@ const phanOff=P=>((P.u-P.cu)*P.nu+(P.v-P.cv)*P.nv)*P.side;
    Shells rise from around the ballpark and burst into Phillies red, white, blue and gold sparks. Positions are metres. */
 let FW=[];const FWCOL={baseball:['#e81828','#ffffff','#ff4a5c','#ffffff'],football:['#00a15c','#ffffff','#2fd17f','#ffffff']};
 const fwShow=[{acc:0},{acc:0},{acc:0}];
+/* the finale: once PHAN or LINCOLN has finished on the field and gone, the show over his stadium keeps going for
+   FIN_LEN seconds more, building to a big last volley. The 3D view and the flat map pull back to watch it if you
+   were following him. */
+let FIN=[];const FIN_LEN=22;
+function finaleGo(k){FIN=FIN.filter(f=>f.kind!==k.kind);const f=Object.assign({t:0,acc:0},k);FIN.push(f);return f}
 function fwLaunch(k,S,rate,dt){S.acc+=dt*rate;const cols=FWCOL[k.kind];
  while(S.acc>1){S.acc--;const a=Math.random()*6.283,r=30+Math.random()*(k.r||100)*.8;
   FW.push({u:k.u+Math.cos(a)*r,v:k.v+Math.sin(a)*r,a:k.h*.6,vu:(Math.random()-.5)*6,vv:(Math.random()-.5)*6,va:62+Math.random()*16,fuse:1.6+Math.random()*.8,t:0,cols,parts:null})}}
 function fwStep(dt){const P=PHAN,E=EAGLE;gameTick(dt);
  {const f=gameFw();if(f)fwLaunch(f,fwShow[2],1.7,dt);else fwShow[2].acc=0}
  if(P&&P.park){const d=Math.hypot(P.park.u-P.u,P.park.v-P.v);
-  if(P.stage==='jet'&&d<3000||P.stage==='down'||P.stage==='party'&&P.party<10.5)fwLaunch({u:P.park.u,v:P.park.v,h:P.park.h,r:100,kind:'baseball'},fwShow[0],P.stage==='party'?2.2:1.5,dt);else fwShow[0].acc=0}
+  if(P.stage==='jet'&&d<3000||P.stage==='down'||P.stage==='party'&&P.atPark)fwLaunch({u:P.park.u,v:P.park.v,h:P.park.h,r:100,kind:'baseball'},fwShow[0],P.stage==='party'?2.2:1.5,dt);else fwShow[0].acc=0}
  else fwShow[0].acc=0;
  if(E&&E.B.linc){const d=Math.hypot(E.B.u-E.u,E.B.v-E.v);
   if(E.stage==='fly'&&E.wi>=E.wp.length-2&&d<3000||E.stage==='land'||E.stage==='landed')fwLaunch({u:E.B.u,v:E.B.v,h:E.B.h,r:E.B.r,kind:'football'},fwShow[1],E.stage==='landed'?2.2:1.5,dt);else fwShow[1].acc=0}
  else fwShow[1].acc=0;
+ /* the finale keeps to real seconds whatever the speed setting, so there is time to watch it */
+ {const rdt=dt/(typeof speed!=='undefined'&&speed>1?speed:1);for(const f of FIN){f.t+=rdt;fwLaunch(f,f,f.t<FIN_LEN-5?2.6:5.5,rdt)}FIN=FIN.filter(f=>f.t<FIN_LEN)}
  for(const S of FW){S.t+=dt;
   if(!S.parts){S.va-=9.8*dt;S.u+=S.vu*dt;S.v+=S.vv*dt;S.a+=S.va*dt;
    if(S.t>S.fuse){S.parts=[];const n=64,sp=27+Math.random()*9,c1=S.cols[Math.floor(Math.random()*S.cols.length)],c2=S.cols[Math.floor(Math.random()*S.cols.length)];
@@ -1254,7 +1261,7 @@ function phanStep(dt){fwStep(dt);const P=PHAN;if(!P)return;P.t+=dt;
   else{P.spd=Math.max(1.5,Math.min(P.spd,d*.35));const tA=Math.max(0,Math.min(P.alt,(P.park.h+15)*Math.min(1,(d-12)/110)));P.vs=clamp((tA-P.alt)*1.2,-9,2);
    if(d<3&&P.alt<.4){P.alt=0;P.vs=0;P.spd=0;P.flame=0;P.stage='party';P.party=0;P.atPark=1}}
   P.alt=Math.max(0,P.alt+P.vs*dt);P.u+=Math.cos(P.h)*P.spd*dt;P.v+=Math.sin(P.h)*P.spd*dt}
- else if(P.stage==='party'){P.party+=dt;P.h+=dt*2.2;P.flame=0;if(P.party>(P.atPark?13:9)){P.stage='gone'}}
+ else if(P.stage==='party'){P.party+=dt;P.h+=dt*2.2;P.flame=0;if(P.party>(P.atPark?13:9)){P.stage='gone';if(P.atPark)P.fin=finaleGo({u:P.park.u,v:P.park.v,h:P.park.h,r:100,kind:'baseball',name:P.park.name})}}
  if(P.stage==='gone')PHAN=null}
 const phanCard=(P,fol)=>'<p class="h">Selected</p><div class="flt"><span class="tag">PHAN</span><span class="air">Big green furry fan<br>Easter egg</span></div><p class="status" id="selst">'+esc(phanStatus(P))+'</p><dl><dt>Runway</dt><dd>'+esc(P.name)+'</dd><dt>Speed</dt><dd id="selspd">'+Math.round(P.spd*2.237)+' mph</dd></dl><p class="note">A made-up tribute to Philly\u2019s favourite furry fan, not an official mascot. Press the green button to send him again.</p><div class="acts"><button class="btn" id="fol" aria-pressed="'+fol+'">Follow</button><button class="btn" id="unsel">Close</button></div>';
 const phanStatus=P=>{if(P.stage==='party')return P.atPark?'Dancing on the field at '+P.park.name+'!':'Celebrating a clean getaway past runway '+P.name;
@@ -1324,7 +1331,7 @@ function eagleStep(dt){const E=EAGLE;if(!E)return;E.t+=dt;E.st+=dt;
   E.pitch=eagTo(E.pitch,.25+(1-k)*.75,dt*3);E.sweep=eagTo(E.sweep,-.35*(1-k),dt*3);E.fa=k<.6?1:eagTo(E.fa,.3,dt*2);flapHz=k<.6?3.6:2.4;
   if(dist<1.2||E.st>25){E.stage='landed';E.st=0;E.alt=E.B.ph||0;E.spd=0;E.u=E.B.u;E.v=E.B.v}}
  else if(E.stage==='landed'){E.spd=0;E.alt=E.B.ph||0;E.legs=1;E.pitch=eagTo(E.pitch,.65,dt*2);E.sweep=eagTo(E.sweep,0,dt*2);E.fan=eagTo(E.fan,.25,dt);
-  E.fa=E.st<1.6?.8:eagTo(E.fa,0,dt*3);flapHz=2.2;if(E.st>1.6)E.fold=eagTo(E.fold,1,dt*1.6);if(E.st>(E.B.linc?13:8))E.stage='gone'}
+  E.fa=E.st<1.6?.8:eagTo(E.fa,0,dt*3);flapHz=2.2;if(E.st>1.6)E.fold=eagTo(E.fold,1,dt*1.6);if(E.st>(E.B.linc?13:8)){E.stage='gone';if(E.B.linc)E.fin=finaleGo({u:E.B.u,v:E.B.v,h:E.B.h,r:E.B.r||150,kind:'football',name:E.B.name})}}
  /* turning: limited turn rate, and the bank that a real bird needs for that turn */
  if(E.stage==='fly'||E.stage==='land'||E.stage==='takeoff'){if(!rate){const d=eagWrap(want-E.h);rate=clamp(d*.9,-.5,.5)}E.h=eagWrap(E.h+rate*dt);E.u+=Math.cos(E.h)*E.spd*dt;E.v+=Math.sin(E.h)*E.spd*dt}else rate=0;
  E.yawRate=rate;E.bank=eagTo(E.bank,E.alt>2?clamp(Math.atan(rate*E.spd/9.81),-.8,.8):0,dt*2);
@@ -1516,7 +1523,7 @@ function sndUpdate(){if(!SND||!SND_LISTEN)return;const L=SND_LISTEN(),t=SND.ctx.
 const cv=document.getElementById('cv'),ctx=cv.getContext('2d'),field=document.getElementById('field');
 let W=0,H=0,DPR=1,cam={u:0,v:0,z:.2},sel=null,follow=false,speed=1;
 const BOX=[[-1750,1650,-750,520],[-900,1400,-650,900]];
-function fit(){const b=W<700?BOX[1]:BOX[0];cam.u=(b[0]+b[1])/2;cam.v=(b[2]+b[3])/2;cam.z=Math.min(W/(b[1]-b[0]),H/((b[3]-b[2])*K));dirty=true}
+function fit(){finM=null;const b=W<700?BOX[1]:BOX[0];cam.u=(b[0]+b[1])/2;cam.v=(b[2]+b[3])/2;cam.z=Math.min(W/(b[1]-b[0]),H/((b[3]-b[2])*K));dirty=true}
 SND_LISTEN=()=>({u:cam.u,v:cam.v,h:520/cam.z,pan:(u)=>(u-cam.u)*cam.z/Math.max(200,W/2)});
 const sx=(u)=>W/2+(u-cam.u)*cam.z;
 const sy=(v,a=0)=>H/2-(v-cam.v)*cam.z*K-a*cam.z*LIFT;
@@ -2074,18 +2081,18 @@ function updateList(){
 listEl.addEventListener('pointerdown',e=>{const gb=e.target.closest('[data-go]');if(!gb)return;e.preventDefault();const m=departTrain(gb.dataset.go);if(m){sel={train:true,n:m};TR=trains();showSel()}updateList();});
 listEl.addEventListener('click',e=>{const kg=e.target.closest('[data-go]');if(kg){if(e.detail===0)kg.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));return}const li=e.target.closest('li');if(!li)return;if(li.dataset.eagle){if(EAGLE)sel=EAGLE}else if(li.dataset.phan){if(PHAN)sel=PHAN}else if(li.dataset.tr){sel={train:true,n:li.dataset.tr}}else{const p=planes.find(q=>q.id==li.dataset.id);if(p)sel=p}showSel();updateList()});
 document.querySelectorAll('.speed button').forEach(b=>b.addEventListener('click',()=>{speed=+b.dataset.s;document.querySelectorAll('.speed button').forEach(x=>x.setAttribute('aria-pressed',x===b))}));
-const zoomAt=(f,x=W/2,y=H/2)=>{const u0=cam.u+(x-W/2)/cam.z,v0=cam.v-(y-H/2)/(cam.z*K);cam.z=clamp(cam.z*f,.05,3);cam.u=u0-(x-W/2)/cam.z;cam.v=v0+(y-H/2)/(cam.z*K);dirty=true};
+const zoomAt=(f,x=W/2,y=H/2)=>{finM=null;const u0=cam.u+(x-W/2)/cam.z,v0=cam.v-(y-H/2)/(cam.z*K);cam.z=clamp(cam.z*f,.05,3);cam.u=u0-(x-W/2)/cam.z;cam.v=v0+(y-H/2)/(cam.z*K);dirty=true};
 document.getElementById('zin').onclick=()=>zoomAt(1.4);document.getElementById('zout').onclick=()=>zoomAt(1/1.4);document.getElementById('zfit').onclick=()=>{follow=false;fit()};
-rareFocus=p=>{sel=p;follow=true;if(cam.z<.45)cam.z=.45;cam.u=p.u;cam.v=p.v;dirty=true;showSel();updateList()}
-document.getElementById('eagleBtn').onclick=()=>{const E=eagleGo();sel=E;follow=true;if(cam.z<.6)cam.z=.6;cam.u=E.u;cam.v=E.v;dirty=true;showSel();updateList()};
-document.getElementById('phanBtn').onclick=()=>{const P=phanGo();sel=P;follow=true;if(cam.z<.9){const f=.9/cam.z;cam.z=.9}cam.u=P.u;cam.v=P.v;dirty=true;showSel();updateList()};
+rareFocus=p=>{finM=null;sel=p;follow=true;if(cam.z<.45)cam.z=.45;cam.u=p.u;cam.v=p.v;dirty=true;showSel();updateList()}
+document.getElementById('eagleBtn').onclick=()=>{finM=null;const E=eagleGo();sel=E;follow=true;if(cam.z<.6)cam.z=.6;cam.u=E.u;cam.v=E.v;dirty=true;showSel();updateList()};
+document.getElementById('phanBtn').onclick=()=>{finM=null;const P=phanGo();sel=P;follow=true;if(cam.z<.9){const f=.9/cam.z;cam.z=.9}cam.u=P.u;cam.v=P.v;dirty=true;showSel();updateList()};
 field.addEventListener('wheel',e=>{e.preventDefault();const r=cv.getBoundingClientRect();zoomAt(Math.exp(-e.deltaY*.0015),e.clientX-r.left,e.clientY-r.top)},{passive:false});
 let drag=null;
 cv.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,u:cam.u,v:cam.v,moved:false};cv.setPointerCapture(e.pointerId)});
-cv.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.hypot(dx,dy)>5){drag.moved=true;field.classList.add('drag');follow=false}if(drag.moved){cam.u=drag.u-dx/cam.z;cam.v=drag.v+dy/(cam.z*K)}});
+cv.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.hypot(dx,dy)>5){drag.moved=true;field.classList.add('drag');follow=false;finM=null}if(drag.moved){cam.u=drag.u-dx/cam.z;cam.v=drag.v+dy/(cam.z*K)}});
 cv.addEventListener('pointermove',e=>{if(drag)return;const r=cv.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,hit=STPILL.some(P=>x>=P.x0&&x<=P.x1&&y>=P.y0&&y<=P.y1);if(hit!==(cv.style.cursor==='pointer'))cv.style.cursor=hit?'pointer':''});
 cv.addEventListener('pointerup',e=>{field.classList.remove('drag');if(drag&&!drag.moved){const r=cv.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;let best=null,bd=22;
- const pt=STPILL.find(P=>x>=P.x0&&x<=P.x1&&y>=P.y0&&y<=P.y1);if(pt){follow=false;if(pt.S){cam.z=clamp(Math.min(W,H)*.32/(pt.S.r||150),.6,2.2);cam.u=pt.S.u;cam.v=pt.S.v}else{cam.z=Math.max(cam.z,.4);cam.u=pt.g.u;cam.v=pt.g.v}dirty=true;drag=null;return}
+ const pt=STPILL.find(P=>x>=P.x0&&x<=P.x1&&y>=P.y0&&y<=P.y1);if(pt){follow=false;finM=null;if(pt.S){cam.z=clamp(Math.min(W,H)*.32/(pt.S.r||150),.6,2.2);cam.u=pt.S.u;cam.v=pt.S.v}else{cam.z=Math.max(cam.z,.4);cam.u=pt.g.u;cam.v=pt.g.v}dirty=true;drag=null;return}
  for(const p of planes){const d=Math.hypot(sx(p.u)-x,sy(p.v,p.alt)-y);if(d<bd){bd=d;best=p}}
  for(const t of TR){const q=railAt(t.s);const d=Math.hypot(sx(q.u)-x,sy(q.v,10)-y);if(d<bd){bd=d;best={train:true,n:t.n}}}
  if(PHAN){const hp=clamp(cam.z*60,38,120),d=Math.hypot(sx(PHAN.u)-x,sy(PHAN.v,PHAN.alt||0)-hp*.5-y);if(d<Math.max(bd,hp*.5)){bd=d;best=PHAN}}
@@ -2102,13 +2109,18 @@ const FADE_IN=1500,FADE_OUT=2500,GH2=[];let PREV2=new Set();
 function ghostStep(dt,now){const cur=new Set(planes);for(const p of PREV2)if(!cur.has(p)&&!p._gt){p._gt=now;GH2.push(p)}PREV2=cur;
  for(let i=GH2.length-1;i>=0;i--){const p=GH2[i];if(now-p._gt>FADE_OUT){GH2.splice(i,1);continue}const v=p.alt>2?Math.max(p.spd||0,70):(p.spd||0);p.u+=Math.cos(p.h)*v*dt;p.v+=Math.sin(p.h)*v*dt;if(p.alt>2)p.alt+=(p.vs||(p.kind==='dep'?8:0))*dt}
  }
+/* the finale shot on the flat map: if you were following PHAN or LINCOLN when he went, glide back to a wider view of
+   his stadium with the fireworks going up over it */
+let finM=null;
+function eggGone2(x){const f=follow&&x.fin;sel=null;follow=false;showSel();if(f)finM={f,u0:cam.u,v0:cam.v,z0:cam.z,z1:clamp(cam.z*.6,.3,.6),k:0}}
 const pA=(p,now)=>p._gt?clamp(1-(now-p._gt)/FADE_OUT,0,1):clamp((now-(p._b??=now))/FADE_IN,0,1);
 function frame(now){
  const dt=Math.min(.1,(now-last)/1000);last=now;
  if(mode==='sim'){let t=dt*speed;while(t>0){const h=Math.min(.05,t);step(h);t-=h}}else liveMove(dt);
  if(mode==='sim'&&speed>1)SIMLEAD+=dt*(speed-1)*1000;SIMT+=dt*(mode==='sim'?speed:1);
- phanStep(dt*speed);if(sel&&sel.phan&&sel!==PHAN){sel=null;follow=false;showSel()}
- eagleStep(dt*speed);if(sel&&sel.eagle&&sel!==EAGLE){sel=null;follow=false;showSel()}
+ phanStep(dt*speed);if(sel&&sel.phan&&sel!==PHAN)eggGone2(sel);
+ eagleStep(dt*speed);if(sel&&sel.eagle&&sel!==EAGLE)eggGone2(sel);
+ if(finM){finM.k=Math.min(1,finM.k+dt/2.4);const k=finM.k,e=k<.5?4*k**3:1-(-2*k+2)**3/2,f=finM.f;cam.u=lerp(finM.u0,f.u,e);cam.v=lerp(finM.v0,f.v+75*LIFT/K,e);cam.z=finM.z0*(finM.z1/finM.z0)**e;dirty=true;if(k>=1)finM=null}
  shipStep(dt*speed);ghostStep(dt*(mode==='sim'?speed:1),now);
  if(follow&&sel&&(sel===PHAN||sel===EAGLE||!sel.train&&planes.includes(sel))){const tv=sel.v+((sel===PHAN||sel===EAGLE)&&sel.alt?sel.alt*LIFT/K:0),nu=lerp(cam.u,sel.u,.08),nv=lerp(cam.v,tv,.08);if(Math.abs(nu-cam.u)>.3||Math.abs(nv-cam.v)>.3){cam.u=nu;cam.v=nv}}
  if(W&&H)render(now);
@@ -2118,7 +2130,7 @@ function frame(now){
 }
 showSel();
 requestAnimationFrame(frame);
-window.__tiny={eagle:()=>EAGLE,eagleGo,planes:()=>planes,step,trains:()=>TR,cam,STN,railAt};
+window.__tiny={phan:()=>PHAN,phanGo,fin:()=>({n:FIN.length,t:FIN.map(f=>+f.t.toFixed(1)),fw:FW.length,tw:!!finM}),eagle:()=>EAGLE,eagleGo,planes:()=>planes,step,trains:()=>TR,cam,STN,railAt};
 }
 </script>
 

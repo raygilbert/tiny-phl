@@ -2531,7 +2531,7 @@ function updateSky(){const s=sunAt(new Date(simNow()+T_SHIFT)),altD=s.alt/R;cons
 let camMode='overview',follow=null,tween=null,speed=1;
 const HOME={pos:P3(1250,-1500,950),tgt:P3(0,150,0)};
 function flyTo(pos,tgt,dur=1.4){tween={p0:camera.position.clone(),t0:controls.target.clone(),p1:pos,t1:tgt,k:0,dur}}
-function setCam(m){if(m==='cockpit'&&!(sel&&isPlaneSel(sel)&&planeObj.get(sel)))return;if(camMode==='cockpit'&&m!=='cockpit'){camera.up.set(0,1,0);ckEl.classList.remove('on')}
+function setCam(m){if(finCam)finCam.mine=false;if(m==='cockpit'&&!(sel&&isPlaneSel(sel)&&planeObj.get(sel)))return;if(camMode==='cockpit'&&m!=='cockpit'){camera.up.set(0,1,0);ckEl.classList.remove('on')}
  camMode=m;TOWER.group.visible=m!=='tower';document.querySelectorAll('[data-cam]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.cam===m));controls.enabled=m!=='tower'&&m!=='cockpit';
  if(m==='cockpit'){follow=sel;tween=null;cock.yaw=cock.pitch=0;ckLastAlt=null;ckSt.vs=0;ckSt.n1=null;ckEl.classList.add('on');ckUpd();return}
  if(m==='overview'){follow=null;flyTo(HOME.pos.clone(),HOME.tgt.clone())}
@@ -2540,6 +2540,15 @@ function setCam(m){if(m==='cockpit'&&!(sel&&isPlaneSel(sel)&&planeObj.get(sel)))
  if(m==='follow'&&sel&&sel.eagle){const o=eagleObj;if(o){follow=sel;const h=o.rotation.y,back=new THREE.Vector3(-Math.cos(h),0,Math.sin(h)),side=new THREE.Vector3(Math.sin(h),0,Math.cos(h));flyTo(o.position.clone().addScaledVector(back,30).addScaledVector(side,12).add(new THREE.Vector3(0,9,0)),o.position.clone(),1.2)}return}
  if(m==='follow'&&sel&&sel.phan){const o=phanObj;if(o){follow=sel;const back=new THREE.Vector3(-Math.cos(o.rotation.y),0,Math.sin(o.rotation.y)),side=new THREE.Vector3(Math.sin(o.rotation.y),0,Math.cos(o.rotation.y));flyTo(o.position.clone().addScaledVector(back,-10).addScaledVector(side,14).add(new THREE.Vector3(0,7,0)),o.position.clone().add(new THREE.Vector3(0,4,0)),1.2)}return}
  if(m==='follow'&&sel){const o=selObj();if(o){follow=sel;const g=o.userData.g||{L:75};const back=new THREE.Vector3(-Math.cos(o.rotation.y),0,Math.sin(o.rotation.y));const d=(g.L||75)*2.6+40;flyTo(o.position.clone().addScaledVector(back,d).add(new THREE.Vector3(0,(g.L||75)*.7+14,0)),o.position.clone(),1.2)}}}
+/* the finale shot: when PHAN or LINCOLN you were following finishes on the field and goes, the camera pulls back from
+   wherever it is to a wide view of his stadium with the fireworks over it, then returns to the overview once the
+   show ends (unless you have taken the camera somewhere else by then) */
+let finCam=null;
+function eggGone(x){const f=x.fin;if(!f||!FIN.includes(f))return setCam('overview');
+ follow=null;camMode='free';document.querySelectorAll('[data-cam]').forEach(b=>b.setAttribute('aria-pressed','false'));controls.enabled=true;
+ const c=new THREE.Vector3(f.u,0,-f.v),d=camera.position.clone().sub(c);d.y=0;if(d.lengthSq()<1)d.set(1,0,1);d.normalize();
+ const R=clamp((f.r||150)*5,700,900);flyTo(c.clone().addScaledVector(d,R).add(new THREE.Vector3(0,R*.3,0)),c.clone().add(new THREE.Vector3(0,105,0)),2.6);
+ f.mine=true;finCam=f}
 const tower={yaw:0,pitch:-.15};
 /* the cockpit: the camera sits on the selected plane's flight deck and rides with it, pitch, bank and all; drag to
    glance around, and the view eases back to straight ahead */
@@ -2658,7 +2667,7 @@ canvas.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY,t:perfor
 canvas.addEventListener('pointermove',e=>{if(tdrag){const L=tdrag.L;L.yaw=tdrag.yaw-(e.clientX-tdrag.x)*.004;L.pitch=clamp(tdrag.pitch-(e.clientY-tdrag.y)*.004,L===cock?-.7:-1.2,L===cock?.6:1.25);if(L===cock)L.yaw=clamp(L.yaw,-2.2,2.2)}});
 canvas.addEventListener('pointerup',e=>{tdrag=null;if(camMode!=='cockpit'&&down&&Math.hypot(e.clientX-down.x,e.clientY-down.y)<7)pickAt(e.clientX,e.clientY);down=null});
 canvas.addEventListener('wheel',e=>{if(camMode==='tower'){e.preventDefault();camera.fov=clamp(camera.fov*(e.deltaY>0?1.08:.93),8,60);camera.updateProjectionMatrix()}},{passive:false});
-controls.addEventListener('start',()=>{if(camMode==='overview'||camMode==='spotter'){camMode='free';document.querySelectorAll('[data-cam]').forEach(b=>b.setAttribute('aria-pressed','false'))}tween=null;hideHint()});
+controls.addEventListener('start',()=>{if(finCam)finCam.mine=false;if(camMode==='overview'||camMode==='spotter'){camMode='free';document.querySelectorAll('[data-cam]').forEach(b=>b.setAttribute('aria-pressed','false'))}tween=null;hideHint()});
 let down=null;
 
 /* ---------- selection ---------- */
@@ -2867,8 +2876,9 @@ function frame(now){
  phanStep(dt*speed);phanUpdate(sdt,lastNight>0?lastNight:0);fwUpdate();gameFrame();
  eagleStep(dt*speed);eagleUpdate(dt*speed,lastNight>0?lastNight:0);
  shipStep(dt*speed);shipsUpdate(lastNight>0?lastNight:0);
- if(sel&&sel.eagle&&sel!==EAGLE){sel=null;document.querySelector('[data-cam=follow]').disabled=true;if(camMode==='follow')setCam('overview');showSel();updateList()}
- if(sel&&sel.phan&&sel!==PHAN){sel=null;document.querySelector('[data-cam=follow]').disabled=true;if(camMode==='follow')setCam('overview');showSel();updateList()}
+ if(sel&&sel.eagle&&sel!==EAGLE){const x=sel;sel=null;document.querySelector('[data-cam=follow]').disabled=true;if(camMode==='follow')eggGone(x);showSel();updateList()}
+ if(sel&&sel.phan&&sel!==PHAN){const x=sel;sel=null;document.querySelector('[data-cam=follow]').disabled=true;if(camMode==='follow')eggGone(x);showSel();updateList()}
+ if(finCam&&!FIN.includes(finCam)){if(camMode==='free'&&finCam.mine)setCam('overview');finCam=null}
  document.getElementById('speedSeg').style.display=mode==='sim'?'':'none';
  if((skyT+=dt)>2){skyT=0;updateSky()}
  if(XTREE)XTREE.tick(now/1000);alsTick(now/1000);if(typeof holiChase!=="undefined")holiChase(now/1000);
@@ -2887,8 +2897,8 @@ function frame(now){
   ud.gear.visible=p.alt<350||!!ud.g.gearFixed;if(ud.rotor)ud.rotor.rotation.y+=sdt*(p.alt>1||p.spd>2?28:6);
  }
  for(let i=ghosts.length-1;i>=0;i--){const g=ghosts[i];g.life-=g.real?dt:dt*speed;if(g.climb)g.spd=Math.min(g.spd+1.5*dt*speed,135);const o=g.o;o.position.x+=Math.cos(g.h)*g.spd*dt*speed;o.position.z-=Math.sin(g.h)*g.spd*dt*speed;o.position.y=Math.max(0,o.position.y+g.vs*dt*speed);if(g.climb)o.userData.gear.visible=false;objFade(o,clamp(g.real?g.life/2.5:g.life/(2.5*speed),0,1));if(g.life<=0){objDrop(o);ghosts.splice(i,1);if(follow&&follow.__ghost===o)setCam('overview')}}
- if(follow&&follow.phan&&follow!==PHAN)setCam('overview');
- if(follow&&follow.eagle&&follow!==EAGLE)setCam('overview');
+ if(follow&&follow.phan&&follow!==PHAN)eggGone(follow);
+ if(follow&&follow.eagle&&follow!==EAGLE)eggGone(follow);
  if(follow&&!planes.includes(follow)&&!follow.train&&!follow.phan&&!follow.eagle){const gh=ghosts.find(g=>planeObj.get(follow)===g.o);if(!gh)setCam('overview')}
  /* trains */
  /* the trains, placed from the timetable every frame */TRV=trains();
@@ -2992,7 +3002,7 @@ document.getElementById('phanBtn').addEventListener('click',()=>{const P=phanGo(
  let started=false;const once=()=>{if(!started){started=true;go()}};
  try{Promise.race([renderer.compileAsync(scene,camera),new Promise(r=>setTimeout(r,12000))]).then(once,once)}catch(e){once()}}
 rareFocus=p=>{if(camMode==='tv')return;sel=p;document.querySelector('[data-cam=follow]').disabled=false;setCam('follow');showSel();updateList()}
-window.__tiny3d={buildPlane,TYPES,stepSim:(n,h)=>{for(let i=0;i<n;i++)step(h)},rw:()=>RW.map(r=>({le:r.le,he:r.he,a:r.a,b:r.b})),cars:()=>CARS.map(c=>[...carPos(c),c.truck,c.spd]),planes:()=>planes,scene,camera,renderer,controls,setCam,trains:()=>TRV,trainCars:()=>trainPool.map(g=>g.visible?g.children.map(c=>[c.position.x,c.position.z,c.rotation.y]):[]),sel:()=>sel,pick:p=>{sel=p;showSel();updateList()},pickAt,phan:()=>PHAN,phanGo,phanObj:()=>phanObj,eagle:()=>EAGLE,eagleGo,eagleObj:()=>eagleObj,look:(a,b)=>{camMode='free';tween=null;camera.position.copy(P3(...a));controls.target.copy(P3(...b));controls.update()}};
+window.__tiny3d={buildPlane,TYPES,stepSim:(n,h)=>{for(let i=0;i<n;i++)step(h)},rw:()=>RW.map(r=>({le:r.le,he:r.he,a:r.a,b:r.b})),cars:()=>CARS.map(c=>[...carPos(c),c.truck,c.spd]),planes:()=>planes,scene,camera,renderer,controls,setCam,trains:()=>TRV,trainCars:()=>trainPool.map(g=>g.visible?g.children.map(c=>[c.position.x,c.position.z,c.rotation.y]):[]),sel:()=>sel,pick:p=>{sel=p;showSel();updateList()},pickAt,phan:()=>PHAN,fin:()=>({n:FIN.length,t:FIN.map(f=>+f.t.toFixed(1)),cam:camMode,mine:!!(finCam&&finCam.mine),fw:FW.length,FIN}),phanGo,phanObj:()=>phanObj,eagle:()=>EAGLE,eagleGo,eagleObj:()=>eagleObj,look:(a,b)=>{camMode='free';tween=null;camera.position.copy(P3(...a));controls.target.copy(P3(...b));controls.update()}};
 </script>
 </body>
 </html>
