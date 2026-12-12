@@ -2,10 +2,13 @@
 //
 // The free ADS-B feeds do not allow calls from a web page (they send no CORS
 // headers), so the page on GitHub Pages cannot read them directly. This Worker
-// asks the free feeds for aircraft near PHL, keeps the first that answers and hands
-// them to the Tiny PHL page as {src, aircraft:[...]} with the CORS header it
-// needs. Some feeds turn away or rate-limit Cloudflare's network, so it asks
-// several at once and briefly reuses its last good answer.
+// asks adsb.lol for aircraft near PHL and hands them to the Tiny PHL page as
+// {src, aircraft:[...]} with the CORS header it needs, briefly reusing its last
+// good answer.
+//
+// Only adsb.lol is asked. airplanes.live and adsb.fi answer Cloudflare's network
+// with HTTP 403, and OpenSky drops connections from cloud networks (Dec 2026), so
+// the Worker no longer calls them. To add a feed back, add it to UPSTREAMS.
 //
 // Steadier planes (optional): bind a Workers KV namespace as PLANES and add a cron
 // trigger of "*/2 * * * *". Every 2 minutes the cron asks the feeds and stores the
@@ -32,18 +35,6 @@ const LAT = 39.8721, LON = -75.2411, NM = 12;
 
 const UPSTREAMS = [
   { name: "adsb.lol", url: `https://api.adsb.lol/v2/lat/${LAT}/lon/${LON}/dist/${NM}`, pick: j => j.ac },
-  { name: "airplanes.live", url: `https://api.airplanes.live/v2/point/${LAT}/${LON}/${NM}`, pick: j => j.ac },
-  { name: "adsb.fi", url: `https://opendata.adsb.fi/api/v2/lat/${LAT}/lon/${LON}/dist/${NM}`, pick: j => j.aircraft || j.ac },
-  {
-    name: "OpenSky",
-    url: "https://opensky-network.org/api/states/all?lamin=39.75&lomin=-75.45&lamax=40.0&lomax=-75.05",
-    pick: j => (j.states || []).map(s => ({
-      hex: s[0], flight: s[1], lon: s[5], lat: s[6],
-      alt_baro: s[8] ? "ground" : (s[7] != null ? s[7] / 0.3048 : null),
-      gs: s[9] != null ? s[9] * 1.944 : 0, track: s[10],
-      baro_rate: s[11] != null ? s[11] * 196.85 : 0,
-    })),
-  },
 ];
 
 const ALLOWED_ORIGINS = [
@@ -65,7 +56,7 @@ function corsHeaders(request) {
 
 async function tryFeed(up) {
   const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), up.name === "OpenSky" ? 8000 : 6000);
+  const timer = setTimeout(() => ctl.abort(), 6000);
   try {
     const r = await fetch(up.url, {
       headers: { "User-Agent": "tiny-phl/1.0 (+https://github.com/raygilbert/tiny-phl)", "Accept": "application/json" },
@@ -85,7 +76,7 @@ async function tryFeed(up) {
 const KV_KEY = "latest";
 const KV_MAX_AGE_MS = 10 * 60 * 1000;
 
-// Ask every feed at once and return the first that answered, in the order listed.
+// Ask every feed in UPSTREAMS at once and return the first that answered, in the order listed.
 async function askFeeds() {
   const results = await Promise.all(UPSTREAMS.map(tryFeed));
   const i = results.findIndex(r => r.ok);
