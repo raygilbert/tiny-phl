@@ -2696,7 +2696,9 @@ function ckFrameArt(G){const{W,H,cx,yG,band,top,s}=G,c=document.createElement('c
  g.fillStyle='#1a1e22';g.fillRect(W*.3,0,W*.4,yT(W*.3)*.55);for(let i=0;i<14;i++){g.fillStyle=i%5===2?'#ffb84d':i%4===0?'#6dff9a':'#d9dde0';g.globalAlpha=i%3?0.35:.8;g.fillRect(W*.32+i*W*.027,yT(W*.3)*.2,W*.012,3)}g.globalAlpha=1;
  const post=(xt,wt,xb,wb)=>{const yt=yT(xt)-2,yb=yG(xb)+2;g.fillStyle=metal(xt-wt,0,xt+wt,0);g.beginPath();g.moveTo(xt-wt,yt);g.lineTo(xt+wt,yt);g.lineTo(xb+wb,yb);g.lineTo(xb-wb,yb);g.closePath();g.fill();
   g.strokeStyle='rgba(255,255,255,.14)';g.lineWidth=1;g.beginPath();g.moveTo(xt-wt+1.5,yt);g.lineTo(xb-wb+1.5,yb);g.stroke();g.strokeStyle='rgba(0,0,0,.5)';g.beginPath();g.moveTo(xt+wt-1,yt);g.lineTo(xb+wb-1,yb);g.stroke()};
- post(W/2,7,W/2,11);post(W/2-W*.34,10,W/2-W*.4,15);post(W/2+W*.34,10,W/2+W*.4,15);
+ /* only the two side posts: a real flight deck has a centre post between the front windscreens too, but it sits
+    right in the middle of the view, so it is left out here */
+ post(W/2-W*.34,10,W/2-W*.4,15);post(W/2+W*.34,10,W/2+W*.4,15);
  /* wipers parked along the bottom of the two front windscreens */
  g.strokeStyle='#0c0e10';g.lineCap='round';for(const sd of[-1,1]){const bx=W/2+sd*W*.09,by=yG(bx)-4;g.lineWidth=4;g.beginPath();g.moveTo(bx,by);g.lineTo(bx+sd*W*.2,by-H*.025);g.stroke();g.lineWidth=2;g.beginPath();g.moveTo(bx+sd*W*.02,by-1);g.lineTo(bx+sd*W*.21,by-H*.03);g.stroke()}
  /* glareshield: a padded dark coaming with a soft lit edge */
