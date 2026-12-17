@@ -1632,27 +1632,68 @@ function drawPhan2D(c,ph,party,P){const run=party<0,sw=Math.sin(ph),sit=P&&P.sit
  if(run)phanLimb(c,0,-58,nArm,20,9,false);else phanLimb(c,0,-58,-Math.PI/2-.6-Math.sin(party*11)*.25,20,9,false);
  c.restore()}
 
-/* PHAN's baggage tug and its cart of bags, seen from above, in metres with the tug's seat at 0,0 and +x forward.
-   Drawn at his size (2.5 times life) so it fits under him. A yellow airport tug with black bumpers, a dark seat,
-   an amber beacon and a steering wheel; behind it on a tow bar, a grey baggage cart piled with suitcases. */
-const TUG_BAGS=['#c8102e','#1f4ea3','#2f2f2f','#e8e2d0','#5a3a22','#2f7a3a'];
-function drawTug2D(c,T,cart){const rr=(x,y,w,h,r)=>{c.beginPath();c.roundRect?c.roundRect(x,y,w,h,r):c.rect(x,y,w,h)};
+/* PHAN's baggage tug and its cart of luggage, seen from above, in metres with the tug's seat at 0,0 and +x forward.
+   Drawn at his size (2.5 times life) so it fits under him. A glossy yellow airport tug with black and yellow hazard
+   stripes, rubber fenders over the wheels, round headlights and amber markers, a chrome grille, a padded seat, a
+   steering wheel, an exhaust stack and an amber beacon that blinks. Behind it on a tow bar, a railed baggage cart
+   piled with his silly luggage: a giant soft pretzel, a hot dog with mustard, a huge baseball, a duffel with a rubber
+   chicken poking out, a trunk covered in travel stickers, a stack of striped hat boxes, a big foam finger and a
+   shaggy green suitcase with googly eyes. The luggage jiggles as he drives. */
+function drawTug2D(c,T,cart){const rr=(x,y,w,h,r)=>{c.beginPath();c.roundRect?c.roundRect(x,y,w,h,r):c.rect(x,y,w,h)},
+  circ=(x,y,r,f)=>{c.fillStyle=f;c.beginPath();c.arc(x,y,r,0,7);c.fill()},now=performance.now()/1000,jig=Math.min(1,(T.spd||0)/4);
  if(cart){/* the cart: drawn in its own frame, so the caller puts 0,0 at its middle */
-  c.fillStyle='rgba(0,0,0,.22)';rr(-3.1,-1.8,6.6,4,.4);c.fill();
+  c.fillStyle='rgba(0,0,0,.22)';rr(-3.1,-1.8,6.8,4.2,.4);c.fill();
   c.strokeStyle='#3b4045';c.lineWidth=.25;c.beginPath();c.moveTo(3.2,0);c.lineTo(4.4,0);c.stroke();
-  c.fillStyle='#8b9298';rr(-3.2,-2,6.4,4,.3);c.fill();c.fillStyle='#6c7379';c.fillRect(-3.2,-2,6.4,.3);c.fillRect(-3.2,1.7,6.4,.3);
-  for(let i=0;i<6;i++){const x=-2.9+(i%3)*2,y=i<3?-1.6:.1;c.fillStyle=TUG_BAGS[i];rr(x,y,1.7,1.5,.25);c.fill();c.fillStyle='rgba(255,255,255,.25)';c.fillRect(x+.2,y+.2,1.3,.25)}
+  c.fillStyle='#1d2024';for(const x of[-2.3,2.3])for(const y of[-2.25,1.85])rr(x-.5,y,1,.4,.15),c.fill();
+  c.fillStyle='#8b9298';rr(-3.3,-2.05,6.6,4.1,.3);c.fill();
+  c.strokeStyle='#d7dce0';c.lineWidth=.12;for(const y of[-1.95,1.95]){c.beginPath();c.moveTo(-3.2,y);c.lineTo(3.2,y);c.stroke()}
+  let n=0;const put=(x,y,f)=>{const ph=n++*1.7,dx=Math.sin(now*7.1+ph)*.06*jig,dy=Math.sin(now*6.3+ph*2)*.06*jig;c.save();c.translate(x+dx,y+dy);c.rotate(Math.sin(now*5+ph)*.06*jig);f();c.restore()};
+  /* a giant soft pretzel */
+  put(-2.2,-1.0,()=>{c.lineCap='round';c.strokeStyle='#8a4f1c';c.lineWidth=.5;const loop=()=>{c.beginPath();c.moveTo(-.5,.75);c.bezierCurveTo(-1.3,.2,-1.1,-.85,-.2,-.75);c.bezierCurveTo(.3,-.7,.3,.1,0,.25);c.bezierCurveTo(-.3,.1,-.3,-.7,.2,-.75);c.bezierCurveTo(1.1,-.85,1.3,.2,.5,.75)};
+   loop();c.stroke();c.strokeStyle='#b8702e';c.lineWidth=.32;loop();c.stroke();for(let i=0;i<14;i++)circ(Math.cos(i*2.4)*.7*((i%4+1)/4),Math.sin(i*2.4)*.6*((i%3+1)/3)-.05,.05,'#fff')});
+  /* a hot dog in a bun with a squiggle of mustard */
+  put(-.35,-1.15,()=>{c.fillStyle='#e0a45a';rr(-1.05,-.42,2.1,.84,.42);c.fill();c.fillStyle='#a8432a';rr(-1.25,-.2,2.5,.4,.2);c.fill();
+   c.strokeStyle='#ffd21f';c.lineWidth=.09;c.beginPath();for(let i=0;i<=16;i++){const x=-1+i/8;i?c.lineTo(x,Math.sin(i*Math.PI/2)*.13):c.moveTo(x,0)}c.stroke()});
+  /* a huge baseball with red stitches */
+  put(1.4,-1.15,()=>{circ(0,0,.62,'#f6f3ea');c.strokeStyle='#cfc8b5';c.lineWidth=.04;c.beginPath();c.arc(0,0,.62,0,7);c.stroke();
+   c.strokeStyle='#d0202e';c.lineWidth=.05;for(const s of[-1,1]){c.beginPath();c.arc(s*.85,0,.55,Math.PI/2+s*Math.PI/2-.95,Math.PI/2+s*Math.PI/2+.95);c.stroke();
+    for(let i=-3;i<=3;i++){const a=Math.PI/2+s*Math.PI/2+i*.27,x=s*.85+Math.cos(a)*.55,y=Math.sin(a)*.55;c.beginPath();c.moveTo(x-.07,y-.05*s);c.lineTo(x+.07,y+.05*s);c.stroke()}}});
+  /* a blue duffel with a rubber chicken poking out */
+  put(2.5,-1.0,()=>{c.fillStyle='#2b6fd6';rr(-.55,-.85,1.1,1.7,.5);c.fill();c.fillStyle='#ffe14a';rr(-.12,-.1,.9,.24,.12);c.fill();
+   circ(.85,0,.2,'#ffe14a');circ(.82,-.16,.08,'#e8222e');circ(.92,-.13,.07,'#e8222e');c.fillStyle='#ff9a1a';c.beginPath();c.moveTo(1.02,-.06);c.lineTo(1.25,0);c.lineTo(1.02,.06);c.fill();circ(.9,.08,.035,'#111')});
+  /* a trunk plastered in travel stickers */
+  put(-2.1,.95,()=>{c.fillStyle='#7a4fa0';rr(-.95,-.62,1.9,1.24,.12);c.fill();const sc=['#ff5d8f','#ffd23f','#3fc1ff','#7cff6b','#ff8a3a','#fff'];
+   for(let i=0;i<9;i++){const x=-.7+(i%3)*.7+(i%2?.1:-.05),y=-.38+Math.floor(i/3)*.38;circ(x,y,.16,sc[i%6]);circ(x,y,.06,'rgba(0,0,0,.25)')}
+   c.fillStyle='#c9a13a';for(const x of[-.95,.79])for(const y of[-.62,.46])c.fillRect(x,y,.16,.16)});
+  /* a stack of striped hat boxes with a blue bow */
+  put(-.3,.95,()=>{for(let i=8;i>0;i--)circ(0,0,.62*i/8,i%2?'#ff5d8f':'#fff');c.strokeStyle='#ffd23f';c.lineWidth=.08;for(const r of[.62,.5,.38]){c.beginPath();c.arc(0,0,r,0,7);c.stroke()}
+   circ(-.15,0,.13,'#2b6fd6');circ(.15,0,.13,'#2b6fd6');circ(0,0,.07,'#1a4fa8')});
+  /* a big red foam finger, pointing up at the sky */
+  put(1.0,1.1,()=>{c.fillStyle='#d0202e';rr(-.4,-.25,.8,.5,.18);c.fill();rr(.25,-.12,.85,.26,.13);c.fill();c.fillStyle='#fff';c.fillRect(-.4,-.25,.18,.5)});
+  /* a shaggy green suitcase with googly eyes */
+  put(2.35,.95,()=>{c.fillStyle='#3fa63a';c.beginPath();for(let i=0;i<=36;i++){const a=i/36*Math.PI*2,r=(i%2?.62:.78);c.lineTo(Math.cos(a)*r*1.05,Math.sin(a)*r*.8)}c.fill();
+   c.fillStyle='#57c24f';rr(-.55,-.4,1.1,.8,.25);c.fill();for(const y of[-.2,.2]){circ(.1,y,.17,'#fff');circ(.15+Math.sin(now*3)*.03,y+.03,.08,'#111')}});
   return}
- c.fillStyle='rgba(0,0,0,.25)';rr(-2.9,-1.8,7.6,4.5,.6);c.fill();
- /* wheels peeking out at the sides */
- c.fillStyle='#1d2024';for(const x of[-2.4,2.6])for(const y of[-2.35,1.75])rr(x-.8,y,1.6,.6,.2),c.fill();
- c.fillStyle='#f2c230';rr(-3,-2.1,7.4,4.2,.6);c.fill();
- c.fillStyle='#ffd95a';rr(2,-1.8,2.2,3.6,.5);c.fill();/* the hood */
- c.fillStyle='#1d2024';c.fillRect(4.3,-2,.3,4);c.fillRect(-3.2,-1.9,.3,3.8);/* bumpers */
- c.strokeStyle='#1d2024';c.lineWidth=.12;for(let k=0;k<3;k++){c.beginPath();c.moveTo(2.5+k*.6,-1.4);c.lineTo(2.5+k*.6,1.4);c.stroke()}/* grille slots */
- c.fillStyle='#3a3f45';rr(-.95,-1.3,1.9,2.6,.4);c.fill();/* the seat */
- c.strokeStyle='#2b2f33';c.lineWidth=.22;c.beginPath();c.arc(1.45,0,.6,0,7);c.stroke();/* the steering wheel */
- c.fillStyle='#ff9a1a';c.beginPath();c.arc(-2.5,-1.6,.32,0,7);c.fill();/* beacon */
+ const blink=(now*1.6)%1<.5;
+ c.fillStyle='rgba(0,0,0,.25)';rr(-2.9,-1.8,7.8,4.6,.6);c.fill();
+ /* chunky wheels with yellow hubs, under rubber fenders */
+ for(const x of[-2.4,2.6])for(const y of[-2.4,1.8]){c.fillStyle='#1d2024';rr(x-.8,y,1.6,.6,.2);c.fill();c.fillStyle='#2b2f33';for(let k=0;k<4;k++)c.fillRect(x-.65+k*.38,y,.18,.6)}
+ c.fillStyle='#16181a';for(const x of[-2.4,2.6])for(const y of[-2.3,1.9])rr(x-1,y,2,.4,.2),c.fill();
+ const body=c.createLinearGradient(0,-2.1,0,2.1);body.addColorStop(0,'#ffd23f');body.addColorStop(.5,'#f4c22b');body.addColorStop(1,'#d9a516');
+ c.fillStyle=body;rr(-3,-2.1,7.4,4.2,.6);c.fill();
+ /* black and yellow hazard stripes along both sides */
+ c.save();c.beginPath();c.rect(-1.4,-2.1,3.2,.45);c.rect(-1.4,1.65,3.2,.45);c.clip();c.fillStyle='#16181a';for(let x=-2;x<2.4;x+=.5){c.beginPath();c.moveTo(x,-2.2);c.lineTo(x+.25,-2.2);c.lineTo(x+.7,2.2);c.lineTo(x+.45,2.2);c.fill()}c.restore();
+ const hood=c.createLinearGradient(2,0,4.2,0);hood.addColorStop(0,'#ffd23f');hood.addColorStop(1,'#ffe27a');c.fillStyle=hood;rr(2,-1.8,2.2,3.6,.5);c.fill();
+ c.fillStyle='rgba(255,255,255,.35)';rr(2.3,-1.4,1.5,.35,.17);c.fill();/* a shine on the hood */
+ c.fillStyle='#1d2024';rr(4.3,-2.05,.35,4.1,.15);c.fill();rr(-3.25,-1.95,.35,3.9,.15);c.fill();/* bumpers */
+ c.strokeStyle='#e4e8ec';c.lineWidth=.1;for(let k=0;k<5;k++){c.beginPath();c.moveTo(4.05,-.9+k*.45);c.lineTo(4.25,-.9+k*.45);c.stroke()}/* chrome grille */
+ for(const y of[-1.35,1.35]){circ(4.15,y,.34,'#e4e8ec');circ(4.15,y,.25,'#fff6d8')}/* headlights */
+ c.fillStyle='#ffae3a';c.fillRect(4.05,-1.95,.2,.25);c.fillRect(4.05,1.7,.2,.25);/* amber markers */
+ circ(3.9,-1.55,.17,'#e4e8ec');circ(3.9,-1.55,.09,'#2c3036');/* exhaust stack */
+ c.fillStyle='#2c3036';rr(1.5,-1.45,.5,2.9,.2);c.fill();circ(1.68,-.45,.13,'#f8f8f2');circ(1.68,.45,.13,'#f8f8f2');/* dashboard and gauges */
+ c.fillStyle='#30343a';rr(-.95,-1.3,1.9,2.6,.45);c.fill();c.fillStyle='#3d424a';rr(-.75,-1.1,1.5,2.2,.35);c.fill();rr(-1.85,-1.3,.45,2.6,.2);c.fill();/* padded seat and back */
+ c.strokeStyle='#1b1d20';c.lineWidth=.2;c.beginPath();c.arc(1.35,0,.55,0,7);c.stroke();c.lineWidth=.08;c.beginPath();for(const a of[0,2.1,4.2]){c.moveTo(1.35,0);c.lineTo(1.35+Math.cos(a)*.5,Math.sin(a)*.5)}c.stroke();circ(1.35,0,.12,'#e4e8ec');/* steering wheel */
+ circ(-2.6,-1.6,.42,blink?'rgba(255,170,40,.45)':'rgba(255,170,40,0)');circ(-2.6,-1.6,.3,blink?'#ffb347':'#b86a12');/* beacon */
  c.strokeStyle='#3b4045';c.lineWidth=.25;c.beginPath();c.moveTo(-3.2,0);c.lineTo(-3.4,0);c.stroke()}
 /* the bald eagle on the flat map, seen from above at life size in metres (x forward, y to his right): broad brown
    wings that sweep and shorten with each wingbeat, splayed primaries, white head and tail, and his shadow below */

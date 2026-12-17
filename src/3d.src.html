@@ -233,6 +233,7 @@ addEventListener('error',e=>{if(!window.__tiny3d)noGL()});
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 /* ====================== shared model: map, traffic, trains, weather, live feeds ====================== */
 __CORE__
@@ -1622,38 +1623,111 @@ function buildPack(){const g=new THREE.Group(),metal=mat('#d9dee2',{metalness:.8
   const inner=new THREE.Mesh(new THREE.ConeGeometry(.045,.5,16,1,true).translate(0,.25,0).rotateX(Math.PI),new THREE.MeshBasicMaterial({color:'#fff6d0',transparent:true,opacity:.9,blending:THREE.AdditiveBlending,depthWrite:false}));
   fl.add(inner);flames.push(fl)}
  g.userData.flames=flames;return g}
-/* his baggage tug and its cart of bags, built at his size (2.5 times a real one) in metres, +x forward, with the
-   seat over the origin so the tug can sit where he is. A yellow airport tug with black bumpers and a grille, a seat
-   with a back, an amber beacon and a steering wheel he holds; behind it on a tow bar, a baggage cart piled with
-   suitcases. Each has its own materials, so the empty tug can fade away once he hops off. */
+/* his baggage tug and its cart of luggage, built at his size (2.5 times a real one) in metres, +x forward, with the
+   seat over the origin so the tug can sit where he is. A glossy yellow airport tug: rounded body and hood, a chrome
+   grille, round headlights and amber markers, black and yellow hazard stripes along the sides, rubber fenders over
+   chunky treaded tyres with yellow rims and lug nuts, a padded seat, a dashboard with two gauges, a three-spoke
+   steering wheel he holds, an exhaust stack and a blinking amber beacon. Behind it on a tow bar, a railed baggage cart
+   piled with his silly luggage: a giant soft pretzel, a hot dog in a bun, a huge baseball, a shaggy green suitcase
+   with googly eyes, a trunk plastered in travel stickers, a stack of striped hat boxes, a big foam finger and a
+   rubber chicken poking out of a duffel. The pieces jiggle as he drives. Each part has its own materials, so the
+   empty tug can fade away once he hops off. Built the first time he drives, never before. */
 const PH_SEAT=.38;/* how far he sits up from standing, in his units, to be on the seat */
-function buildTug(){const mats=[],M=(c,o)=>{const m=mat(c,o);mats.push(m);return m};
- const yel=M('#f2c230',{roughness:.5}),yel2=M('#ffd95a',{roughness:.45}),blk=M('#1d2024',{roughness:.8}),grey=M('#3a3f45',{roughness:.7}),steel=M('#8b9298',{roughness:.5,metalness:.4}),
-  amber=M('#ff9a1a',{emissive:'#ff7a00',emissiveIntensity:.8});
- const box=(g,m,w,h,d,x,y,z)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=true;g.add(o);return o};
- const tyre=(g,x,z,r,w)=>{const o=new THREE.Mesh(new THREE.CylinderGeometry(r,r,w,20).rotateX(Math.PI/2),blk);o.position.set(x,r,z);o.castShadow=true;g.add(o);
-  const hub=new THREE.Mesh(new THREE.CylinderGeometry(r*.45,r*.45,w*1.02,14).rotateX(Math.PI/2),steel);hub.position.copy(o.position);g.add(hub)};
- const tug=new THREE.Group();
- for(const x of[-2.4,2.6])for(const z of[-1.95,1.95])tyre(tug,x,z,.72,.6);
- box(tug,yel,7.4,.75,4.2,.7,1.12,0);/* chassis */
- box(tug,yel2,2.2,1.2,3.6,3.1,2.1,0);/* hood */
- for(let k=0;k<3;k++)box(tug,blk,.05,.8,.25,4.21,2.1,(k-1)*.9);/* grille slots */
- box(tug,blk,.3,.55,4,4.5,1.1,0);box(tug,blk,.3,.55,3.8,-3.15,1.1,0);/* bumpers */
- box(tug,grey,2.5,.3,2.6,-.25,1.65,0);/* seat */box(tug,grey,.3,1.7,2.6,-1.65,2.5,0);/* seat back */
- const col=new THREE.Mesh(new THREE.CylinderGeometry(.08,.08,.7,10),blk);col.position.set(1.85,2.95,0);col.rotation.z=.5;tug.add(col);
- const sw=new THREE.Mesh(new THREE.TorusGeometry(.5,.07,8,28),blk);sw.position.set(1.7,3.25,0);sw.rotation.order='ZYX';sw.rotation.set(0,Math.PI/2,.6);tug.add(sw);
- const post=new THREE.Mesh(new THREE.CylinderGeometry(.06,.06,2.4,8),blk);post.position.set(-2.6,2.6,-1.6);tug.add(post);
- const bc=new THREE.Mesh(new THREE.CylinderGeometry(.25,.25,.35,14),amber);bc.position.set(-2.6,3.95,-1.6);tug.add(bc);
- const bar=new THREE.Mesh(new THREE.CylinderGeometry(.09,.09,.5,8).rotateZ(Math.PI/2),blk);bar.position.set(-3.4,.95,0);tug.add(bar);
+function buildTug(){const mats=[],M=(c,o)=>{const m=hqMat(Object.assign({color:c,roughness:.6},o));mats.push(m);return m},T=o=>{mats.push(o);return o};
+ const paint=M('#f4c22b',{roughness:.32,clearcoat:.8,clearcoatRoughness:.2}),paint2=M('#ffd23f',{roughness:.3,clearcoat:.8,clearcoatRoughness:.2}),
+  rub=M('#1b1d20',{roughness:.9}),tread=M('#25282c',{roughness:.95}),chrome=M('#e4e8ec',{metalness:1,roughness:.18}),dark=M('#2c3036',{roughness:.55}),
+  seatM=M('#30343a',{roughness:.7,sheen:.4,sheenColor:new THREE.Color('#556')}),lamp=M('#fff6d8',{emissive:'#fff2c0',emissiveIntensity:.6,roughness:.1}),
+  amb=M('#ffae3a',{emissive:'#ff8a00',emissiveIntensity:.5,roughness:.15,transmission:.2}),
+  glass=M('#ffb347',{emissive:'#ff8a00',emissiveIntensity:1,roughness:.1,transparent:true,opacity:.85});
+ const hz=hqTex(hqCanvas(512,64,(c,w,h)=>{c.fillStyle='#f4c22b';c.fillRect(0,0,w,h);c.fillStyle='#16181a';for(let x=-h;x<w+h;x+=48){c.beginPath();c.moveTo(x,h);c.lineTo(x+24,h);c.lineTo(x+24+h,0);c.lineTo(x+h,0);c.closePath();c.fill()}}));
+ const hzM=T(new THREE.MeshStandardMaterial({map:hz,roughness:.5}));
+ const decal=hqTex(hqCanvas(512,128,(c,w,h)=>{c.clearRect(0,0,w,h);c.font='900 74px Inter, Arial, sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillStyle='#16181a';c.fillText('TINY PHL',w/2,h/2-6);c.font='700 28px Inter, Arial, sans-serif';c.fillText('GROUND CREW',w/2,h/2+42)}));
+ const decalM=T(new THREE.MeshStandardMaterial({map:decal,transparent:true,roughness:.4,depthWrite:false}));
+ const add=(g,geo,m,x,y,z,ry,rz)=>{const o=new THREE.Mesh(geo,m);o.position.set(x,y,z);if(ry)o.rotation.y=ry;if(rz)o.rotation.z=rz;o.castShadow=true;g.add(o);return o};
+ const rb=(w,h,d,r)=>new RoundedBoxGeometry(w,h,d,4,r);
+ /* a chunky tyre from a lathe profile (rounded shoulders), tread blocks round it, a yellow rim, chrome hub and five lug nuts */
+ const tyreG=(r,w)=>{const p=[];for(let i=0;i<=12;i++){const a=-Math.PI/2+i/12*Math.PI;p.push(new THREE.Vector2(r*.62+Math.cos(a)*r*.38*(1+.2*Math.cos(a)),Math.sin(a)*w/2))}return new THREE.LatheGeometry(p,40).rotateX(Math.PI/2)};
+ const tyre=(g,x,z,r,w)=>{const t=new THREE.Group();t.position.set(x,r,z);g.add(t);add(t,tyreG(r,w),rub,0,0,0);
+  for(let i=0;i<18;i++){const a=i/18*Math.PI*2,b=add(t,new THREE.BoxGeometry(r*.16,r*.1,w*.8),tread,Math.cos(a)*r*.97,Math.sin(a)*r*.97,0);b.rotation.z=a}
+  const s=Math.sign(z)||1;add(t,new THREE.CylinderGeometry(r*.58,r*.58,w*.9,28).rotateX(Math.PI/2),paint2,0,0,0);
+  add(t,new THREE.CylinderGeometry(r*.26,r*.3,w*.96,20).rotateX(Math.PI/2),chrome,0,0,0);
+  for(let i=0;i<5;i++){const a=i/5*Math.PI*2;add(t,new THREE.CylinderGeometry(r*.05,r*.05,w*.06,8).rotateX(Math.PI/2),chrome,Math.cos(a)*r*.4,Math.sin(a)*r*.4,s*w*.47)}
+  return t};
+ /* ---- the tug ---- */
+ const tug=new THREE.Group(),wheels=[];
+ for(const x of[-2.4,2.6])for(const z of[-1.95,1.95])wheels.push(tyre(tug,x,z,.74,.62));
+ const fen=M('#1b1d20',{roughness:.85,side:THREE.DoubleSide});/* rubber fenders arching over each wheel */
+ for(const x of[-2.4,2.6])for(const z of[-1.95,1.95])add(tug,new THREE.CylinderGeometry(.95,.95,.72,24,1,true,Math.PI/2,Math.PI).rotateX(Math.PI/2),fen,x,.74,z);
+ add(tug,rb(7.4,.8,4.2,.22),paint,.7,1.12,0);/* chassis */
+ for(const z of[-2.11,2.11]){const st=add(tug,new THREE.PlaneGeometry(6.6,.34),hzM,.7,1.0,z);st.rotation.y=z>0?0:Math.PI}/* hazard stripes */
+ add(tug,rb(2.3,1.25,3.6,.3),paint2,3.05,2.1,0);/* hood */
+ for(const z of[-1.81,1.81]){const d=add(tug,new THREE.PlaneGeometry(2,.5),decalM,3.0,2.25,z);d.rotation.y=z>0?0:Math.PI;d.castShadow=false}
+ add(tug,rb(.12,.85,2.2,.05),dark,4.2,2.05,0);for(let k=0;k<5;k++)add(tug,new THREE.BoxGeometry(.06,.07,2.1),chrome,4.27,1.73+k*.16,0);/* grille */
+ for(const z of[-1.35,1.35]){add(tug,new THREE.CylinderGeometry(.3,.3,.1,24).rotateZ(Math.PI/2),lamp,4.23,2.15,z);add(tug,new THREE.TorusGeometry(.3,.05,8,24).rotateY(Math.PI/2),chrome,4.25,2.15,z);
+  add(tug,rb(.08,.18,.32,.04),amb,4.23,1.6,z)}
+ add(tug,rb(.35,.6,4.1,.15),rub,4.55,1.1,0);add(tug,rb(.35,.6,3.9,.15),rub,-3.2,1.1,0);/* bumpers */
+ add(tug,rb(.5,.75,2.9,.18),dark,1.75,2.75,0);/* dashboard */for(const z of[-.45,.45]){add(tug,new THREE.CylinderGeometry(.16,.16,.04,20).rotateZ(Math.PI/2),M('#f8f8f2',{emissive:'#e8f4ff',emissiveIntensity:.25}),1.49,2.9,z);add(tug,new THREE.BoxGeometry(.03,.13,.02),rub,1.46,2.93,z).rotation.x=.7}
+ add(tug,rb(2.4,.42,2.7,.18),seatM,-.25,1.72,0);add(tug,rb(.42,1.9,2.7,.18),seatM,-1.6,2.55,0);add(tug,rb(.3,.5,1.4,.12),seatM,-1.62,3.75,0);/* seat, back and headrest */
+ const col=add(tug,new THREE.CylinderGeometry(.08,.1,.75,12),dark,1.62,3.05,0,0,.55);
+ const sw=new THREE.Group();sw.position.set(1.42,3.38,0);sw.rotation.order='ZYX';sw.rotation.set(0,Math.PI/2,.6);tug.add(sw);
+ add(sw,new THREE.TorusGeometry(.52,.075,10,32),rub,0,0,0);add(sw,new THREE.CylinderGeometry(.12,.12,.12,16).rotateX(Math.PI/2),chrome,0,0,0);
+ for(let i=0;i<3;i++){const a=Math.PI/2+i*Math.PI*2/3,sp=add(sw,new THREE.BoxGeometry(.5,.07,.05),dark,Math.cos(a)*.26,Math.sin(a)*.26,0);sp.rotation.z=a}
+ add(tug,new THREE.CylinderGeometry(.11,.11,1.9,12),chrome,3.9,2.9,-1.55);add(tug,new THREE.CylinderGeometry(.14,.11,.2,12),dark,3.9,3.9,-1.55);/* exhaust stack */
+ add(tug,new THREE.CylinderGeometry(.07,.07,2.6,8),dark,-2.65,2.6,-1.7);const bcn=add(tug,new THREE.SphereGeometry(.3,20,12,0,Math.PI*2,0,Math.PI/2),glass,-2.65,3.9,-1.7);
+ add(tug,new THREE.CylinderGeometry(.32,.32,.12,20),dark,-2.65,3.9,-1.7);
+ add(tug,new THREE.CylinderGeometry(.1,.1,.55,10).rotateZ(Math.PI/2),dark,-3.45,.95,0);add(tug,new THREE.CylinderGeometry(.05,.05,.5,8),chrome,-3.6,1.1,0);/* hitch and pin */
+ /* ---- the baggage cart ---- */
  const cart=new THREE.Group();
- for(const x of[-2.3,2.3])for(const z of[-1.6,1.6])tyre(cart,x,z,.45,.35);
- box(cart,steel,6.4,.2,4,0,1,0);box(cart,grey,6.4,.3,.15,0,1.25,-1.95);box(cart,grey,6.4,.3,.15,0,1.25,1.95);
- const tb=new THREE.Mesh(new THREE.CylinderGeometry(.08,.08,1.25,8).rotateZ(Math.PI/2),blk);tb.position.set(3.8,.95,0);cart.add(tb);
- const BAGS=['#c8102e','#1f4ea3','#2f2f2f','#e8e2d0','#5a3a22','#2f7a3a','#7a4fa0'];
- for(let i=0;i<7;i++){const x=-2.1+(i%3)*2.05+(i>5?1:0),z=i<3?-.85:i<6?.85:0,y=i>5?2.65:1.85,h=i>5?1.1:1.5;
-  const b=box(cart,M(BAGS[i],{roughness:.6}),1.7,h,1.5,x,y,z);b.rotation.y=(i*.37%1-.5)*.25;
-  const hd=new THREE.Mesh(new THREE.BoxGeometry(.6,.12,.15),blk);hd.position.set(0,h/2+.06,0);b.add(hd)}
- const g=new THREE.Group();g.add(tug,cart);g.userData={tug,cart,mats,fade:1};return g}
+ for(const x of[-2.3,2.3])for(const z of[-1.6,1.6])wheels.push(tyre(cart,x,z,.46,.36));
+ add(cart,rb(6.6,.24,4.1,.08),M('#7d858c',{metalness:.5,roughness:.45}),0,1.02,0);
+ for(const z of[-1.98,1.98]){add(cart,new THREE.CylinderGeometry(.05,.05,6.4,8).rotateZ(Math.PI/2),chrome,0,1.95,z);for(let k=0;k<5;k++)add(cart,new THREE.CylinderGeometry(.045,.045,.85,8),chrome,-3+k*1.5,1.55,z)}
+ add(cart,new THREE.CylinderGeometry(.08,.08,1.2,8).rotateZ(Math.PI/2),dark,3.8,.95,0);add(cart,new THREE.TorusGeometry(.14,.04,8,16).rotateX(Math.PI/2),dark,4.4,.95,0);
+ const bags=[],top=1.14,bag=(o,x,z,ry=0)=>{o.position.set(x,top,z);o.rotation.y=ry;cart.add(o);o.traverse(m=>{if(m.isMesh)m.castShadow=true});bags.push({o,ph:Math.random()*6.3,y:top});return o};
+ const G=()=>new THREE.Group(),mesh=(g,geo,m,x=0,y=0,z=0)=>{const o=new THREE.Mesh(geo,m);o.position.set(x,y,z);g.add(o);return o};
+ /* a giant soft pretzel, standing up on its edge: a twisted loop of dough with salt crystals */
+ {const g=G(),dough=M('#b36a2a',{roughness:.55,clearcoat:.4,clearcoatRoughness:.5}),salt=M('#ffffff',{roughness:.3});
+  const pts=[];for(let i=0;i<=64;i++){const t=i/64*Math.PI*2;pts.push(new THREE.Vector3(Math.sin(t)*.95*(1+.15*Math.cos(t)),.95+(-Math.cos(t)+.35*Math.sin(2*t))*.75,Math.sin(3*t)*.08))}
+  const tube=mesh(g,new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts,true),96,.2,12,true),dough);
+  for(let i=0;i<26;i++){const p=pts[(i*5)%64];mesh(g,new THREE.BoxGeometry(.07,.07,.07),salt,p.x,p.y+.12,p.z+(i%2?.16:-.16)).rotation.set(i,i*2,i*3)}
+  g.rotation.y=Math.PI/2;bag(g,-2.2,-1.05,Math.PI/2)}
+ /* a hot dog in a bun with a mustard squiggle */
+ {const g=G(),bun=M('#e0a45a',{roughness:.7}),dog=M('#a8432a',{roughness:.35,clearcoat:.6}),mus=M('#ffd21f',{roughness:.3,clearcoat:.5});
+  for(const z of[-.2,.2])mesh(g,new THREE.CapsuleGeometry(.28,1.6,8,16).rotateZ(Math.PI/2),bun,0,.3,z).scale.set(1,.85,1);
+  mesh(g,new THREE.CapsuleGeometry(.2,2,8,16).rotateZ(Math.PI/2),dog,0,.55,0);
+  const mp=[];for(let i=0;i<=40;i++){const t=i/40;mp.push(new THREE.Vector3(-1+t*2,.76,Math.sin(t*Math.PI*7)*.12))}mesh(g,new THREE.TubeGeometry(new THREE.CatmullRomCurve3(mp),80,.045,8),mus);
+  bag(g,-.3,-1.2,.15)}
+ /* a huge baseball with red stitches */
+ {const g=G(),r=.62,ball=M('#f6f3ea',{roughness:.6}),red=M('#d0202e',{roughness:.5});mesh(g,new THREE.SphereGeometry(r,32,20),ball,0,r,0);
+  const seam=[];for(let i=0;i<=96;i++){const t=i/96*Math.PI*2,a=.45;const v=new THREE.Vector3(Math.cos(t)*(1-a)+a*Math.cos(3*t),Math.sin(t)*(1-a)-a*Math.sin(3*t),2*Math.sqrt(a*(1-a))*Math.sin(2*t)).normalize().multiplyScalar(r*1.005);seam.push(v)}
+  for(let i=0;i<96;i+=3){const p=seam[i],q=seam[i+1],d=q.clone().sub(p),n=p.clone().normalize(),sd=d.clone().cross(n).normalize().multiplyScalar(.05);const st=mesh(g,new THREE.BoxGeometry(.1,.025,.025),red,p.x,p.y+r,p.z);st.lookAt(st.position.clone().add(sd));st.rotateY(Math.PI/2)}
+  mesh(g,new THREE.TubeGeometry(new THREE.CatmullRomCurve3(seam,true),120,.012,6,true),red,0,r,0);bag(g,1.45,-1.15)}
+ /* a shaggy green suitcase with googly eyes and a fluffy tuft on top */
+ {const g=G(),fur=M('#3fa63a',{roughness:.9,sheen:1,sheenColor:new THREE.Color('#9ee67a')}),wht=M('#ffffff',{roughness:.2}),blkM=M('#111111',{roughness:.2});
+  mesh(g,rb(1.7,1.25,.9,.25),fur,0,.63,0);for(let i=0;i<40;i++){const a=i*2.4,x=Math.cos(a)*.75*(i%5/5),y=.2+(i*.37%1)*.95;mesh(g,new THREE.ConeGeometry(.06,.22,5),fur,x,y,(i%2?.47:-.47)).rotation.x=(i%2?1:-1)*1.3}
+  for(let i=0;i<9;i++)mesh(g,new THREE.ConeGeometry(.07,.4,5),fur,-.3+i*.08,1.35,(i%3-1)*.12).rotation.z=(i-4)*.12;
+  for(const x of[-.35,.35]){mesh(g,new THREE.SphereGeometry(.22,18,12),wht,x,.85,.42);mesh(g,new THREE.SphereGeometry(.1,12,8),blkM,x+(x>0?.04:-.05),.8,.6)}
+  mesh(g,new THREE.TorusGeometry(.2,.04,8,16,Math.PI),M('#1b1d20'),0,1.25,0);bag(g,2.3,-.9,-.2)}
+ /* a trunk plastered in round travel stickers, with brass corners */
+ {const g=G(),stk=hqTex(hqCanvas(256,256,(c,w,h)=>{c.fillStyle='#7a4fa0';c.fillRect(0,0,w,h);const cols=['#ff5d8f','#ffd23f','#3fc1ff','#7cff6b','#ff8a3a','#ffffff','#ff3b3b'];
+   for(let i=0;i<22;i++){const x=Math.random()*w,y=Math.random()*h,r=14+Math.random()*24;c.fillStyle=cols[i%cols.length];c.beginPath();c.arc(x,y,r,0,7);c.fill();c.fillStyle='rgba(0,0,0,.25)';c.beginPath();c.arc(x,y,r*.45,0,7);c.fill();c.strokeStyle='#fff';c.lineWidth=3;c.beginPath();c.arc(x,y,r-3,0,7);c.stroke()}}));
+  const tm=T(hqMat({map:stk,roughness:.5,clearcoat:.3}));mesh(g,rb(1.9,1.1,1.25,.12),tm,0,.55,0);const brass=M('#c9a13a',{metalness:.9,roughness:.3});
+  for(const x of[-.92,.92])for(const y of[.06,1.04])for(const z of[-.6,.6])mesh(g,new THREE.BoxGeometry(.16,.16,.16),brass,x,y,z);
+  mesh(g,new THREE.BoxGeometry(1.96,.08,1.3),brass,0,.8,0);bag(g,-2.05,.95,.1)}
+ /* a stack of striped hat boxes with a bow on top */
+ {const g=G(),strip=hqTex(hqCanvas(256,32,(c,w,h)=>{for(let x=0;x<w;x+=32){c.fillStyle='#ff5d8f';c.fillRect(x,0,16,h);c.fillStyle='#ffffff';c.fillRect(x+16,0,16,h)}}),true,[3,1]);
+  const sm=T(hqMat({map:strip,roughness:.5})),lid=M('#ffd23f',{roughness:.4});let y=0;
+  for(const r of[.62,.5,.38]){mesh(g,new THREE.CylinderGeometry(r,r,.42,28),sm,0,y+.21,0);mesh(g,new THREE.CylinderGeometry(r+.04,r+.04,.08,28),lid,0,y+.44,0);y+=.48}
+  const bow=M('#2b6fd6',{roughness:.4});for(const s of[-1,1])mesh(g,new THREE.SphereGeometry(.14,12,8),bow,s*.15,y+.05,0).scale.set(1.4,.7,.7);bag(g,-.25,.95)}
+ /* a big red foam finger pointing up */
+ {const g=G(),foam=M('#d0202e',{roughness:.95}),w=M('#ffffff',{roughness:.9});mesh(g,rb(.8,1,.45,.18),foam,0,.5,0);mesh(g,new THREE.CapsuleGeometry(.16,.9,8,12),foam,-.15,1.45,0);
+  mesh(g,new THREE.CapsuleGeometry(.12,.3,6,10).rotateZ(1.1),foam,.36,.85,0);mesh(g,new THREE.BoxGeometry(.5,.18,.47),w,0,.2,0);bag(g,1.05,1.15,.3)}
+ /* a rubber chicken poking out of a duffel bag */
+ {const g=G(),duf=M('#2b6fd6',{roughness:.7,sheen:.5}),yel=M('#ffe14a',{roughness:.45,clearcoat:.4}),comb=M('#e8222e',{roughness:.5}),beak=M('#ff9a1a',{roughness:.5});
+  mesh(g,new THREE.CapsuleGeometry(.42,1.1,8,16).rotateZ(Math.PI/2),duf,0,.42,0);mesh(g,new THREE.TorusGeometry(.3,.05,8,16,Math.PI),M('#1b1d20'),0,.82,0);
+  const ck=G();ck.position.set(.45,.7,0);ck.rotation.z=-.5;g.add(ck);mesh(ck,new THREE.CapsuleGeometry(.09,.7,6,10),yel,0,.35,0);mesh(ck,new THREE.SphereGeometry(.17,14,10),yel,0,.82,0);
+  mesh(ck,new THREE.ConeGeometry(.07,.2,8).rotateZ(-Math.PI/2),beak,.22,.8,0);for(let i=0;i<3;i++)mesh(ck,new THREE.SphereGeometry(.06,8,6),comb,-.05+i*.06,1.0-i*.01,0);
+  for(const z of[-.07,.07])mesh(ck,new THREE.SphereGeometry(.03,8,6),M('#111111'),.12,.86,z*1.4);bag(g,2.2,1.05,-.4)}
+ const g=new THREE.Group();g.add(tug,cart);g.userData={tug,cart,mats,wheels,bags,bcn,fade:1};return g}
 let phanObj=null,phanSeen=null,packObj=null,tugObj=null;
 /* fireworks over Citizens Bank Park (simulated in FW by the shared code): soft round sparks with short trails,
    drawn as one point cloud whose size is in metres, so they read at any distance, day or night */
@@ -1671,13 +1745,17 @@ function fwUpdate(){let n=0;const put=(u,v,h,c,al,sz)=>{if(n>=FW_MAX)return;fwPo
   for(const q of S.parts)for(let k=0;k<3;k++)put(q.u-q.vu*k*.07,q.v-q.vv*k*.07,q.a-q.va*k*.07,q.c,f*(1-k*.3),4.6-k*1.1)}
  fwGeo.setDrawRange(0,n);fwPts.visible=n>0;if(n){for(const at of ['position','color','a','sz'])fwGeo.attributes[at].needsUpdate=true;
   fwMat.uniforms.uScale.value=renderer.domElement.height*.5/Math.tan(camera.fov*Math.PI/360)}}
-function tugUpdate(P){const T=P&&P.tug;if(!T){if(tugObj)tugObj.visible=false;return}
+function tugUpdate(P,dt){const T=P&&P.tug;if(!T){if(tugObj)tugObj.visible=false;return}
  if(!tugObj){tugObj=buildTug();scene.add(tugObj)}const U=tugObj.userData;tugObj.visible=true;
+ /* the wheels roll, the beacon blinks, and the luggage bounces about as he drives */
+ const roll=T.spd*(dt||0);for(const w of U.wheels)w.rotation.z-=roll/w.position.y;
+ const bl=(SIMT*1.6)%1<.5;U.bcn.material.emissiveIntensity=bl?1.6:.25;
+ const jig=Math.min(1,T.spd/4);for(const b of U.bags){b.o.position.y=b.y+Math.max(0,Math.sin(SIMT*9+b.ph))*.08*jig;b.o.rotation.x=Math.sin(SIMT*6.3+b.ph)*.05*jig;b.o.rotation.z=Math.sin(SIMT*7.1+b.ph*2)*.05*jig}
  U.tug.position.set(T.u,.05,-T.v);U.tug.rotation.y=T.h;
  /* the cart hangs off the hitch behind the tug, pointing along its own heading */
  const hu=T.u-Math.cos(T.h)*3.4,hv=T.v-Math.sin(T.h)*3.4;U.cart.position.set(hu-Math.cos(T.ch)*TUG_BAR,.05,-(hv-Math.sin(T.ch)*TUG_BAR));U.cart.rotation.y=T.ch;
  if(T.fade!==U.fade){const f=T.fade<1;for(const m of U.mats){if(m.transparent!==f){m.transparent=f;m.depthWrite=!f;m.needsUpdate=true}m.opacity=T.fade}U.fade=T.fade}}
-function phanUpdate(dt,night){const P=PHAN;tugUpdate(P);
+function phanUpdate(dt,night){const P=PHAN;tugUpdate(P,dt);
  if(!P){if(phanObj)phanObj.visible=false;if(packObj)packObj.visible=false;return}
  if(!phanObj){phanObj=buildPhan();scene.add(phanObj);const pk=buildPack();pk.position.set(-.68,1.02,0);phanObj.userData.bob.add(pk);phanObj.userData.pack=pk}
  /* the pack waiting on the ground at the end of his dash, standing on its nozzles */
