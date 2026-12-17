@@ -1198,8 +1198,9 @@ function liveMove(dt){const k=1-Math.exp(-dt/.45),now=performance.now();
  planes=planes.filter(p=>p.kind!=='air'||Math.hypot(p.u,p.v)<40000)}
 
 /* ---------- easter egg: a big green furry fan makes a dash across a runway ----------
-   Press the mascot button (or call phanGo()) and he runs from a random spot on one side of a random
-   runway to a random spot on the other side, celebrates, and heads home. He can be picked and
+   Press the mascot button (or call phanGo()) and he drives an airport baggage tug, towing a cart of bags, from a
+   random spot on one side of a random runway to a random spot on the other side in gentle S-curves, hops off and
+   lets the empty tug roll on and fade away, then grabs a jet pack and flies to the ballpark (or just celebrates). He can be picked and
    followed like a plane. An original tribute to Philly's favourite furry fan, not the official character. */
 let PHAN=null,phanN=0;
 /* where a stadium's field is (its middle), how far its outer wall reaches from there, and its height: what the
@@ -1213,10 +1214,21 @@ function phanGo(){const r=RW[Math.floor(Math.random()*RW.length)];
  const o1=r.w/2+90+Math.random()*170,o2=r.w/2+90+Math.random()*170,a1=(Math.random()-.5)*300,a2=(Math.random()-.5)*300;
  const A=[cu+nu*side*o1+tu*a1,cv+nv*side*o1+tv*a1],B=[cu-nu*side*o2+tu*a2,cv-nv*side*o2+tv*a2];
  PHAN={id:'phan'+(++phanN),phan:true,rw:r,name:rwName(r),A,B,L:Math.hypot(B[0]-A[0],B[1]-A[1]),s:0,u:A[0],v:A[1],h:Math.atan2(B[1]-A[1],B[0]-A[0]),
-  spd:0,top:7+Math.random()*1.5,t:0,stage:'run',party:0,nu,nv,cu,cv,side,alt:0,vs:0,worn:0,flame:0};
+  spd:0,top:7+Math.random()*1.5,t:0,stage:'run',party:0,nu,nv,cu,cv,side,alt:0,vs:0,worn:0,flame:0,sit:1,hop:0};
+ /* the flat map draws him facing the way the whole dash goes, so he doesn't flip back and forth on the curves;
+    J is where he lands when he hops off the tug, a few metres to its left, and where the jet pack waits */
+ const P=PHAN,dh=P.h,hl=[-Math.sin(dh),Math.cos(dh)];P.face=Math.cos(dh)>=0?1:-1;P.J=[B[0]+hl[0]*4.5,B[1]+hl[1]*4.5];
+ /* gentle S-curves: one and a half waves over the dash, a few metres either side, none at the ends */
+ P.wl=clamp(P.L/1.5,180,320);P.wa=Math.min(10,P.L*.03);
+ /* the tug (u,v is his seat) and the heading of the baggage cart it tows, which trails behind on the curves */
+ P.tug={u:A[0],v:A[1],h:dh,ch:dh,spd:0,t:0,fade:1,free:false};
  /* a jet pack waits for him at the end of his dash; he straps it on and flies to the Phillies' ballpark */
  const bp=stadAt('baseball');if(bp)PHAN.park={u:bp.u,v:bp.v,name:'Citizens Bank Park',h:bp.h||40};
  return PHAN}
+/* where the tug's seat is after s metres of the dash */
+function phanAt(P,s){const k=s/P.L,w=Math.sin(2*Math.PI*s/P.wl)*P.wa*Math.sin(Math.PI*clamp(k,0,1)),du=(P.B[0]-P.A[0])/P.L,dv=(P.B[1]-P.A[1])/P.L;
+ return[P.A[0]+du*s-dv*w,P.A[1]+dv*s+du*w]}
+const TUG_BAR=4.4;/* metres (at his size) from the tug's hitch back to the middle of the cart, for how the cart trails */
 /* signed distance from the runway centreline, + on the side he started from */
 const phanOff=P=>((P.u-P.cu)*P.nu+(P.v-P.cv)*P.nv)*P.side;
 /* fireworks over Citizens Bank Park: they start as PHAN comes in on his jet pack and keep going while he dances.
@@ -1307,11 +1319,18 @@ async function tryGames(){if(GAME_Q||!PROXY||REPLAY)return;let ok=false;const ac
 setTimeout(tryGames,1500);
 window.__games={get:()=>({GAMES,GN,GK}),set:l=>{setGames(l);GN=gameNow(Date.now())}};
 function phanStep(dt){fwStep(dt);const P=PHAN;if(!P)return;P.t+=dt;
- if(P.stage==='run'){P.spd=Math.min(P.top,P.spd+4*dt);P.s=Math.min(P.L,P.s+P.spd*dt);const k=P.s/P.L;
-  const wig=Math.sin(P.s/11)*6*Math.sin(Math.PI*k);// a happy zig-zag, none at the ends
-  const du=(P.B[0]-P.A[0])/P.L,dv=(P.B[1]-P.A[1])/P.L;P.u=P.A[0]+du*P.s-dv*wig;P.v=P.A[1]+dv*P.s+du*wig;
-  P.h=Math.atan2(dv,du)+Math.atan(Math.cos(P.s/11)*6/11*Math.sin(Math.PI*k))*.9;
-  if(P.s>=P.L){P.spd=0;P.party=0;if(P.park){P.stage='gear';P.gt=0}else P.stage='party'}}
+ /* the cart swings in behind the tug on the curves; once he hops off, the empty tug coasts to a stop and fades away */
+ {const T=P.tug;if(T){if(T.free){T.t+=dt;T.spd*=Math.exp(-.3*dt);T.u+=Math.cos(T.h)*T.spd*dt;T.v+=Math.sin(T.h)*T.spd*dt;T.fade=1-clamp((T.t-3)/1.5,0,1)}
+  T.ch+=T.spd/TUG_BAR*Math.sin(eagWrap(T.h-T.ch))*dt;if(T.fade<=0)P.tug=null}}
+ if(P.stage==='run'){/* he pulls away, cruises at a tug's top speed, and slows to a crawl over the last stretch */
+  const want=Math.min(P.top,3.5+(P.L-P.s)*.2);P.spd=P.spd<want?Math.min(want,P.spd+2.5*dt):Math.max(want,P.spd-3*dt);
+  P.s=Math.min(P.L,P.s+P.spd*dt);const a=phanAt(P,P.s),b=phanAt(P,Math.min(P.L,P.s+.5)),c=phanAt(P,Math.max(0,P.s-.5));
+  P.u=a[0];P.v=a[1];P.h=Math.atan2(b[1]-c[1],b[0]-c[0]);const T=P.tug;T.u=P.u;T.v=P.v;T.h=P.h;T.spd=P.spd;
+  if(P.s>=P.L){T.free=true;P.stage='hop';P.ht=0;P.hu=P.u;P.hv=P.v}}
+ /* he hops off to the left of the tug, which rolls on without him */
+ else if(P.stage==='hop'){P.ht+=dt;const k=Math.min(1,P.ht/.6),e=k*k*(3-2*k);P.spd=0;
+  P.u=P.hu+(P.J[0]-P.hu)*e;P.v=P.hv+(P.J[1]-P.hv)*e;P.sit=1-e;P.hop=Math.sin(Math.PI*k)*1.2;
+  if(k>=1){P.sit=0;P.hop=0;P.party=0;if(P.park){P.stage='gear';P.gt=0}else P.stage='party'}}
  /* he grabs the jet pack and swings it onto his back, then it fires up */
  else if(P.stage==='gear'){P.gt+=dt;if(P.gt>1.2)P.worn=1;P.flame=P.gt>2.2?Math.min(1,(P.gt-2.2)*2):0;if(P.gt>2.8){P.stage='lift';P.vs=0}}
  else if(P.stage==='lift'){P.flame=1;P.vs=Math.min(7,P.vs+5*dt);P.alt+=P.vs*dt;const want=Math.atan2(P.park.v-P.v,P.park.u-P.u);P.h+=clamp(eagWrap(want-P.h),-dt*1.2,dt*1.2);
@@ -1328,12 +1347,12 @@ function phanStep(dt){fwStep(dt);const P=PHAN;if(!P)return;P.t+=dt;
  else if(P.stage==='party'){P.party+=dt;P.h+=dt*2.2;P.flame=0;if(P.party>(P.atPark?13:9)){P.stage='gone';if(P.atPark)P.fin=finaleGo({u:P.park.u,v:P.park.v,h:P.park.h,r:100,kind:'baseball',name:P.park.name})}}
  if(P.stage==='gone')PHAN=null}
 const phanCard=(P,fol)=>'<p class="h">Selected</p><div class="flt"><span class="tag">PHAN</span><span class="air">Big green furry fan<br>Easter egg</span></div><p class="status" id="selst">'+esc(phanStatus(P))+'</p><dl><dt>Runway</dt><dd>'+esc(P.name)+'</dd><dt>Speed</dt><dd id="selspd">'+Math.round(P.spd*2.237)+' mph</dd></dl><p class="note">A made-up tribute to Philly\u2019s favourite furry fan, not an official mascot. Press the green button to send him again.</p><div class="acts"><button class="btn" id="fol" aria-pressed="'+fol+'">Follow</button><button class="btn" id="unsel">Close</button></div>';
-const phanStatus=P=>{if(P.stage==='party')return P.atPark?'Dancing on the field at '+P.park.name+'!':'Celebrating a clean getaway past runway '+P.name;
+const phanStatus=P=>{if(P.stage==='hop')return'Hopping off the baggage tug';if(P.stage==='party')return P.atPark?'Dancing on the field at '+P.park.name+'!':'Celebrating a clean getaway past runway '+P.name;
  if(P.stage==='gear')return P.worn?'Strapping on a jet pack':'Grabbing a jet pack past runway '+P.name;
  if(P.stage==='lift')return'Blasting off on his jet pack!';
  if(P.stage==='jet'){const mi=Math.hypot(P.park.u-P.u,P.park.v-P.v)/1609.34;return'Jet-packing to '+P.park.name+', '+mi.toFixed(1)+' mi to go'}
  if(P.stage==='down')return'Touching down at '+P.park.name;const o=phanOff(P),hw=P.rw.w/2;
- if(o>hw+15)return'Sprinting toward runway '+P.name;if(o>-hw-15)return'Crossing runway '+P.name+'!';return'Safely across runway '+P.name};
+ if(o>hw+15)return'Driving a baggage tug toward runway '+P.name;if(o>-hw-15)return'Crossing runway '+P.name+' on a baggage tug!';return'Safely across runway '+P.name};
 
 /* ---------- easter egg: a bald eagle, a nod to the one who flies at Philly football games ----------
    He perches beside one runway, takes off with hard wingbeats, flies a random loop over the field in bouts of
@@ -3032,7 +3051,39 @@ function buildPack(){const g=new THREE.Group(),metal=mat('#d9dee2',{metalness:.8
   const inner=new THREE.Mesh(new THREE.ConeGeometry(.045,.5,16,1,true).translate(0,.25,0).rotateX(Math.PI),new THREE.MeshBasicMaterial({color:'#fff6d0',transparent:true,opacity:.9,blending:THREE.AdditiveBlending,depthWrite:false}));
   fl.add(inner);flames.push(fl)}
  g.userData.flames=flames;return g}
-let phanObj=null,phanSeen=null,packObj=null;
+/* his baggage tug and its cart of bags, built at his size (2.5 times a real one) in metres, +x forward, with the
+   seat over the origin so the tug can sit where he is. A yellow airport tug with black bumpers and a grille, a seat
+   with a back, an amber beacon and a steering wheel he holds; behind it on a tow bar, a baggage cart piled with
+   suitcases. Each has its own materials, so the empty tug can fade away once he hops off. */
+const PH_SEAT=.38;/* how far he sits up from standing, in his units, to be on the seat */
+function buildTug(){const mats=[],M=(c,o)=>{const m=mat(c,o);mats.push(m);return m};
+ const yel=M('#f2c230',{roughness:.5}),yel2=M('#ffd95a',{roughness:.45}),blk=M('#1d2024',{roughness:.8}),grey=M('#3a3f45',{roughness:.7}),steel=M('#8b9298',{roughness:.5,metalness:.4}),
+  amber=M('#ff9a1a',{emissive:'#ff7a00',emissiveIntensity:.8});
+ const box=(g,m,w,h,d,x,y,z)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=true;g.add(o);return o};
+ const tyre=(g,x,z,r,w)=>{const o=new THREE.Mesh(new THREE.CylinderGeometry(r,r,w,20).rotateX(Math.PI/2),blk);o.position.set(x,r,z);o.castShadow=true;g.add(o);
+  const hub=new THREE.Mesh(new THREE.CylinderGeometry(r*.45,r*.45,w*1.02,14).rotateX(Math.PI/2),steel);hub.position.copy(o.position);g.add(hub)};
+ const tug=new THREE.Group();
+ for(const x of[-2.4,2.6])for(const z of[-1.95,1.95])tyre(tug,x,z,.72,.6);
+ box(tug,yel,7.4,.75,4.2,.7,1.12,0);/* chassis */
+ box(tug,yel2,2.2,1.2,3.6,3.1,2.1,0);/* hood */
+ for(let k=0;k<3;k++)box(tug,blk,.05,.8,.25,4.21,2.1,(k-1)*.9);/* grille slots */
+ box(tug,blk,.3,.55,4,4.5,1.1,0);box(tug,blk,.3,.55,3.8,-3.15,1.1,0);/* bumpers */
+ box(tug,grey,2.5,.3,2.6,-.25,1.65,0);/* seat */box(tug,grey,.3,1.7,2.6,-1.65,2.5,0);/* seat back */
+ const col=new THREE.Mesh(new THREE.CylinderGeometry(.08,.08,.7,10),blk);col.position.set(1.85,2.95,0);col.rotation.z=.5;tug.add(col);
+ const sw=new THREE.Mesh(new THREE.TorusGeometry(.5,.07,8,28),blk);sw.position.set(1.7,3.25,0);sw.rotation.order='ZYX';sw.rotation.set(0,Math.PI/2,.6);tug.add(sw);
+ const post=new THREE.Mesh(new THREE.CylinderGeometry(.06,.06,2.4,8),blk);post.position.set(-2.6,2.6,-1.6);tug.add(post);
+ const bc=new THREE.Mesh(new THREE.CylinderGeometry(.25,.25,.35,14),amber);bc.position.set(-2.6,3.95,-1.6);tug.add(bc);
+ const bar=new THREE.Mesh(new THREE.CylinderGeometry(.09,.09,.5,8).rotateZ(Math.PI/2),blk);bar.position.set(-3.4,.95,0);tug.add(bar);
+ const cart=new THREE.Group();
+ for(const x of[-2.3,2.3])for(const z of[-1.6,1.6])tyre(cart,x,z,.45,.35);
+ box(cart,steel,6.4,.2,4,0,1,0);box(cart,grey,6.4,.3,.15,0,1.25,-1.95);box(cart,grey,6.4,.3,.15,0,1.25,1.95);
+ const tb=new THREE.Mesh(new THREE.CylinderGeometry(.08,.08,1.25,8).rotateZ(Math.PI/2),blk);tb.position.set(3.8,.95,0);cart.add(tb);
+ const BAGS=['#c8102e','#1f4ea3','#2f2f2f','#e8e2d0','#5a3a22','#2f7a3a','#7a4fa0'];
+ for(let i=0;i<7;i++){const x=-2.1+(i%3)*2.05+(i>5?1:0),z=i<3?-.85:i<6?.85:0,y=i>5?2.65:1.85,h=i>5?1.1:1.5;
+  const b=box(cart,M(BAGS[i],{roughness:.6}),1.7,h,1.5,x,y,z);b.rotation.y=(i*.37%1-.5)*.25;
+  const hd=new THREE.Mesh(new THREE.BoxGeometry(.6,.12,.15),blk);hd.position.set(0,h/2+.06,0);b.add(hd)}
+ const g=new THREE.Group();g.add(tug,cart);g.userData={tug,cart,mats,fade:1};return g}
+let phanObj=null,phanSeen=null,packObj=null,tugObj=null;
 /* fireworks over Citizens Bank Park (simulated in FW by the shared code): soft round sparks with short trails,
    drawn as one point cloud whose size is in metres, so they read at any distance, day or night */
 const FW_MAX=4800,fwPos=new Float32Array(FW_MAX*3),fwCol=new Float32Array(FW_MAX*3),fwA=new Float32Array(FW_MAX),fwS=new Float32Array(FW_MAX);
@@ -3049,12 +3100,18 @@ function fwUpdate(){let n=0;const put=(u,v,h,c,al,sz)=>{if(n>=FW_MAX)return;fwPo
   for(const q of S.parts)for(let k=0;k<3;k++)put(q.u-q.vu*k*.07,q.v-q.vv*k*.07,q.a-q.va*k*.07,q.c,f*(1-k*.3),4.6-k*1.1)}
  fwGeo.setDrawRange(0,n);fwPts.visible=n>0;if(n){for(const at of ['position','color','a','sz'])fwGeo.attributes[at].needsUpdate=true;
   fwMat.uniforms.uScale.value=renderer.domElement.height*.5/Math.tan(camera.fov*Math.PI/360)}}
-function phanUpdate(dt,night){const P=PHAN;
+function tugUpdate(P){const T=P&&P.tug;if(!T){if(tugObj)tugObj.visible=false;return}
+ if(!tugObj){tugObj=buildTug();scene.add(tugObj)}const U=tugObj.userData;tugObj.visible=true;
+ U.tug.position.set(T.u,.05,-T.v);U.tug.rotation.y=T.h;
+ /* the cart hangs off the hitch behind the tug, pointing along its own heading */
+ const hu=T.u-Math.cos(T.h)*3.4,hv=T.v-Math.sin(T.h)*3.4;U.cart.position.set(hu-Math.cos(T.ch)*TUG_BAR,.05,-(hv-Math.sin(T.ch)*TUG_BAR));U.cart.rotation.y=T.ch;
+ if(T.fade!==U.fade){const f=T.fade<1;for(const m of U.mats){if(m.transparent!==f){m.transparent=f;m.depthWrite=!f;m.needsUpdate=true}m.opacity=T.fade}U.fade=T.fade}}
+function phanUpdate(dt,night){const P=PHAN;tugUpdate(P);
  if(!P){if(phanObj)phanObj.visible=false;if(packObj)packObj.visible=false;return}
  if(!phanObj){phanObj=buildPhan();scene.add(phanObj);const pk=buildPack();pk.position.set(-.68,1.02,0);phanObj.userData.bob.add(pk);phanObj.userData.pack=pk}
  /* the pack waiting on the ground at the end of his dash, standing on its nozzles */
  if(!packObj){packObj=buildPack();packObj.scale.setScalar(PH_SCALE);scene.add(packObj)}
- packObj.visible=!!P.park&&!P.worn;if(packObj.visible){packObj.position.set(P.B[0],.49*PH_SCALE,-P.B[1]);packObj.rotation.y=P.h+Math.PI;for(const f of packObj.userData.flames)f.visible=false}
+ packObj.visible=!!P.park&&!P.worn;if(packObj.visible){packObj.position.set(P.J[0],.49*PH_SCALE,-P.J[1]);packObj.rotation.y=P.h+Math.PI;for(const f of packObj.userData.flames)f.visible=false}
  const o=phanObj;o.visible=true;o.position.set(P.u,.05+(P.alt||0),-P.v);o.rotation.y=P.h;phanPose(o,P,night);
  const U=o.userData,al=P.alt||0;U.pack.visible=!!P.worn;
  for(const f of U.pack.userData.flames){f.visible=P.flame>0;const k=P.flame*(.85+Math.random()*.3);f.scale.set(1,Math.max(.01,k),1)}
@@ -3063,9 +3120,17 @@ function phanUpdate(dt,night){const P=PHAN;
  /* far away the fur strands are smaller than a pixel: draw only the skin layer then */
  const d=camera.position.distanceTo(o.position),fine=d<260;for(const f of o.userData.furs){const n=f.userData.shells+1,tot=f.geometry.index.count/n;f.geometry.setDrawRange(0,fine?Infinity:tot*(d<900?Math.ceil(n/3):1))}}
 function phanPose(o,P,night){const U=o.userData,t=SIMT;
- const run=P.stage==='run',ph=P.s/0.55*Math.PI;// one stride every 1.1 m at life size
+ const run=P.stage==='run'&&!P.sit,ph=P.s/(0.55*PH_SCALE)*Math.PI;// one stride every 1.1 m at life size
  let wind=0;
- if(run){const sw=Math.min(1,P.spd/4),b=Math.abs(Math.sin(ph));wind=sw;
+ if(P.sit>0||P.stage==='hop'){/* on the tug: sitting up on the seat, legs out, hands on the wheel, with a small
+   jiggle on the bumps; hopping off, he springs up and straightens out, then lands */
+  const k=P.sit,bump=P.stage==='run'?Math.sin(t*11)*.006*Math.min(1,P.spd/3):0,hp=(P.hop||0)/PH_SCALE;wind=P.stage==='run'?Math.min(1,P.spd/6)*.8:.3;
+  U.bob.position.y=PH_SEAT*k+hp+bump;U.bob.rotation.set(0,0,-.06*k);U.bob.scale.set(1,1,1);
+  U.legs[0].rotation.z=1.3*k;U.legs[1].rotation.z=1.3*k;
+  U.arms[0].rotation.set(-.12+.2*k,0,1.15*k+(1-k)*.3);U.arms[1].rotation.set(.12-.2*k,0,1.15*k+(1-k)*.3);
+  U.tongue.rotation.set(Math.sin(t*4)*.4,Math.sin(t*2.3)*.3,-.3);U.snout.rotation.z=.2;
+  U.crest.rotation.set(Math.sin(t*5)*.1,0,-.3*wind+Math.cos(t*6)*.08);U.blob.scale.setScalar(1)}
+ else if(run){const sw=Math.min(1,P.spd/4),b=Math.abs(Math.sin(ph));wind=sw;
   U.bob.position.y=b*.09*sw;U.bob.rotation.z=-.14*sw;U.bob.rotation.x=Math.sin(ph)*.05*sw;U.bob.scale.set(1+.025*(1-b)*sw,1-.035*(1-b)*sw,1+.025*(1-b)*sw);
   U.legs[0].rotation.z=Math.sin(ph)*.8*sw;U.legs[1].rotation.z=-Math.sin(ph)*.8*sw;
   U.arms[0].rotation.z=-Math.sin(ph)*.9*sw;U.arms[1].rotation.z=Math.sin(ph)*.9*sw;U.arms[0].rotation.x=-.25;U.arms[1].rotation.x=.25;
