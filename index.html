@@ -4186,6 +4186,61 @@ function ckND(g,x,y,s,p){const{hdg}=ckSt;g.save();g.beginPath();g.rect(x,y,s,s);
  g.fillStyle='#000';g.strokeStyle='#fff';g.lineWidth=1;g.fillRect(ox-s*.08,y+s*.03,s*.16,s*.1);g.strokeRect(ox-s*.08,y+s*.03,s*.16,s*.1);g.fillStyle='#fff';g.font=ckFont(s*.075,700);g.fillText(String(Math.round(hdg)%360).padStart(3,'0'),ox,y+s*.08);
  g.textAlign='left';g.font=ckFont(s*.055);g.fillStyle='#fff';g.fillText('GS',x+s*.04,y+s*.08);g.fillStyle='#5dff8a';g.fillText(kt(p.spd),x+s*.13,y+s*.08);
  g.textAlign='right';g.fillStyle='#ff4fe0';const tgt=p.gate?(p.kind==='dep'&&p.alt>1?(p.to||'').slice(0,10):p.gate.ref||''):'PHL';g.fillText(String(tgt).toUpperCase(),x+s*.96,y+s*.08);g.restore()}
+/* airport map: a tablet resting on the glareshield at the left, like the moving map pilots carry, showing the
+   airport turned so the plane's heading points up. Runways, taxiways, aprons and terminals come from the same map
+   as the rest of the model; the plane's planned ground route is drawn ahead of it in magenta (the taxi to the
+   runway, or after landing the taxi in to its gate), other planes show as small arrows, and the view zooms in
+   close on the ground and out to the whole airport while flying. */
+let ckMapArt=null;const ckMapZ={R:700};
+/* which way north is in the model's u,v frame, for the map's north pointer */
+const llN=(()=>{const a=uv(LON0,LAT0+.001),b=uv(LON0,LAT0);const l=Math.hypot(a[0]-b[0],a[1]-b[1]);return[(a[0]-b[0])/l,(a[1]-b[1])/l]})();
+function ckMapBase(){/* the still parts of the map drawn once into a big picture, half a pixel to the metre */
+ let u0=1e9,u1=-1e9,v0=1e9,v1=-1e9;const grow=q=>{u0=Math.min(u0,q[0]);u1=Math.max(u1,q[0]);v0=Math.min(v0,q[1]);v1=Math.max(v1,q[1])};
+ for(const r of RW){grow(r.a);grow(r.b)}for(const a of APR)a.forEach(grow);for(const t of TERM)t.p.forEach(grow);
+ u0-=500;u1+=500;v0-=500;v1+=500;const r=.5,c=document.createElement('canvas');c.width=Math.ceil((u1-u0)*r);c.height=Math.ceil((v1-v0)*r);const g=c.getContext('2d');
+ g.setTransform(r,0,0,-r,-u0*r,v1*r);const poly=(pts,f)=>{g.beginPath();pts.forEach((q,i)=>g[i?'lineTo':'moveTo'](q[0],q[1]));g.closePath();g.fillStyle=f;g.fill()};
+ for(const a of APR)poly(a,'#2c3440');
+ g.lineCap='round';g.lineJoin='round';g.strokeStyle='#2c3440';g.lineWidth=26;g.beginPath();for(const f of D.taxi||[]){for(let i=0;i<f.length;i+=2)g[i?'lineTo':'moveTo'](f[i]/2,f[i+1]/2)}g.stroke();
+ g.strokeStyle='#c9a43a';g.lineWidth=3;g.beginPath();for(const f of D.taxi||[]){for(let i=0;i<f.length;i+=2)g[i?'lineTo':'moveTo'](f[i]/2,f[i+1]/2)}g.stroke();
+ for(const t of TERM)poly(t.p,'#7f8a99');
+ for(const rw of RW){const dx=rw.b[0]-rw.a[0],dy=rw.b[1]-rw.a[1],l=Math.hypot(dx,dy),nx=-dy/l*rw.w/2,ny=dx/l*rw.w/2;
+  poly([[rw.a[0]+nx,rw.a[1]+ny],[rw.b[0]+nx,rw.b[1]+ny],[rw.b[0]-nx,rw.b[1]-ny],[rw.a[0]-nx,rw.a[1]-ny]],'#11151a');
+  g.strokeStyle='#e8ecef';g.lineWidth=2.5;g.beginPath();g.moveTo(rw.a[0]+nx,rw.a[1]+ny);g.lineTo(rw.b[0]+nx,rw.b[1]+ny);g.moveTo(rw.a[0]-nx,rw.a[1]-ny);g.lineTo(rw.b[0]-nx,rw.b[1]-ny);g.stroke();
+  g.setLineDash([30,25]);g.lineWidth=2;g.beginPath();g.moveTo(rw.a[0],rw.a[1]);g.lineTo(rw.b[0],rw.b[1]);g.stroke();g.setLineDash([])}
+ return{c,u0,v1,r}}
+function ckMap(g,G,p){const{W,H,yG,band}=G,T=Math.round(Math.max(150,Math.min(290,H*.36,W*.22))),x=16,y=Math.round(yG(x+T/2)+band*.55-T),B=9;if(y<70)return;
+ if(!ckMapArt)ckMapArt=ckMapBase();const A=ckMapArt;
+ /* tablet body */
+ g.save();g.fillStyle='rgba(0,0,0,.35)';g.beginPath();g.roundRect(x+3,y+5,T,T,14);g.fill();g.fillStyle='#1b1e22';g.beginPath();g.roundRect(x,y,T,T,14);g.fill();g.strokeStyle='#454b52';g.lineWidth=1.2;g.stroke();
+ const sx=x+B,sy=y+B,S=T-2*B;g.beginPath();g.roundRect(sx,sy,S,S,6);g.clip();g.fillStyle='#10301f';g.fillRect(sx,sy,S,S);
+ /* zoom: close in on the ground, out to the whole airport in the air */
+ const want=p.alt>1?clamp(Math.hypot(p.u,p.v-VM)*1.5,1500,15000):p.spd>25?1300:650;{const t=performance.now()/1000,dt=ckMapZ.t?Math.min(.5,t-ckMapZ.t):0;ckMapZ.t=t;if(ckMapZ.p!==p){ckMapZ.p=p;ckMapZ.R=want}else ckMapZ.R+=(want-ckMapZ.R)*Math.min(1,dt*1.5)}
+ const h=p.h,k=S*.62/ckMapZ.R,ox=sx+S/2,oy=sy+S*(p.alt>1?.84:.66),ch=Math.cos(h),sh=Math.sin(h);
+ const a=k*sh,b=-k*ch,c=-k*ch,d=-k*sh,e=ox-(a*p.u+c*p.v),f=oy-(b*p.u+d*p.v),P=(u,v)=>[a*u+c*v+e,b*u+d*v+f];
+ g.save();g.transform(a,b,c,d,e,f);g.transform(1/A.r,0,0,-1/A.r,A.u0,A.v1);g.imageSmoothingQuality='high';g.drawImage(A.c,0,0);g.restore();
+ /* zoomed out, the runways are drawn again as bold strokes so they still read as runways */
+ if(ckMapZ.R>1800){g.strokeStyle='#aab3bd';g.lineCap='butt';for(const rw of RW){const[x0,y0]=P(rw.a[0],rw.a[1]),[x1,y1]=P(rw.b[0],rw.b[1]);g.lineWidth=Math.max(3,rw.w*k);g.beginPath();g.moveTo(x0,y0);g.lineTo(x1,y1);g.stroke()}}
+ /* runway numbers, kept upright (only when close enough that they don't pile up) */
+ if(ckMapZ.R<3200){g.font=ckFont(Math.max(10,S*.055),700);g.textAlign='center';g.textBaseline='middle';
+ for(const rw of RW)for(const[q,o,n]of[[rw.a,rw.b,rw.le],[rw.b,rw.a,rw.he]]){const dx=q[0]-o[0],dy=q[1]-o[1],l=Math.hypot(dx,dy),[px,py]=P(q[0]+dx/l*90,q[1]+dy/l*90);if(px<sx-20||px>sx+S+20||py<sy-20||py>sy+S+20)continue;
+  const t=String(n).replace(/^0/,''),w=g.measureText(t).width+8;g.fillStyle='rgba(16,20,24,.85)';g.fillRect(px-w/2,py-8,w,16);g.fillStyle='#fff';g.fillText(t,px,py+1)}}
+ /* the planned ground route ahead, in magenta */
+ const L=p.legs||[];g.strokeStyle='#ff4fe0';g.lineWidth=Math.max(2.5,S*.014);g.lineJoin='round';g.lineCap='round';g.beginPath();let pen=false;
+ for(let i=p.li||0;i<L.length&&i<(p.li||0)+12;i++){const lg=L[i];if(!lg||!lg.pts||lg.air)continue;for(let j=0;j<lg.pts.length;j++){if(i===p.li&&lg.L&&lg.L[j]<p.s){if(j+1<lg.pts.length&&lg.L[j+1]>=p.s&&!pen){const[qx,qy]=P(p.u,p.v);g.moveTo(qx,qy);pen=true}continue}
+  const[qx,qy]=P(lg.pts[j][0],lg.pts[j][1]);if(!pen){g.moveTo(qx,qy);pen=true}else g.lineTo(qx,qy)}}
+ if(pen)g.stroke();
+ /* other planes as small arrows: white on the ground, blue in the air */
+ for(const o of planes){if(o===p||o.u==null)continue;const[qx,qy]=P(o.u,o.v);if(qx<sx-8||qx>sx+S+8||qy<sy-8||qy>sy+S+8)continue;const rr=o.h-h,z=ckMapZ.R>2200?.6:1;
+  g.save();g.translate(qx,qy);g.rotate(-rr);g.scale(z,z);g.fillStyle=o.alt>1?'#59b8ff':'#f2f4f6';g.beginPath();g.moveTo(0,-6);g.lineTo(4,5);g.lineTo(0,3);g.lineTo(-4,5);g.closePath();g.fill();g.restore()}
+ /* this plane, fixed in the middle pointing up */
+ g.save();g.translate(ox,oy);g.fillStyle='#ffd23a';g.strokeStyle='#000';g.lineWidth=1;g.beginPath();g.moveTo(0,-10);g.lineTo(2,-4);g.lineTo(10,1);g.lineTo(10,3);g.lineTo(2,1);g.lineTo(1.5,7);g.lineTo(4,9);g.lineTo(4,10.5);g.lineTo(0,9.5);g.lineTo(-4,10.5);g.lineTo(-4,9);g.lineTo(-1.5,7);g.lineTo(-2,1);g.lineTo(-10,3);g.lineTo(-10,1);g.lineTo(-2,-4);g.closePath();g.fill();g.stroke();g.restore();
+ /* header with what the plane is doing, a north pointer and a scale */
+ g.fillStyle='rgba(8,10,12,.78)';g.fillRect(sx,sy,S,S*.11);g.fillStyle='#e8ecef';g.font=ckFont(Math.max(10,S*.05),600);g.textAlign='left';g.textBaseline='middle';
+ let st=String(status(p)||'');while(st.length>3&&g.measureText(st).width>S*.8)st=st.slice(0,-2);if(st!==String(status(p)||''))st=st.replace(/.$/,'…');g.fillText(st,sx+6,sy+S*.056);
+ const nA=Math.atan2(P(p.u+llN[0],p.v+llN[1])[1]-oy,P(p.u+llN[0],p.v+llN[1])[0]-ox),nx=sx+S-14,ny=sy+S*.055;g.save();g.translate(nx,ny);g.rotate(nA+Math.PI/2);g.fillStyle='#ff6a5a';g.beginPath();g.moveTo(0,-7);g.lineTo(4,4);g.lineTo(-4,4);g.closePath();g.fill();g.restore();
+ const sm=ckMapZ.R>3000?1000:ckMapZ.R>1200?500:200,sl=sm*k;g.strokeStyle='#e8ecef';g.lineWidth=1.5;g.beginPath();g.moveTo(sx+8,sy+S-9);g.lineTo(sx+8+sl,sy+S-9);g.moveTo(sx+8,sy+S-13);g.lineTo(sx+8,sy+S-5);g.moveTo(sx+8+sl,sy+S-13);g.lineTo(sx+8+sl,sy+S-5);g.stroke();
+ g.font=ckFont(Math.max(9,S*.045),600);g.fillStyle='#e8ecef';g.fillText(sm>=1000?sm/1000+' km':sm+' m',sx+12+sl,sy+S-9);
+ g.restore()}
 /* engine screen: fan speed dials by phase of flight, gear lights and flaps */
 function ckEng(g,x,y,s,p){g.save();g.beginPath();g.rect(x,y,s,s);g.clip();g.fillStyle='#04060a';g.fillRect(x,y,s,s);
  const st=status(p),n1=p.kind==='gate'&&p.spd<.5&&!/push/i.test(st)?0:p.alt>1?(p.kind==='dep'?88:/approach|final/i.test(st)?48:62):p.spd>35?(p.kind==='dep'?94:68):p.spd>.5?27:21;
@@ -4207,7 +4262,8 @@ function ckUpd(){const p=follow;if(!p||camMode!=='cockpit')return;const G=ckGeo(
  if(key!==ckKey){ckKey=key;ckC.width=G.W*D;ckC.height=G.H*D;ckBase=ckFrameArt(G)}
  const now=performance.now()/1000;if(ckLastAlt!=null&&now>ckLastT){const v=(p.alt-ckLastAlt)/(now-ckLastT)*196.85/Math.max(speed,1);if(isFinite(v))ckSt.vs+=(Math.max(-6000,Math.min(6000,p.alt>1?v:0))-ckSt.vs)*.1}ckLastAlt=p.alt;ckLastT=now;
  const g=ckX;g.setTransform(D,0,0,D,0,0);g.clearRect(0,0,G.W,G.H);g.drawImage(ckBase,0,0,G.W,G.H);ckFCU(g,G,p);
- if(G.s>=60){const xs=i=>G.cx+(i-2)*G.s*1.08-G.s/2;ckPFD(g,xs(0),G.top,G.s,p);ckND(g,xs(1),G.top,G.s,p);ckEng(g,xs(2),G.top,G.s,p);ckND(g,xs(3),G.top,G.s,p);ckPFD(g,xs(4),G.top,G.s,p)}}
+ if(G.s>=60){const xs=i=>G.cx+(i-2)*G.s*1.08-G.s/2;ckPFD(g,xs(0),G.top,G.s,p);ckND(g,xs(1),G.top,G.s,p);ckEng(g,xs(2),G.top,G.s,p);ckND(g,xs(3),G.top,G.s,p);ckPFD(g,xs(4),G.top,G.s,p)}
+ if(G.W>=700)ckMap(g,G,p)}
 function cockpitCam(dt){const o=planeObj.get(follow);if(!o){setCam('overview');return}
  const g=o.userData.g,inner=o.userData.inner;inner.updateWorldMatrix(true,false);inner.getWorldQuaternion(ckQ);
  ckE.set(g.L/2-Math.max(2.4,g.L*.085),g.r*.32,0).applyMatrix4(inner.matrixWorld);
