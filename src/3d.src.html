@@ -167,6 +167,8 @@ dialog.attr .x{position:absolute;top:10px;right:10px;font:600 14px/1 var(--cond)
 </style>
 </head>
 <body>
+<script>if(new URLSearchParams(location.search).get('hud')==='0')document.body.classList.add('clean-shot')</script>
+<style>.clean-shot header,.clean-shot nav,.clean-shot #panel,.clean-shot #panelToggle,.clean-shot #welcome,.clean-shot #hint,.clean-shot #labels,.clean-shot #cockpit,.clean-shot #tvui,.clean-shot #loading,.clean-shot #pguide{display:none!important}</style>
 <canvas id="gl" tabindex="0" aria-label="3D model of Philadelphia International Airport with moving aircraft, SEPTA trains, and live weather"></canvas>
 <div id="labels"></div>
 <div id="cockpit" aria-hidden="true"><canvas id="ckc"></canvas></div>
@@ -341,7 +343,7 @@ function groundVary(m,{big=700,small=60,amt=.35,fine=.16,warm='#c9b27a',cool='#4
  diffuseColor.rgb=mix(base,base*t*1.9,gvP.z);diffuseColor.rgb*=1.+(b-.47)*gvP.w*2.+(c-.5)*gvP.w*.5;
  diffuseColor.rgb*=1.+gvS*sign(sin(dot(vGW,vec2(.5,.866))*.2244));}`)};
  m.customProgramCacheKey=()=>'gv';return m}
-const landMat=groundVary(mat('#ffffff',{map:landTex,color:'#c8d4b0'}),{big:900,amt:.4});
+const landMat=groundVary(mat('#ffffff',{map:landTex,color:'#c5c9b5'}),{big:900,amt:.35,warm:'#b8ab89',cool:'#66765c'});
 /* the land under everything, cut into a grid: one 60 km triangle clips badly on some graphics chips and shows through the river */
 {const g=new THREE.PlaneGeometry(60000,60000,40,40);g.rotateX(-Math.PI/2);g.translate(0,-.6,0);const m=new THREE.Mesh(g,landMat);m.receiveShadow=true;scene.add(m)}
 const marshMat=groundVary(mat('#ffffff',{map:marshTex}),{big:300,small:30,amt:.45,warm:'#b9a86a',cool:'#3f6a3a'});
@@ -359,14 +361,14 @@ const sand=[];for(const p of shore)sand.push([p[0],p[1]+38]);flat([...sand,...sh
 const BBOX=[uv(-75.295,39.850),uv(-75.185,39.850),uv(-75.185,39.908),uv(-75.295,39.908)];
 flat(BBOX,-.45,landMat);
 /* the airfield's infield: mown in broad stripes, with drier and greener patches */
-const grassMat=groundVary(mat('#ffffff',{map:grassTex,color:'#e6f0d6'}),{big:420,small:45,amt:.42,warm:'#d2bb7c',cool:'#4c7a36',stripe:.045});
+const grassMat=groundVary(mat('#ffffff',{map:grassTex,color:'#d5dec9'}),{big:420,small:45,amt:.34,warm:'#b9ac83',cool:'#617a4e',stripe:.035});
 flatMerged(DET.aero.map(dq),-.4,grassMat);
 /* land use: homes and lawns, industry and yards, shops, cemeteries, rail yards, parks */
 {const LC=[['#b6c49a',{amt:.3,warm:'#c8bf9c',cool:'#5d8a45'}],['#b9b1a3',{amt:.28,warm:'#c7b08a',cool:'#7c8a7e'}],['#c9c6bd',{amt:.2,warm:'#d6c8a8',cool:'#8c9690'}],['#8fb36a',{amt:.3,big:200}],['#aeb08f',{amt:.3}],['#bca684',{amt:.45,warm:'#d8b98a',cool:'#7d8f5a'}],['#a5978a',{amt:.25,warm:'#b99c7a',cool:'#6d6d66'}],['#8db866',{amt:.35,big:250}],['#d2bf98',{amt:.15}],['#93bd6a',{amt:.2}]];
  const by=LC.map(()=>[]);for(const[k,f]of DET.land)by[k].push(dq(f));
  by.forEach((l,k)=>{if(l.length)flatMerged(l,-.37+k*.002,groundVary(mat('#ffffff',{map:k===1||k===5||k===6?landTex:grassTex,color:LC[k][0]}),Object.assign({big:500,small:40},LC[k][1])))})}
 flatMerged(DET.wet.map(dq),-.35,marshMat);
-flatMerged(DET.grass.map(dq),-.3,groundVary(mat('#dfeccb',{map:grassTex}),{big:260,amt:.38,stripe:.035}));
+flatMerged(DET.grass.map(dq),-.3,groundVary(mat('#d1d9c3',{map:grassTex}),{big:260,amt:.3,warm:'#b8aa81',cool:'#647d50',stripe:.03}));
 flatMerged(DET.water.map(dq),-.22,waterMat,{receive:false});
 /* the mapped water stops short of the river's western reach inside the map's frame, so fill the river there, from the
    south edge of the mapped land out past the frame (the ships' channel runs through it) */
@@ -2683,6 +2685,11 @@ function updateSky(){const s=sunAt(new Date(simNow()+T_SHIFT)),altD=s.alt/R;cons
 /* ---------- camera modes ---------- */
 let camMode='overview',follow=null,tween=null,speed=1;
 const HOME={pos:P3(1250,-1500,950),tgt:P3(0,150,0)};
+/* The first frame belongs to the active apron and taxiway, with the terminal and city behind it.
+   Overview still returns to the full-airport view. Named shots make visual comparisons repeatable. */
+const SHOTS={hero:{pos:P3(220,-150,110),tgt:P3(80,100,0)},wide:HOME,
+ ground:{pos:P3(260,-430,75),tgt:P3(50,60,0)},away:{pos:P3(-260,-430,85),tgt:P3(40,60,0)},
+ motion:{pos:P3(400,-450,110),tgt:P3(50,80,0)}};
 function flyTo(pos,tgt,dur=1.4){tween={p0:camera.position.clone(),t0:controls.target.clone(),p1:pos,t1:tgt,k:0,dur}}
 function setCam(m){if(finCam)finCam.mine=false;if(m==='cockpit'&&!(sel&&isPlaneSel(sel)&&planeObj.get(sel)))return;if(camMode==='cockpit'&&m!=='cockpit'){camera.up.set(0,1,0);ckEl.classList.remove('on');document.body.classList.remove('ckmode')}
  camMode=m;TOWER.group.visible=m!=='tower';document.querySelectorAll('[data-cam]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.cam===m));controls.enabled=m!=='tower'&&m!=='cockpit';
@@ -2870,7 +2877,9 @@ function cockpitCam(dt){const o=planeObj.get(follow);if(!o){setCam('overview');r
  if(camera.fov!==62){camera.fov=62;camera.updateProjectionMatrix()}}
 document.querySelectorAll('[data-cam]').forEach(b=>b.addEventListener('click',()=>setCam(b.dataset.cam)));
 document.querySelectorAll('[data-s]').forEach(b=>b.addEventListener('click',()=>{speed=+b.dataset.s;document.querySelectorAll('[data-s]').forEach(x=>x.setAttribute('aria-pressed',x===b))}));
-camera.position.copy(HOME.pos).add(new THREE.Vector3(2600,2400,2600));controls.target.copy(HOME.tgt);flyTo(HOME.pos.clone(),HOME.tgt.clone(),2.4);
+{const shot=SHOTS[new URLSearchParams(location.search).get('cam')]||SHOTS.hero;
+ camera.position.copy(shot.pos).add(new THREE.Vector3(800,500,800));controls.target.copy(shot.tgt);
+ flyTo(shot.pos.clone(),shot.tgt.clone(),2.4)}
 
 /* tower look-around: drag to turn, wheel to zoom */
 let tdrag=null;
