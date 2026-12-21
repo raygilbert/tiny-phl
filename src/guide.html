@@ -112,7 +112,7 @@ body.tv #pguide{display:none!important}
  const FIRST=q==="1"?1500:3000,EVERY=4*60000,STAY=25000;
  let hideT=0,showT=0,closes=0;
  const hide=()=>{clearTimeout(hideT);el.classList.remove('on');setTimeout(()=>{if(!el.classList.contains('on'))el.hidden=true},500)};
- const show=()=>{if(document.hidden||document.body.classList.contains('tv')){schedule(30000);return}
+ const show=()=>{const welcome=document.getElementById('welcome');if(document.hidden||document.body.classList.contains('tv')||(welcome&&!welcome.hidden)){schedule(30000);return}
   nextFact();el.hidden=false;requestAnimationFrame(()=>requestAnimationFrame(()=>el.classList.add('on')));
   clearTimeout(hideT);hideT=setTimeout(hide,STAY);schedule(EVERY)};
  const schedule=ms=>{clearTimeout(showT);showT=setTimeout(show,ms)};
