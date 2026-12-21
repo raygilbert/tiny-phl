@@ -64,7 +64,7 @@ The idea comes from [Tiny SFO](https://tinysfo.com/) by Eliot Hertenstein. Tiny 
 
 ## Data sources and licenses
 
-- Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the Open Database License (ODbL). The terminal and apron shapes in `src/data.json` and the map detail in `src/detail.json` (and the raw extract in `tools/cache/osm-phl.json.gz`) are derived from it and remain under the ODbL.
+- Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the Open Database License (ODbL). The terminal and apron shapes in `src/data.json`, map detail in `src/detail.json`, and stadium surroundings in `src/stadium-roads.json` and `src/stadium-buildings.json` are derived from it and remain under the ODbL. Stadium buildings use simplified footprints and estimated heights.
 - Runway ends from [OurAirports](https://ourairports.com/data/) (public domain, FAA-derived).
 - Train timetable from [SEPTA's GTFS feed](https://github.com/septadev/GTFS).
 - Runways in use, closures and the ATIS weather from PHL's digital ATIS via [atis.info](https://atis.info/). Not for real-world flight planning or navigation.
