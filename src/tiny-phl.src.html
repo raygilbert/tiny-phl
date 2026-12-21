@@ -100,12 +100,12 @@ dialog.attr .x{position:absolute;top:10px;right:10px;font:600 14px/1 var(--cond)
 
 <header class="top">
  <a class="brand" href="../" title="Tiny PHL in 3D" style="text-decoration:none"><span class="l">Tiny</span><span class="r">PHL</span></a>
- <p class="sub" style="margin:0">A little working model of Philadelphia International. Inspired by <a href="https://tinysfo.com/">Tiny SFO</a> by Eliot Hertenstein.</p>
+ <p class="sub" style="margin:0">A working model of Philadelphia International.<br><span id="dataSummary">Simulated aircraft · current weather and runway information</span></p>
  <div class="chips">
   <span class="chip" id="clock">PHL time</span>
   <span class="chip" id="wind">Wind</span>
   <span class="chip" id="flow">Flow</span>
-  <span class="chip sim" id="mode">Simulated planes</span>
+  <span class="chip sim" id="mode">Simulated aircraft</span>
   <span class="srcpick" id="srcpick" role="group" aria-label="Where the planes come from"><a data-m="live" href="?live">Live</a><a data-m="sim" href="./">Simulated</a><a data-m="rec" href="?replay">Recorded</a></span>
   <button class="chip attr" id="attrBtn" aria-haspopup="dialog">Attribution</button>
  </div>
@@ -921,6 +921,7 @@ let mode='sim';
 /* Where the planes come from: Simulated by default, Live with ?live, Recorded with ?replay. */
 const QS=new URLSearchParams(location.search),SRCMODE=QS.has('replay')?'rec':QS.has('live')?'live':'sim';
 const REPLAY=SRCMODE==='rec';
+{const s=document.getElementById('dataSummary');if(s)s.textContent=SRCMODE==='rec'?'Recorded aircraft, weather and runway information':SRCMODE==='live'?'Live aircraft feed requested · current weather and runway information':'Simulated aircraft · current weather and runway information'}
 const ROOT=/\/(2d|3d)(\/|\/index\.html)?$/.test(location.pathname)?'../':'';
 let rec=null,recP=null,recT0=0,recLoop=-1;
 const loadRec=()=>recP||(recP=fetch(ROOT+'replay/phl-traffic.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(j=>{if(!j.frames||!j.frames.length)throw 0;rec=j;recT0=performance.now();return j}).catch(e=>{recP=null;throw e}));
@@ -1050,7 +1051,8 @@ async function tryLive(){
  if(!list){
   if(mode!=='live'){const m=document.getElementById('mode');m.title=REPLAY?'The recording could not be loaded just now, so the planes are simulated. Trying again shortly.':'No live flight feed answered just now, so the planes are simulated. Trying again shortly.'}
   again(Math.max(15000,Math.min(refreshS*1000,60000)));return}
- const lbl=REPLAY?'Replay · '+recWhen():'Live · '+src.n;
+ const lbl=REPLAY?'Recorded · '+recWhen():'Live aircraft · '+src.n;
+ {const s=document.getElementById('dataSummary');if(s)s.textContent=REPLAY?'Recorded aircraft, weather and runway information':'Live aircraft · current weather and runway information'}
  if(mode==='live'){const m=document.getElementById('mode');if(m.textContent!==lbl)m.textContent=lbl}
  if(mode!=='live'){mode='live';document.body.classList.add('is-live');planes=[];for(const g of GATES)g.occ=null;const m=document.getElementById('mode');m.textContent=lbl;m.className='chip '+(REPLAY?'rec':'live');}
  const seen=new Set();
