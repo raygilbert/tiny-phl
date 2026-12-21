@@ -12,7 +12,7 @@ The main page is a three.js model built from `src/3d.src.html` with the same map
 
 ## Scene captures
 
-The opening view now starts close to the terminal; **Overview** returns to the whole airport. For repeatable 3D captures, add `?cam=hero`, `?cam=wide`, `?cam=ground`, `?cam=away` or `?cam=motion` to the main page. Add `&hud=0` to hide the interface, and `&t=14:00` or `&t=18:30` to check daylight and night. These cameras are also useful for comparing scene changes in a browser. The 2D map remains available as a lightweight fallback.
+The opening view now starts close to the terminal; **Overview** returns to the whole airport. For repeatable 3D captures, add `?cam=hero`, `?cam=wide`, `?cam=ground`, `?cam=away` or `?cam=motion` to the main page. Add `&hud=0` to hide the interface, and `&t=14:00` or `&t=18:30` to check daylight and night. These cameras are also useful for comparing scene changes in a browser. For the sports venues, use `?cam=linc`, `?cam=ballpark`, `?cam=arena` or `?cam=subaru`, with `&game=eagles`, `&game=phillies`, `&game=sixers` or `&game=union` to preview a game day. The 2D map remains available as a lightweight fallback.
 
 ## Easter eggs
 
@@ -64,7 +64,7 @@ The idea comes from [Tiny SFO](https://tinysfo.com/) by Eliot Hertenstein. Tiny 
 
 ## Data sources and licenses
 
-- Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the Open Database License (ODbL). The terminal and apron shapes in `src/data.json` and the map detail in `src/detail.json` (and the raw extract in `tools/cache/osm-phl.json.gz`) are derived from it and remain under the ODbL.
+- Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the Open Database License (ODbL). The terminal and apron shapes in `src/data.json`, map detail in `src/detail.json`, and stadium surroundings in `src/stadium-roads.json` and `src/stadium-buildings.json` are derived from it and remain under the ODbL. Stadium buildings use simplified footprints and estimated heights.
 - Runway ends from [OurAirports](https://ourairports.com/data/) (public domain, FAA-derived).
 - Train timetable from [SEPTA's GTFS feed](https://github.com/septadev/GTFS).
 - Runways in use, closures and the ATIS weather from PHL's digital ATIS via [atis.info](https://atis.info/). Not for real-world flight planning or navigation.

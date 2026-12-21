@@ -168,7 +168,7 @@ dialog.attr .x{position:absolute;top:10px;right:10px;font:600 14px/1 var(--cond)
 </head>
 <body>
 <script>if(new URLSearchParams(location.search).get('hud')==='0')document.body.classList.add('clean-shot')</script>
-<style>.clean-shot header,.clean-shot nav,.clean-shot #panel,.clean-shot #panelToggle,.clean-shot #welcome,.clean-shot #hint,.clean-shot #labels,.clean-shot #cockpit,.clean-shot #tvui,.clean-shot #loading,.clean-shot #pguide{display:none!important}</style>
+<style>.clean-shot header,.clean-shot nav,.clean-shot #panel,.clean-shot #panelToggle,.clean-shot #welcome,.clean-shot #hint,.clean-shot #labels,.clean-shot #cockpit,.clean-shot #tvui,.clean-shot #loading,.clean-shot #pguide,.clean-shot #rare{display:none!important}</style>
 <canvas id="gl" tabindex="0" aria-label="3D model of Philadelphia International Airport with moving aircraft, SEPTA trains, and live weather"></canvas>
 <div id="labels"></div>
 <div id="cockpit" aria-hidden="true"><canvas id="ckc"></canvas></div>
@@ -814,6 +814,34 @@ const railTex=canvasTex(64,128,(g,w,h)=>{speckle(g,w,h,'#8b8174',['#6f675d','#a3
  if(walk.length){const m=new THREE.Mesh(mergeGeometries(walk),mat('#ffffff',{map:concreteTex,color:'#e9e5dc'}));m.receiveShadow=true;scene.add(m)}
  if(white.length)scene.add(new THREE.Mesh(mergeGeometries(white),whiteMat));if(yellow.length)scene.add(new THREE.Mesh(mergeGeometries(yellow),yellowMat));
  const rails=[];for(const f of DET.rail){const pp=dq(f);if(pp.length>1){rails.push(ribbonGeo(pp,3.6,.03))}}if(rails.length)scene.add(new THREE.Mesh(mergeGeometries(rails),mat('#ffffff',{map:railTex,roughness:.9})))}
+/* Street network at the distant venues: OSM roads, including lot entrances and access lanes.
+   Without these the parking polygons read as stranded blocks of cars on empty terrain. */
+let stadiumStreetLights=null;
+{const byC=[[],[],[],[]],shoulder=[],marks=[],lamp=[];
+ for(const [cls,w,ll]of D.stadiumRoads||[]){const pp=ll.map(q=>uv(q[0],q[1]));if(pp.length<2)continue;
+  byC[cls].push(ribbonGeo(pp,w,.015+(.003*(3-cls))));
+  if(cls<2)shoulder.push(ribbonGeo(pp,w+4,-.015));
+  if(cls<3&&w>=7){const g=dashGeo(pp,.16,.05,3,11);if(g)marks.push(g)}
+  if(cls<3){let acc=0;for(let i=1;i<pp.length;i++){const a=pp[i-1],b=pp[i],len=Math.hypot(b[0]-a[0],b[1]-a[1]);if(len<1)continue;
+   for(let s=(70-acc%70)%70;s<len;s+=70){const t=s/len,nx=-(b[1]-a[1])/len,ny=(b[0]-a[0])/len;
+    lamp.push(lerp(a[0],b[0],t)+nx*(w/2+3),7,-(lerp(a[1],b[1],t)+ny*(w/2+3)))}acc+=len}}}
+ if(shoulder.length)flatMergedGeo(shoulder,mat('#b1aca4',{roughness:1}));
+ byC.forEach((gs,k)=>{if(gs.length)flatMergedGeo(gs,groundVary(mat('#ffffff',{map:roadTex,color:k===3?'#8c8e8c':'#b7b8b6',roughness:.95}),{big:150,amt:.08,warm:'#918b80',cool:'#60666a'}))});
+ if(marks.length)flatMergedGeo(marks,mat('#d9d9d1',{roughness:1}));
+ if(lamp.length)stadiumStreetLights=pointsLayer(lamp,'#ffcf88',7)}
+/* The same OSM extracts provide nearby buildings. Simple instanced volumes give the access
+   roads a city fabric without loading thousands of separate meshes or distant textures. */
+{const B=D.stadiumBuildings||[],wallPalette=['#a69d90','#bcb6aa','#8e9695','#c4bcb0','#9d8f86','#b4b8b4'],
+ roofPalette=['#575d60','#6e7373','#77716b','#a09b91','#555e64','#858483'];
+ const T=new THREE.Matrix4(),Q=new THREE.Quaternion(),P=new THREE.Vector3(),S=new THREE.Vector3(),up=new THREE.Vector3(0,1,0);
+ for(const side of[1,-1]){const list=B.filter(b=>Math.sign(b[0])===side);if(!list.length)continue;
+  const body=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),mat('#ffffff',{roughness:.93}),list.length),
+   roofs=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),mat('#ffffff',{roughness:.9}),list.length);
+  list.forEach(([u,v,w,d,a,h,k],i)=>{Q.setFromAxisAngle(up,a);P.set(u,h/2,-v);S.set(w,h,d);T.compose(P,Q,S);body.setMatrixAt(i,T);
+   P.y=h+.22;S.set(w+.5,.45,d+.5);T.compose(P,Q,S);roofs.setMatrixAt(i,T);
+   body.setColorAt(i,C(wallPalette[(i+k)%wallPalette.length]));roofs.setColorAt(i,C(roofPalette[(i*3+k)%roofPalette.length]))});
+  body.instanceMatrix.needsUpdate=roofs.instanceMatrix.needsUpdate=true;body.receiveShadow=true;roofs.receiveShadow=true;
+  body.computeBoundingSphere();roofs.computeBoundingSphere();scene.add(body,roofs)}}
 const CHAINS=DET.chain.map(c=>{const p=dq(c[3]),S=[0];for(let i=1;i<p.length;i++)S.push(S[i-1]+Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]));return{cls:c[0],ow:c[1],p,S,L:S[S.length-1]}});
 function chainAt(ch,s){const L=ch.L;s=((s%L)+L)%L;let lo=1,hi=ch.S.length-1;while(lo<hi){const m=(lo+hi)>>1;if(ch.S[m]<s)lo=m+1;else hi=m}const i=lo,t=(s-ch.S[i-1])/((ch.S[i]-ch.S[i-1])||1),a=ch.p[i-1],b=ch.p[i];return[lerp(a[0],b[0],t),lerp(a[1],b[1],t),Math.atan2(b[1]-a[1],b[0]-a[0])]}
 const CARS=[];{const cols=['#e8e8e8','#1d1f22','#7d8389','#a52a2a','#2b4c7e','#c0c4c8','#3d5a40','#d8c9a8'];const tot=CHAINS.reduce((a,c)=>a+c.L*(c.cls?1:3),0);
@@ -1080,7 +1108,7 @@ const STADIUMS=[];
    seatM[S.kind].onBeforeCompile=sh=>{sh.fragmentShader=sh.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance*=vColor.rgb*2.6;')};
    bandM[S.kind]=new THREE.MeshStandardMaterial({color:'#2a2d30',emissive:cl.team,emissiveIntensity:0,side:THREE.DoubleSide});
    suiteM[S.kind]=new THREE.MeshStandardMaterial({color:'#2b3338',roughness:.25,metalness:.4,emissive:'#ffd9a0',emissiveIntensity:0});
-   GAMEMATS.push([wallM[S.kind],1.15,S.kind],[seatM[S.kind],.32,S.kind],[bandM[S.kind],2.6,S.kind],[suiteM[S.kind],.8,S.kind])}
+   GAMEMATS.push([wallM[S.kind],.1,S.kind],[seatM[S.kind],.08,S.kind],[bandM[S.kind],.55,S.kind],[suiteM[S.kind],.35,S.kind])}
   const wall=wallM[S.kind],roof=roofM[S.kind],seat=seatM[S.kind],band=bandM[S.kind],suite=suiteM[S.kind];
   if(S.kind==='arena'){/* a closed drum: the facade all round, a lit band near the top and a ring of blue lights on its edge */
    const ex=new THREE.ExtrudeGeometry(shapeOf(O),{depth:H,bevelEnabled:false});ex.rotateX(-Math.PI/2);const m=new THREE.Mesh(ex,[roof,mat(cl.wall,{roughness:.8})]);m.castShadow=true;scene.add(m);
@@ -1121,8 +1149,8 @@ const STADIUMS=[];
     wallB.q(P3_(...a3,top),P3_(...b3,top),P3_(...b3,hw),P3_(...a3,hw),null,[per/14,.9,(per+L)/14,1])}
    bandB.q(P3_(...A,hw-.2),P3_(...Bv,hw-.2),P3_(...Bv,hw+1.4),P3_(...A,hw+1.4));
    /* coloured lights along the rim and down the facade, so from miles off the venue reads in its own colour */
-   for(let s=0;s<L;s+=3.2){const t=s/L,x=lerp(A[0],Bv[0],t),y=lerp(A[1],Bv[1],t),ox=Math.cos(ang[k])*1.2,oy=Math.sin(ang[k])*1.2;addPt(x+ox,y+oy,hw+.6,.9,tc)}
-   if(k%4===0)for(let h=6;h<top;h+=7)addPt(A[0]+Math.cos(ang[k])*1.2,A[1]+Math.sin(ang[k])*1.2,h,.75,tc);
+   for(let s=0;s<L;s+=7.2){const t=s/L,x=lerp(A[0],Bv[0],t),y=lerp(A[1],Bv[1],t),ox=Math.cos(ang[k])*1.2,oy=Math.sin(ang[k])*1.2;addPt(x+ox,y+oy,hw+.6,.55,tc)}
+   if(k%12===0)for(let h=8;h<top;h+=12)addPt(A[0]+Math.cos(ang[k])*1.2,A[1]+Math.sin(ang[k])*1.2,h,.5,tc);
    /* the canopy over the seats, with floodlights along its inner lip */
    const w0=roofW(k),w1=roofW(j%N);
    if(w0>0||w1>0){const ra=at(k,lerp(o0,r0,.48*w0)),rb=at(j,lerp(o1,r1,.48*w1));
@@ -1145,11 +1173,48 @@ const STADIUMS=[];
   /* the playing field, mown in stripes and lit at night */
   if(F){const fg=new THREE.ShapeGeometry(shapeOf(F));fg.rotateX(-Math.PI/2);fg.translate(0,.35,0);
    const p=fg.attributes.position,u_=[];for(let i=0;i<p.count;i++){const x=p.getX(i),y=-p.getZ(i),r=(x-c[0])*Math.cos(ax)+(y-c[1])*Math.sin(ax);u_.push(r/9,0)}fg.setAttribute('uv',new THREE.Float32BufferAttribute(u_,2));
-   const stripe=canvasTex(32,4,(g)=>{g.fillStyle='#3f8f3a';g.fillRect(0,0,32,4);g.fillStyle='#4a9c42';g.fillRect(0,0,16,4)},{repeat:[1,1]});
-   const fm=new THREE.MeshStandardMaterial({map:stripe,roughness:.95,emissive:'#9cf08a',emissiveMap:stripe,emissiveIntensity:0});GAMEMATS.push([fm,.7,S.kind]);const me=new THREE.Mesh(fg,fm);me.receiveShadow=true;scene.add(me)}
+   const stripe=canvasTex(32,4,(g)=>{g.fillStyle='#386f3d';g.fillRect(0,0,32,4);g.fillStyle='#417a43';g.fillRect(0,0,16,4)},{repeat:[1,1]});
+   const fm=new THREE.MeshStandardMaterial({map:stripe,roughness:.95,emissive:'#d8e7cd',emissiveMap:stripe,emissiveIntensity:0});GAMEMATS.push([fm,.42,S.kind]);const me=new THREE.Mesh(fg,fm);me.receiveShadow=true;scene.add(me);
+   /* Draw sport-specific paint in the field's own axes. The OSM polygons are irregular, so the
+      playable rectangle is inset from their bounds rather than stretched to the outer bowl. */
+   const ca=Math.cos(ax),sa=Math.sin(ax),toLocal=p=>[(p[0]-c[0])*ca+(p[1]-c[1])*sa,-(p[0]-c[0])*sa+(p[1]-c[1])*ca],
+    toWorld=(x,y)=>[c[0]+x*ca-y*sa,c[1]+x*sa+y*ca];
+   const local=F.map(toLocal),xs=local.map(p=>p[0]),ys=local.map(p=>p[1]);
+   const x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
+   const cx=(x0+x1)/2,cy=(y0+y1)/2,L=x1-x0,W=y1-y0;
+   const paint=[],dirt=[],line=(a,b,w=.32)=>paint.push(ribbonGeo([toWorld(...a),toWorld(...b)],w,.405));
+   const box=(a,b,d,e,w=.3)=>{line([a,b],[d,b],w);line([d,b],[d,e],w);line([d,e],[a,e],w);line([a,e],[a,b],w)};
+   const patch=(P)=>{const g=new THREE.ShapeGeometry(shapeOf(P.map(q=>toWorld(...q))));g.rotateX(-Math.PI/2);g.translate(0,.385,0);dirt.push(g)};
+   if(S.kind==='football'){const a=x0+L*.055,b=x1-L*.055,d=y0+W*.10,e=y1-W*.10,ez=(b-a)*.105;
+    patch([[a,d],[a+ez,d],[a+ez,e],[a,e]]);patch([[b-ez,d],[b,d],[b,e],[b-ez,e]]);
+    box(a,d,b,e,.48);for(let i=1;i<10;i++){const x=a+(b-a)*i/10;line([x,d],[x,e],i===5?.52:.37);
+     if(i<9)for(const yy of[d+(e-d)*.24,e-(e-d)*.24])line([x-1.2,yy],[x+1.2,yy],.32)}
+    for(const x of[a+ez,b-ez])line([x,d],[x,e],.58)}
+   if(S.kind==='soccer'){const a=x0+L*.06,b=x1-L*.06,d=y0+W*.06,e=y1-W*.06,mid=(a+b)/2;
+    box(a,d,b,e,.36);line([mid,d],[mid,e],.32);
+    const ring=[];for(let i=0;i<=40;i++){const t=i/40*Math.PI*2;ring.push(toWorld(mid+Math.cos(t)*Math.min(L*.085,9),cy+Math.sin(t)*Math.min(L*.085,9)))}
+    paint.push(ribbonGeo(ring,.32,.405));
+    for(const x of[a,b]){const dir=x===a?1:-1;box(x,cy-W*.22,x+dir*L*.16,cy+W*.22,.32);
+     box(x,cy-W*.095,x+dir*L*.055,cy+W*.095,.28)}}
+   if(S.kind==='baseball'){const r=Math.min(L,W)*.29,hx=cx-L*.20,hy=cy;
+    /* The dirt diamond and cutout make the park legible even from the airport camera. */
+    patch([[hx-r,hy],[hx,hy-r],[hx+r,hy],[hx,hy+r]]);
+    const base=[[hx-r,hy],[hx,hy-r],[hx+r,hy],[hx,hy+r]];
+    for(let i=0;i<4;i++)line(base[i],base[(i+1)%4],.4);
+    const mound=new THREE.ShapeGeometry(new THREE.Shape().absarc(...toWorld(hx,hy),r*.10,0,Math.PI*2,false));mound.rotateX(-Math.PI/2);mound.translate(0,.394,0);dirt.push(mound)}
+   if(dirt.length)flatMergedGeo(dirt,mat(S.kind==='football'?'#1f5e3b':'#a96743',{roughness:1,side:THREE.DoubleSide}));
+   if(paint.length)flatMergedGeo(paint,mat('#e8e8dc',{roughness:1,side:THREE.DoubleSide}))}
   /* ground under the venue, and a pier of land out to the river at Chester, where the model's river runs wide */
   let u0=1e9,u1=-1e9,v0=1e9,v1=-1e9;for(const p of O){u0=Math.min(u0,p[0]);u1=Math.max(u1,p[0]);v0=Math.min(v0,p[1]);v1=Math.max(v1,p[1])}
-  if(v0-120<V2-330)flat([[u0-260,v0-110],[u1+260,v0-110],[u1+260,V2-300],[u0-260,V2-300]],-.44,landMat)}
+  if(S.kind==='soccer'){/* Chester's lots and approach streets need land beneath them, with a
+     curved river edge instead of a rectangular platform ending at the stadium. */
+   const near=(D.stadiumLots||[]).map(P=>P.map(q=>uv(q[0],q[1]))).filter(P=>P.some(q=>Math.hypot(q[0]-c[0],q[1]-c[1])<1200));
+   for(const P of near)for(const p of P){u0=Math.min(u0,p[0]);u1=Math.max(u1,p[0]);v0=Math.min(v0,p[1]);v1=Math.max(v1,p[1])}
+   const lo=u0-100,hi=u1+100,front=v0-90,back=V2-300,span=hi-lo;
+   flat([[lo,back],[hi,back],[hi,front+340],[hi-span*.06,front+220],[hi-span*.17,front+120],
+    [hi-span*.33,front+45],[hi-span*.50,front],[lo+span*.31,front+20],
+    [lo+span*.14,front+85],[lo+span*.04,front+180],[lo,front+300]],-.44,landMat)}
+ }
  /* the surface lots around them, with tall light poles that come on after dark */
  {const LOTS=(D.stadiumLots||[]).map(r=>r.map(p=>uv(p[0],p[1])));/* the lots, in a plain asphalt grey: miles from the origin the shared asphalt texture loses its grain and can draw black */
   {const gs=[];for(const P of LOTS){if(P.length<3)continue;let g=new THREE.ShapeGeometry(shapeOf(P));g=g.index?g.toNonIndexed():g;const t=g.attributes.uv,ou=Math.round(P[0][0]/300)*300,ov=Math.round(P[0][1]/300)*300;for(let i=0;i<t.count;i++)t.setXY(i,t.getX(i)-ou,t.getY(i)-ov);g.rotateX(-Math.PI/2);g.translate(0,-.12,0);gs.push(g)}
@@ -2676,7 +2741,7 @@ function updateSky(){const s=sunAt(new Date(simNow()+T_SHIFT)),altD=s.alt/R;cons
  const vis=Math.min(WX.vis,20000);scene.fog.density=Math.max(.00002,1.1/vis)*(WX.precip?1.5:1);scene.fog.color.copy(hor).lerp(C('#9aa5ae'),Math.min(1,ovc+(WX.vis<5000?.6:0)));
  renderer.toneMappingExposure=1.05+NIGHT*.35;
  const n=clamp((NIGHT-.25)/.6,0,1);
- for(const L of[twLights,apLights,homeLights,streetLights,alsLights,...(typeof holiLights!=='undefined'&&holiLights||[])])if(L)L.material.opacity=n;if(XTREE)XTREE.night(n);rwLayers.forEach((L,i)=>{L.edge.material.opacity=L.green.material.opacity=L.red.material.opacity=n*rwOpen[i]});for(const A of ALS)A.bars.material.opacity=n*rwOpen[A.ri];lastNight=n;bldgWin.emissiveIntensity=n*.9;trainNight(n);if(typeof signMat!=='undefined')signMat.emissiveIntensity=n*.35;
+ for(const L of[twLights,apLights,homeLights,streetLights,stadiumStreetLights,alsLights,...(typeof holiLights!=='undefined'&&holiLights||[])])if(L)L.material.opacity=n;if(XTREE)XTREE.night(n);rwLayers.forEach((L,i)=>{L.edge.material.opacity=L.green.material.opacity=L.red.material.opacity=n*rwOpen[i]});for(const A of ALS)A.bars.material.opacity=n*rwOpen[A.ri];lastNight=n;bldgWin.emissiveIntensity=n*.9;trainNight(n);if(typeof signMat!=='undefined')signMat.emissiveIntensity=n*.35;
  for(const k in wallMats)wallMats[k].emissiveIntensity=n*.85;for(const[m_,k_]of NIGHTMATS)m_.emissiveIntensity=n*k_;TOWER.group.children[3].material.emissiveIntensity=n*.8;
  for(const c of cloudGroup.children)c.material.color.copy(C('#3a4458').lerp(C('#ffffff'),day).lerp(C('#ffc9a0'),golden*.5));
  waterMat.color.copy(C('#0f2233').lerp(C('#2f6585'),day));
@@ -2690,6 +2755,8 @@ const HOME={pos:P3(1250,-1500,950),tgt:P3(0,150,0)};
 const SHOTS={hero:{pos:P3(220,-150,110),tgt:P3(80,100,0)},wide:HOME,
  ground:{pos:P3(260,-430,75),tgt:P3(50,60,0)},away:{pos:P3(-260,-430,85),tgt:P3(40,60,0)},
  motion:{pos:P3(400,-450,110),tgt:P3(50,80,0)}};
+for(const S of STADIUMS)SHOTS[{football:'linc',baseball:'ballpark',arena:'arena',soccer:'subaru'}[S.kind]]=
+ {pos:P3(S.u+85,S.v-100,S.h+72),tgt:P3(S.u,S.v,S.h*.35)};
 function flyTo(pos,tgt,dur=1.4){tween={p0:camera.position.clone(),t0:controls.target.clone(),p1:pos,t1:tgt,k:0,dur}}
 function setCam(m){if(finCam)finCam.mine=false;if(m==='cockpit'&&!(sel&&isPlaneSel(sel)&&planeObj.get(sel)))return;if(camMode==='cockpit'&&m!=='cockpit'){camera.up.set(0,1,0);ckEl.classList.remove('on');document.body.classList.remove('ckmode')}
  camMode=m;TOWER.group.visible=m!=='tower';document.querySelectorAll('[data-cam]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.cam===m));controls.enabled=m!=='tower'&&m!=='cockpit';

@@ -51,6 +51,9 @@ guide = (root / "src" / "guide.html").read_text()
 print("wrote 2d/index.html")
 
 # 3D page: the same map, traffic, train, weather and live-feed code, drawn with three.js.
+_d["stadiumRoads"] = json.loads((root / "src" / "stadium-roads.json").read_text())
+_d["stadiumBuildings"] = json.loads((root / "src" / "stadium-buildings.json").read_text())
+data3d = json.dumps(_d, separators=(",", ":")).replace("<", "\\u003c")
 lines = src.split("\n")
 start = next(i for i, l in enumerate(lines) if l.startswith("const D=JSON.parse("))
 end = next(i for i, l in enumerate(lines) if "camera and render" in l)
@@ -67,7 +70,7 @@ def _dz(f):
 for _k, _j in DZ.items():
     _det[_k] = [_dz(e) if _j < 0 else e[:_j] + [_dz(e[_j])] + e[_j + 1:] for e in _det[_k]]
 detail = json.dumps({"z": DZ, **_det}, separators=(",", ":")).replace("<", "\\u003c")
-three = three.replace("__CORE__", core, 1).replace("__DATA__", data, 1).replace("__DETAIL__", detail, 1)
+three = three.replace("__CORE__", core, 1).replace("__DATA__", data3d, 1).replace("__DETAIL__", detail, 1)
 i = three.rindex("</body>")
 three = three[:i] + guide + three[i:]
 (root / "index.html").write_text(three)
