@@ -12,7 +12,7 @@ The main page is a three.js model built from `src/3d.src.html` with the same map
 
 ## Scene captures
 
-The opening view now starts close to the terminal; **Overview** returns to the whole airport. For repeatable 3D captures, add `?cam=hero`, `?cam=wide`, `?cam=ground`, `?cam=away` or `?cam=motion` to the main page. Add `&hud=0` to hide the interface, and `&t=14:00` or `&t=18:30` to check daylight and night. These cameras are also useful for comparing scene changes in a browser. The 2D map remains available as a lightweight fallback.
+The opening view now starts close to the terminal; **Overview** returns to the whole airport. For repeatable 3D captures, add `?cam=hero`, `?cam=wide`, `?cam=ground`, `?cam=away` or `?cam=motion` to the main page. Add `&hud=0` to hide the interface, and `&t=14:00` or `&t=18:30` to check daylight and night. These cameras are also useful for comparing scene changes in a browser. For the sports venues, use `?cam=linc`, `?cam=ballpark`, `?cam=arena` or `?cam=subaru`, with `&game=eagles`, `&game=phillies`, `&game=sixers` or `&game=union` to preview a game day. The 2D map remains available as a lightweight fallback.
 
 ## Easter eggs
 
