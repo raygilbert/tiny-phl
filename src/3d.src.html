@@ -344,8 +344,6 @@ function groundVary(m,{big=700,small=60,amt=.35,fine=.16,warm='#c9b27a',cool='#4
  diffuseColor.rgb*=1.+gvS*sign(sin(dot(vGW,vec2(.5,.866))*.2244));}`)};
  m.customProgramCacheKey=()=>'gv';return m}
 const landMat=groundVary(mat('#ffffff',{map:landTex,color:'#c5c9b5'}),{big:900,amt:.35,warm:'#b8ab89',cool:'#66765c'});
-/* the land under everything, cut into a grid: one 60 km triangle clips badly on some graphics chips and shows through the river */
-{const g=new THREE.PlaneGeometry(60000,60000,40,40);g.rotateX(-Math.PI/2);g.translate(0,-.6,0);const m=new THREE.Mesh(g,landMat);m.receiveShadow=true;scene.add(m)}
 const marshMat=groundVary(mat('#ffffff',{map:marshTex}),{big:300,small:30,amt:.45,warm:'#b9a86a',cool:'#3f6a3a'});
 /* Detail from OpenStreetMap (c) OpenStreetMap contributors, ODbL: built by tools/build-detail.py into src/detail.json. */
 const DET=JSON.parse('__DETAIL__');
@@ -353,12 +351,50 @@ const DET=JSON.parse('__DETAIL__');
 for(const k in DET.z){const j=DET.z[k];for(const e of DET[k]){const f=j<0?e:e[j];for(let i=2;i<f.length;i++)f[i]+=f[i-2]}}
 const dq=f=>{const r=[];for(let i=0;i<f.length;i+=2)r.push([f[i]/2,f[i+1]/2]);if(r.length>2&&r[0][0]===r[r.length-1][0]&&r[0][1]===r[r.length-1][1])r.pop();return r};
 function flatMerged(list,y,m,{receive=true}={}){const gs=[];for(const pts of list){if(pts.length<3)continue;const g=new THREE.ShapeGeometry(shapeOf(pts));g.rotateX(-Math.PI/2);g.translate(0,y,0);gs.push(g.index?g.toNonIndexed():g)}if(!gs.length)return null;const me=new THREE.Mesh(mergeGeometries(gs),m);me.receiveShadow=receive;scene.add(me);return me}
-/* the river beyond the mapped area; inside it, the mapped land and water take over */
-const shore=[[-30000,V2-330]];for(const p of SHORE)shore.push(p);shore.push([30000,SHORE[SHORE.length-1][1]-6000]);
-const waterMat=new THREE.MeshStandardMaterial({color:'#2f6585',roughness:.22,metalness:.15,normalMap:waterNorm,normalScale:new THREE.Vector2(.55,.55)});
-flat([...shore,[30000,-30000],[-30000,-30000]],-.5,waterMat,{receive:false});
-const sand=[];for(const p of shore)sand.push([p[0],p[1]+38]);flat([...sand,...shore.slice().reverse()],-.48,mat('#bdb39b',{map:landTex}));
+/* the river beyond the mapped area; inside it, the mapped land and water take over. West of the map the bank follows
+   the real Pennsylvania shore from OpenStreetMap (D.riverBank), down past Chester, so Subaru Park and its lots stand on
+   land; past its end the bank carries on down the river in the same line. Where the bank enters the map's frame it
+   turns down the frame's west edge to the old line, so no far water lies under the frame's land (it would flicker
+   through at a distance); the reach of river inside the frame, above the old line, is filled further down. */
 const BBOX=[uv(-75.295,39.850),uv(-75.185,39.850),uv(-75.185,39.908),uv(-75.295,39.908)];
+const edgeU=v=>{const a=BBOX[0],b=BBOX[3];return a[0]+(v-a[1])/(b[1]-a[1])*(b[0]-a[0])};
+const inFrame=q=>q[0]>=-75.295&&q[0]<=-75.185&&q[1]>=39.850&&q[1]<=39.908;
+const RB=(()=>{const L=D.riverBank||[],k=L.findIndex(inFrame);if(L.length<3||k<2)return null;
+ return{out:L.slice(0,k).map(p=>uv(p[0],p[1])),inn:L.slice(k-1).map(p=>uv(p[0],p[1]))}})();
+/* the bank as a line that only runs downstream to upstream: at each step along the river, the bank point furthest out
+   into the water. Piers stay; inlets and creek mouths close over, and the river's outline stays a simple shape that
+   triangulates cleanly (one that folds back on itself leaves holes in the water). */
+const bankLine=B=>{const out=[],u0=B[0][0],u1=B[B.length-1][0];for(let u=u0;u<=u1;u+=12){let v=1e9;
+  for(let i=0;i+1<B.length;i++){const a=B[i],b=B[i+1];if(u<Math.min(a[0],b[0])||u>Math.max(a[0],b[0])||a[0]===b[0])continue;v=Math.min(v,a[1]+(u-a[0])/(b[0]-a[0])*(b[1]-a[1]))}
+  if(v<1e9)out.push([u,v])}out.push(B[B.length-1]);return out};
+const RIVV=-1092;/* where the old line meets the frame's west edge, at the top of the river fill below */
+const waterMat=new THREE.MeshStandardMaterial({color:'#2f6585',roughness:.22,metalness:.15,normalMap:waterNorm,normalScale:new THREE.Vector2(.55,.55)});
+const shore=(()=>{if(!RB)return[[-30000,V2-330],...SHORE,[30000,SHORE[SHORE.length-1][1]-6000]];
+ const B=bankLine(RB.out),k=B.findIndex(p=>p[0]-B[0][0]>2000),q=B[k>0?k:B.length-1],sl=(q[1]-B[0][1])/(q[0]-B[0][0]),e=B[B.length-1];
+ return[[-30000,B[0][1]+sl*(-30000-B[0][0])],...B,[e[0]+.5,RIVV],...SHORE,[30000,SHORE[SHORE.length-1][1]-6000]]})();
+/* the ground under everything, 60 km across: water south of that bank and land north of it, in tiles of about a
+   kilometre, each cut into upright strips at the bank. Big polygons clip badly on some graphics chips and show
+   through each other, so the two never overlap and no piece is more than a kilometre across. The bank runs one way
+   along the river, so each strip is just a four-sided piece from the bank down to the water's edge of its tile, or up. */
+{const sv=u=>{let i=1;while(i<shore.length-1&&shore[i][0]<u)i++;const a=shore[i-1],b=shore[i];return a[1]+(u-a[0])/(b[0]-a[0])*(b[1]-a[1])};
+ const T=1000,E=30000,W={P:[],UV:[]},L={P:[],UV:[]};
+ /* one strip from ua to ub, between heights ya/yb at the bottom and za/zb at the top */
+ const strip=(o,y,ua,ub,ya,yb,za,zb,land)=>{if(za<=ya&&zb<=yb)return;za=Math.max(za,ya);zb=Math.max(zb,yb);
+  o.P.push(ua,y,-ya,ub,y,-yb,ub,y,-zb,ua,y,-ya,ub,y,-zb,ua,y,-za);
+  const t=land?(x,v)=>[(x+E)/(2*E),(v+E)/(2*E)]:(x,v)=>[x,v];o.UV.push(...t(ua,ya),...t(ub,yb),...t(ub,zb),...t(ua,ya),...t(ub,zb),...t(ua,za))};
+ for(let u0=-E;u0<E;u0+=T){const u1=u0+T,top=[[u0,sv(u0)]];for(const p of shore)if(p[0]>u0&&p[0]<u1)top.push(p);top.push([u1,sv(u1)]);
+  const lo=Math.min(...top.map(p=>p[1])),hi=Math.max(...top.map(p=>p[1]));
+  for(let v0=-E;v0<E;v0+=T){const v1=v0+T;
+   if(v1<=lo){strip(W,-.5,u0,u1,v0,v0,v1,v1,0);continue}
+   if(v0>=hi){strip(L,-.6,u0,u1,v0,v0,v1,v1,1);continue}
+   /* the bank crosses this tile: its line clipped to the tile, with a point wherever it crosses the top or bottom */
+   const c=[];for(let i=0;i<top.length;i++){const p=top[i];if(i){const q=top[i-1];for(const h of[v0,v1])if((q[1]-h)*(p[1]-h)<0){const t=(h-q[1])/(p[1]-q[1]);c.push([q[0]+t*(p[0]-q[0]),h])}}c.push([p[0],Math.min(Math.max(p[1],v0),v1)])}
+   c.sort((a,b)=>a[0]-b[0]);
+   for(let i=1;i<c.length;i++){const a=c[i-1],b=c[i];if(!(b[0]>a[0]))continue;strip(W,-.5,a[0],b[0],v0,v0,a[1],b[1],0);strip(L,-.6,a[0],b[0],a[1],b[1],v1,v1,1)}}}
+ const mk=(o,m,shadow)=>{const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(o.P,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(o.UV,2));
+  const n=new Float32Array(o.P.length);for(let i=1;i<n.length;i+=3)n[i]=1;g.setAttribute('normal',new THREE.BufferAttribute(n,3));const me=new THREE.Mesh(g,m);me.receiveShadow=shadow;scene.add(me)};
+ mk(W,waterMat,false);mk(L,landMat,true)}
+const sand=[];for(const p of shore)sand.push([p[0],p[1]+38]);flat([...sand,...shore.slice().reverse()],-.48,mat('#bdb39b',{map:landTex}));
 flat(BBOX,-.45,landMat);
 /* the airfield's infield: mown in broad stripes, with drier and greener patches */
 const grassMat=groundVary(mat('#ffffff',{map:grassTex,color:'#d5dec9'}),{big:420,small:45,amt:.34,warm:'#b9ac83',cool:'#617a4e',stripe:.035});
@@ -373,6 +409,11 @@ flatMerged(DET.water.map(dq),-.22,waterMat,{receive:false});
 /* the mapped water stops short of the river's western reach inside the map's frame, so fill the river there, from the
    south edge of the mapped land out past the frame (the ships' channel runs through it) */
 flat([[-4900,-1092],[-4800,-1142],[-4700,-1122],[-4600,-1162],[-4500,-1202],[-4400,-1232],[-4300,-1252],[-4200,-1272],[-4100,-1302],[-4000,-1322],[-3900,-1312],[-3800,-1322],[-3700,-1372],[-3600,-1452],[-3500,-1522],[-3400,-1562],[-3300,-1592],[-3200,-1622],[-3100,-1632],[-3000,-1642],[-2900,-1662],[-2800,-1672],[-2700,-1632],[-2600,-1642],[-2500,-1712],[-2400,-1682],[-2300,-1112],[-2200,-1142],[-2100,-1172],[-2000,-1202],[-1900,-1232],[-1800,-1272],[-1700,-1262],[-1600,-1332],[-1500,-1392],[-1400,-1472],[-1300,-1672],[-1200,-1652],[-1100,-1642],[-1100,-3300],[-4900,-3300]],-.23,waterMat,{receive:false});
+/* the reach of river inside the map's frame between the real bank and the old line: from where the bank enters the
+   frame, along it to where it meets the old line again, and back along the old line */
+if(RB){const I=RB.inn,e=RB.out[RB.out.length-1],x=I.findIndex((p,i)=>i>2&&p[0]>-2700&&p[1]<shore2(p[0]));
+ if(x>2){const back=SHORE.filter(p=>p[0]<I[x][0]&&p[0]>=-4200).reverse();
+  flat([[edgeU(e[1]),e[1]],...I.slice(1,x+1),...back,[edgeU(RIVV),RIVV]],-.225,waterMat,{receive:false})}}
 /* streams, ditches and canals through the marsh */
 {const gs=[],bank=[];for(const[w2,f]of DET.stream){const pp=dq(f);if(pp.length<2)continue;gs.push(ribbonGeo(pp,w2/2,-.2));bank.push(ribbonGeo(pp,w2/2+3,-.215))}
  if(gs.length){flatMergedGeo(bank,mat('#7d8a55',{map:marshTex}));flatMergedGeo(gs,waterMat)}}
@@ -1204,16 +1245,8 @@ const STADIUMS=[];
     const mound=new THREE.ShapeGeometry(new THREE.Shape().absarc(...toWorld(hx,hy),r*.10,0,Math.PI*2,false));mound.rotateX(-Math.PI/2);mound.translate(0,.394,0);dirt.push(mound)}
    if(dirt.length)flatMergedGeo(dirt,mat(S.kind==='football'?'#1f5e3b':'#a96743',{roughness:1,side:THREE.DoubleSide}));
    if(paint.length)flatMergedGeo(paint,mat('#e8e8dc',{roughness:1,side:THREE.DoubleSide}))}
-  /* ground under the venue, and a pier of land out to the river at Chester, where the model's river runs wide */
-  let u0=1e9,u1=-1e9,v0=1e9,v1=-1e9;for(const p of O){u0=Math.min(u0,p[0]);u1=Math.max(u1,p[0]);v0=Math.min(v0,p[1]);v1=Math.max(v1,p[1])}
-  if(S.kind==='soccer'){/* Chester's lots and approach streets need land beneath them, with a
-     curved river edge instead of a rectangular platform ending at the stadium. */
-   const near=(D.stadiumLots||[]).map(P=>P.map(q=>uv(q[0],q[1]))).filter(P=>P.some(q=>Math.hypot(q[0]-c[0],q[1]-c[1])<1200));
-   for(const P of near)for(const p of P){u0=Math.min(u0,p[0]);u1=Math.max(u1,p[0]);v0=Math.min(v0,p[1]);v1=Math.max(v1,p[1])}
-   const lo=u0-100,hi=u1+100,front=v0-90,back=V2-300,span=hi-lo;
-   flat([[lo,back],[hi,back],[hi,front+340],[hi-span*.06,front+220],[hi-span*.17,front+120],
-    [hi-span*.33,front+45],[hi-span*.50,front],[lo+span*.31,front+20],
-    [lo+span*.14,front+85],[lo+span*.04,front+180],[lo,front+300]],-.44,landMat)}
+  /* the river's bank follows the real shore at Chester (see the far river above), so the venue, its lots and its
+     streets stand on the land there without ground of their own */
  }
  /* the surface lots around them, with tall light poles that come on after dark */
  {const LOTS=(D.stadiumLots||[]).map(r=>r.map(p=>uv(p[0],p[1])));/* the lots, in a plain asphalt grey: miles from the origin the shared asphalt texture loses its grain and can draw black */
