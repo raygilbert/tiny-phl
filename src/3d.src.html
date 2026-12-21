@@ -4,15 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Tiny PHL 3D</title>
-<meta name="description" content="A live 3D model of Philadelphia International Airport (PHL): planes on the runways and taxiways, SEPTA Airport Line trains, live KPHL weather and the runways in use. Inspired by Tiny SFO by Eliot Hertenstein.">
+<meta name="description" content="A 3D model of Philadelphia International Airport (PHL): simulated or recorded aircraft, SEPTA trains, current KPHL weather and runways in use. Inspired by Tiny SFO by Eliot Hertenstein.">
 <link rel="canonical" href="https://raygilbert.github.io/tiny-phl/">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Tiny PHL 3D">
-<meta property="og:description" content="A live 3D model of Philadelphia International Airport (PHL): planes, runways, SEPTA Airport Line trains and live KPHL weather.">
+<meta property="og:description" content="Explore a 3D model of Philadelphia International Airport with moving aircraft, SEPTA trains and current KPHL weather.">
 <meta property="og:url" content="https://raygilbert.github.io/tiny-phl/">
 <meta name="twitter:card" content="summary">
 <meta name="twitter:title" content="Tiny PHL 3D">
-<meta name="twitter:description" content="A live 3D model of Philadelphia International Airport (PHL): planes, runways, SEPTA trains and live KPHL weather.">
+<meta name="twitter:description" content="Explore a 3D model of Philadelphia International Airport with moving aircraft, SEPTA trains and current KPHL weather.">
 <!-- start fetching three.js straight away, not after the whole page has arrived (the import map has to come before the preloads) -->
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js">
@@ -119,7 +119,20 @@ body.tv #tvui.ck #tvcap{bottom:auto;top:max(24px,env(safe-area-inset-top))}
 #hint{position:fixed;left:50%;bottom:76px;transform:translateX(-50%);font-size:13px;color:#e4e6e8;background:rgba(0,0,0,.6);border-radius:6px;padding:6px 10px;pointer-events:none;transition:opacity .6s}
 #loading{position:fixed;inset:0;display:grid;place-items:center;background:#0d1013;font:600 18px/1.4 var(--cond);color:var(--muted);transition:opacity .6s;z-index:5}
 #loading b{color:var(--sign)}
-#panelToggle{display:none}
+#panelToggle{display:block;width:100%;background:transparent;border:0;color:var(--ink);font:600 13px/1 var(--cond);letter-spacing:.06em;text-transform:uppercase;text-align:left;padding:15px 16px;cursor:pointer}
+#panelToggle:focus-visible{outline:2px solid var(--sign);outline-offset:-2px}
+.panel.min{bottom:auto;height:46px}
+.panel.min .scroll{display:none}
+.panel.focus{bottom:auto;max-height:min(60vh,460px)}
+.panel.focus .scroll{overflow:auto}
+.panel.focus .card:not(#sel),.panel.focus .credits{display:none}
+#welcome{position:fixed;z-index:4;left:max(18px,env(safe-area-inset-left));top:112px;width:min(330px,calc(100vw - 36px));padding:18px;background:rgba(17,20,23,.92);border:1px solid rgba(255,204,0,.5);border-radius:10px;box-shadow:0 12px 32px #0008}
+#welcome[hidden]{display:none}
+#welcome h2{margin:0 28px 7px 0;font:700 22px/1.1 var(--cond)}
+#welcome p{margin:0 0 14px;color:var(--muted);font-size:14px}
+#welcome .start{font:700 15px/1 var(--cond);background:var(--sign);color:#111;border:0;border-radius:5px;padding:11px 14px;cursor:pointer}
+#welcome .close{position:absolute;right:9px;top:8px;background:transparent;border:0;color:var(--muted);font-size:22px;cursor:pointer}
+#welcome button:focus-visible{outline:2px solid var(--sign);outline-offset:2px}
 /* the Full view button hides the side panel on wider screens, so the scene and the cockpit fill the window */
 @media (min-width:761px){body.nopanel .panel{display:none}}
 /* the Map button shows only in the cockpit view, and only where the tablet map is drawn */
@@ -131,11 +144,13 @@ body.tv #tvui.ck #tvcap{bottom:auto;top:max(24px,env(safe-area-inset-top))}
  .top{padding-bottom:18px}
  .chips .chip:nth-child(3){display:none}
  .panel{left:10px;right:10px;width:auto;top:auto;bottom:calc(var(--dockH,56px) + 10px);max-height:46vh;transition:max-height .3s}
- .panel.min{max-height:46px;overflow:hidden}
+ .panel.min{top:auto;bottom:calc(var(--dockH,56px) + 10px);height:46px;max-height:46px;overflow:hidden}
+ .panel.focus{top:auto;bottom:calc(var(--dockH,56px) + 10px);max-height:46vh}
  #panelToggle{display:block;width:100%;background:transparent;border:0;color:var(--muted);font:600 13px/1 var(--cond);letter-spacing:.06em;text-transform:uppercase;padding:14px;cursor:pointer;border-bottom:1px solid var(--line)}
  .dock{left:10px;right:10px;bottom:max(10px,env(safe-area-inset-bottom));gap:6px}
  .seg button{padding:8px 8px;font-size:13px}
  #hint{bottom:auto;top:76px}
+ #welcome{top:100px}
  .pnlseg{display:none}
 }
 
@@ -158,19 +173,19 @@ dialog.attr .x{position:absolute;top:10px;right:10px;font:600 14px/1 var(--cond)
 <div id="tvui" aria-live="polite"><div id="tvfade"></div><div id="tvcorner"><div class="brand2">Tiny<b>PHL</b></div><div class="t" id="tvtime"></div><div id="tvwx"></div></div><div id="tvcap" class="hide"><div class="a" id="tvA"></div><div class="b" id="tvB"></div><div class="c" id="tvC"></div></div><div id="tvexit">Tap or press any key to leave TV mode</div></div>
 <header class="top">
  <a class="brand" href="./" title="Tiny PHL"><span class="l">Tiny</span><span class="r">PHL</span><span class="d">3D</span></a>
- <p class="sub" style="margin:2px 0 0">A live 3D model of Philadelphia International. Inspired by <a href="https://tinysfo.com/">Tiny SFO</a> by Eliot Hertenstein.</p>
+ <p class="sub" style="margin:2px 0 0">A working model of Philadelphia International.<br><span id="dataSummary">Simulated aircraft · current weather and runway information</span></p>
  <div class="chips">
   <span class="chip" id="clock">PHL time</span>
   <span class="chip" id="wind">Wind</span>
   <span class="chip" id="flow">Runways</span>
-  <span class="chip sim" id="mode">Simulated planes</span>
+  <span class="chip sim" id="mode">Simulated aircraft</span>
   <span class="srcpick" id="srcpick" role="group" aria-label="Where the planes come from"><a data-m="live" href="?live">Live</a><a data-m="sim" href="./">Simulated</a><a data-m="rec" href="?replay">Recorded</a></span>
   <button class="chip attr" id="attrBtn" aria-haspopup="dialog">Attribution</button>
  </div>
 </header>
 <aside class="panel" id="panel">
- <button id="panelToggle" aria-expanded="true">Details</button>
- <div class="scroll">
+ <button id="panelToggle" aria-expanded="false" aria-controls="panelScroll">Show details</button>
+ <div class="scroll" id="panelScroll">
   <section class="card" id="sel"></section>
   <section class="card"><p class="h">Right now</p><div class="counts" id="counts"></div></section>
   <section class="card"><p class="h">Moving</p><ul class="list" id="list"></ul></section>
@@ -187,6 +202,12 @@ dialog.attr .x{position:absolute;top:10px;right:10px;font:600 14px/1 var(--cond)
   </div>
  </div>
 </aside>
+<section id="welcome" aria-labelledby="welcomeTitle" hidden>
+ <button class="close" id="welcomeClose" aria-label="Close introduction">×</button>
+ <h2 id="welcomeTitle">Watch PHL come alive</h2>
+ <p>Pick an aircraft to explore, or ride along with a flight.</p>
+ <button class="start" id="welcomeStart">Follow a flight</button>
+</section>
 <dialog class="attr" id="attr" aria-labelledby="attrH">
  <button class="x" id="attrX" aria-label="Close">Close</button>
  <h2 id="attrH">Attribution</h2>
@@ -2871,7 +2892,7 @@ function pickAt(x,y){let best=null,bd=1e9;
  if(PHAN&&phanObj&&phanObj.visible){tmpV.copy(phanObj.position);tmpV.y+=5;tmpV.project(camera);if(tmpV.z<=1){const d=Math.hypot((tmpV.x+1)/2*innerWidth-x,(1-tmpV.y)/2*innerHeight-y);if(d<Math.max(24,pxSize(phanObj.position,6)*.7)&&d<bd){bd=d;best={phan:true}}}}
  if(EAGLE&&eagleObj&&eagleObj.visible){tmpV.copy(eagleObj.position);tmpV.y+=1;tmpV.project(camera);if(tmpV.z<=1){const d=Math.hypot((tmpV.x+1)/2*innerWidth-x,(1-tmpV.y)/2*innerHeight-y);if(d<Math.max(24,pxSize(eagleObj.position,8)*.6)&&d<bd){bd=d;best={eagle:true}}}}
  if(best){sel=best.eagle?EAGLE:best.phan?PHAN:best.train?{train:true,n:best.n}:best.p}else{sel=null;if(camMode==='follow')setCam('overview')}
- document.querySelector('[data-cam=follow]').disabled=!sel;showSel();updateList()}
+ document.querySelector('[data-cam=follow]').disabled=!sel;showSel();updateList();if(sel){setPanelState('focus');dismissWelcome()}else if(panel.classList.contains('focus'))setPanelState('min')}
 function pxSize(pos,len){const d=camera.position.distanceTo(pos);return len/(2*d*Math.tan(camera.fov*R/2))*innerHeight}
 
 /* ---------- panel ---------- */
@@ -2902,9 +2923,15 @@ function updateList(){
 }
 /* Depart acts on the press itself: the list and card are redrawn every second, which could swallow a click */
 listEl.addEventListener('pointerdown',e=>{const gb=e.target.closest('[data-go]');if(!gb)return;e.preventDefault();const m=departTrain(gb.dataset.go);if(m){sel={train:true,n:m};document.querySelector('[data-cam=follow]').disabled=false;TRV=trains();showSel();setCam('follow')}updateList();});
-listEl.addEventListener('click',e=>{const kg=e.target.closest('[data-go]');if(kg){if(e.detail===0)kg.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));return}const li=e.target.closest('li');if(!li)return;if(li.dataset.eagle){if(EAGLE)sel=EAGLE}else if(li.dataset.phan){if(PHAN)sel=PHAN}else if(li.dataset.tr)sel={train:true,n:li.dataset.tr};else{const p=planes.find(q=>q.id==li.dataset.id);if(p)sel=p}document.querySelector('[data-cam=follow]').disabled=!sel;showSel();updateList();if(sel)setCam('follow')});
-const panel=document.getElementById('panel'),pt=document.getElementById('panelToggle');pt.addEventListener('click',()=>{const m=panel.classList.toggle('min');pt.setAttribute('aria-expanded',!m);pt.textContent=m?'Show details':'Hide details'});
-if(innerWidth<760){panel.classList.add('min');pt.textContent='Show details';pt.setAttribute('aria-expanded','false')}
+listEl.addEventListener('click',e=>{const kg=e.target.closest('[data-go]');if(kg){if(e.detail===0)kg.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));return}const li=e.target.closest('li');if(!li)return;if(li.dataset.eagle){if(EAGLE)sel=EAGLE}else if(li.dataset.phan){if(PHAN)sel=PHAN}else if(li.dataset.tr)sel={train:true,n:li.dataset.tr};else{const p=planes.find(q=>q.id==li.dataset.id);if(p)sel=p}document.querySelector('[data-cam=follow]').disabled=!sel;showSel();updateList();if(sel){setCam('follow');setPanelState('focus');dismissWelcome()}});
+const panel=document.getElementById('panel'),pt=document.getElementById('panelToggle');
+function setPanelState(state){panel.classList.remove('min','focus');if(state!=='full')panel.classList.add(state);pt.setAttribute('aria-expanded',state!=='min');pt.textContent=state==='min'?'Show details':state==='focus'?'All details':'Hide details'}
+pt.addEventListener('click',()=>setPanelState(panel.classList.contains('min')||panel.classList.contains('focus')?'full':sel?'focus':'min'));
+setPanelState('min');
+const welcome=document.getElementById('welcome');
+function dismissWelcome(){welcome.hidden=true;try{localStorage.setItem('tinyphl.welcomed','1')}catch(e){}}
+document.getElementById('welcomeClose').addEventListener('click',dismissWelcome);
+document.getElementById('welcomeStart').addEventListener('click',()=>{const night=lastNight>.45;const p=night?(planes.find(x=>x.alt<=2&&x.spd>1)||planes.find(x=>x.alt<=2)||planes[0]):(planes.find(x=>x.kind==='arr'&&x.alt>2)||planes.find(x=>x.alt>2)||planes.find(x=>x.spd>1)||planes[0]);if(!p)return;sel=p;document.querySelector('[data-cam=follow]').disabled=false;showSel();updateList();if(!night)setCam('follow');setPanelState('focus');dismissWelcome()});
 const hintEl=document.getElementById('hint');let hintT=setTimeout(hideHint,9000);function hideHint(){hintEl.style.opacity=0}
 
 /* game night: each venue's lights and lots follow how far its lights are up (GK, from the shared game code) */
@@ -3198,7 +3225,7 @@ document.getElementById('phanBtn').addEventListener('click',()=>{const P=phanGo(
 /* get every shader ready before the first picture: the browser can compile them in the background (KHR_parallel_shader_compile)
    instead of freezing the page on the first frame while it builds each one in turn; never wait more than 12 s for it */
 {const lm=document.getElementById('loadmsg');if(lm)lm.innerHTML='Getting <b>Tiny PHL</b> ready to draw…';
- const go=()=>requestAnimationFrame(t=>{last=t;document.getElementById('loading').style.opacity=0;setTimeout(()=>document.getElementById('loading').remove(),700);frame(t)});
+ const go=()=>requestAnimationFrame(t=>{last=t;document.getElementById('loading').style.opacity=0;setTimeout(()=>document.getElementById('loading').remove(),700);frame(t);let seen=false;try{seen=localStorage.getItem('tinyphl.welcomed')==='1'}catch(e){}if(!seen&&!new URLSearchParams(location.search).has('tv'))setTimeout(()=>{if(!welcome.hidden||sel)return;if(lastNight>.45){document.getElementById('welcomeStart').textContent='Explore a flight';welcome.querySelector('p').textContent='Meet an aircraft on the lit field, then choose a camera.'}welcome.hidden=false},900)});
  let started=false;const once=()=>{if(!started){started=true;go()}};
  try{Promise.race([renderer.compileAsync(scene,camera),new Promise(r=>setTimeout(r,12000))]).then(once,once)}catch(e){once()}}
 rareFocus=p=>{if(camMode==='tv')return;sel=p;document.querySelector('[data-cam=follow]').disabled=false;setCam('follow');showSel();updateList()}
