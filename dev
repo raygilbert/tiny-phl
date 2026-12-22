@@ -1,0 +1,17 @@
+#!/bin/sh
+# Helper for working on Tiny PHL. Run ./dev help for the list.
+set -e
+cd "$(dirname "$0")"
+case "${1:-help}" in
+  build) python3 src/build.py ;;
+  serve) shift; python3 src/serve.py "$@" ;;
+  check) python3 src/build.py >/dev/null; shift; node tools/check-egg-flights.mjs "$@" ;;
+  help|-h|--help) cat <<'TXT'
+./dev build          rebuild index.html, 2d/index.html and the 3d/ forwarding page from src/
+./dev serve [port]   run the site locally on port 8000 (or the one given), rebuilding when src/ changes
+./dev check [trips]  rebuild, then fly PHAN and LINCOLN to their stadiums (60 trips each unless given)
+                     and fail if either goes through a light tower, video board, canopy or the stands
+TXT
+  ;;
+  *) echo "Unknown command: $1 (try ./dev help)" >&2; exit 2 ;;
+esac

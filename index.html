@@ -1239,8 +1239,21 @@ function liveMove(dt){const k=1-Math.exp(-dt/.45),now=performance.now();
 let PHAN=null,phanN=0;
 /* where a stadium's field is (its middle), how far its outer wall reaches from there, and its height: what the
    easter eggs fly to. Read from the data, so the flat map and the 3D view agree */
+/* the tall parts of a stadium, which the flat map and the 3D view both draw from these numbers: light towers
+   STAD_POLE metres above the roof line with a bank of lamps on top reaching STAD_BANK higher (round the ballpark and
+   at the ends of Subaru Park), canopies at the roof line, and video boards a little above the upper deck (the Linc's
+   are the tallest of those). stadTall is the top of the tallest of them, in metres. */
+const STAD_POLE=18,STAD_BANK=6.5;
+const stadTall=(kind,h)=>kind==='baseball'||kind==='soccer'?h+STAD_POLE+STAD_BANK:kind==='football'?Math.max(h,h*.78+15):h;
 const stadAt=kind=>{const S=(D.stadiums||[]).find(s=>s.kind===kind);if(!S)return null;const b=(S.field||S.outer).map(p=>uv(p[0],p[1])),o=S.outer.map(p=>uv(p[0],p[1]));
- let u=0,v=0;for(const p of b){u+=p[0];v+=p[1]}u/=b.length;v/=b.length;let r=0;for(const p of o)r=Math.max(r,Math.hypot(p[0]-u,p[1]-v));return{u,v,r,h:S.h||40}};
+ let u=0,v=0;for(const p of b){u+=p[0];v+=p[1]}u/=b.length;v/=b.length;let r=0;for(const p of o)r=Math.max(r,Math.hypot(p[0]-u,p[1]-v));
+ /* rin(a): how far from the middle, toward bearing a, the open space over the field and the lowest rows reaches before
+    the seats climb toward the towers and boards; the shortest over a fan either side, to be safe */
+ const I=(S.inner||S.field||S.outer).map(p=>uv(p[0],p[1])),hit=a=>{const dx=Math.cos(a),dy=Math.sin(a);let best=0;
+  for(let i=0;i<I.length;i++){const p=I[i],q=I[(i+1)%I.length],ex=q[0]-p[0],ey=q[1]-p[1],den=dx*ey-dy*ex;if(Math.abs(den)<1e-9)continue;
+   const t=((p[0]-u)*ey-(p[1]-v)*ex)/den,s=((p[0]-u)*dy-(p[1]-v)*dx)/den;if(t>0&&s>=0&&s<=1&&(!best||t<best))best=t}return best};
+ const rin=a=>{let m=1e9;for(let k=-4;k<=4;k++){const t=hit(a+k*.045);if(t)m=Math.min(m,t)}return m<1e9?m:r*.4};
+ const h=S.h||40;return{u,v,r,h,kind,top:stadTall(kind,h),rin}};
 const rwName=r=>r.le.replace(/^0/,'')+'/'+r.he.replace(/^0/,'');
 function phanGo(){const r=RW[Math.floor(Math.random()*RW.length)];
  const du=r.b[0]-r.a[0],dv=r.b[1]-r.a[1],len=Math.hypot(du,dv),tu=du/len,tv=dv/len,nu=-tv,nv=tu;
@@ -1257,11 +1270,14 @@ function phanGo(){const r=RW[Math.floor(Math.random()*RW.length)];
  /* the tug (u,v is his seat) and the heading of the baggage cart it tows, which trails behind on the curves */
  P.tug={u:A[0],v:A[1],h:dh,ch:dh,spd:0,t:0,fade:1,free:false};
  /* a jet pack waits for him at the end of his dash; he straps it on and flies to the Phillies' ballpark */
- const bp=stadAt('baseball');if(bp)PHAN.park={u:bp.u,v:bp.v,name:'Citizens Bank Park',h:bp.h||40};
+ /* he keeps PH_CLEAR metres (his flames and a bit to spare) above the ballpark's light towers until he is over the
+    open field, then comes straight down onto it */
+ const bp=stadAt('baseball');if(bp)PHAN.park={u:bp.u,v:bp.v,name:'Citizens Bank Park',h:bp.h,clr:bp.top+PH_CLEAR,rin:bp.rin};
  return PHAN}
 /* where the tug's seat is after s metres of the dash */
 function phanAt(P,s){const k=s/P.L,w=Math.sin(2*Math.PI*s/P.wl)*P.wa*Math.sin(Math.PI*clamp(k,0,1)),du=(P.B[0]-P.A[0])/P.L,dv=(P.B[1]-P.A[1])/P.L;
  return[P.A[0]+du*s-dv*w,P.A[1]+dv*s+du*w]}
+const PH_CLEAR=9;/* metres he keeps above the tallest part of the ballpark until he is over the field */
 const TUG_BAR=4.4;/* metres (at his size) from the tug's hitch back to the middle of the cart, for how the cart trails */
 /* signed distance from the runway centreline, + on the side he started from */
 const phanOff=P=>((P.u-P.cu)*P.nu+(P.v-P.cv)*P.nv)*P.side;
@@ -1374,8 +1390,11 @@ function phanStep(dt){fwStep(dt);const P=PHAN;if(!P)return;P.t+=dt;
   /* warp speed: once he is pointed at the park he races there in a few seconds, easing off as he closes in so you
      catch the fireworks and the landing */
   if(P.stage==='jet'){const w=Math.cos(eagWrap(Math.atan2(dy,dx)-P.h))>.95?Math.max(48,.8*(d-380)):48;P.spd=w>P.spd?Math.min(w,P.spd+(25+2*P.spd)*dt):w;
-   const tA=Math.min(120,40+d*.05);P.vs=clamp((tA-P.alt)*.6,-Math.max(6,P.spd*.06),8);if(d<Math.max(260,Math.min(P.spd,48)**2/6+60))P.stage='down'}
-  else{P.spd=Math.max(1.5,Math.min(P.spd,d*.35));const tA=Math.max(0,Math.min(P.alt,(P.park.h+15)*Math.min(1,(d-12)/110)));P.vs=clamp((tA-P.alt)*1.2,-9,2);
+   const tA=Math.max(P.park.clr,Math.min(120,40+d*.05));P.vs=clamp((tA-P.alt)*.6,-Math.max(6,P.spd*.06),8);if(d<Math.max(260,Math.min(P.spd,48)**2/6+60))P.stage='down'}
+  else{P.spd=Math.max(1.5,Math.min(P.spd,d*.35));
+   /* over the stands he holds his height clear of the light towers; once he is inside the lowest rows, where nothing
+      stands tall, he comes down onto the field */
+   const rr=Math.max(20,P.park.rin(Math.atan2(-dy,-dx))-8),tA=d>rr?P.park.clr:P.park.clr*clamp((d-12)/(rr-12),0,1);P.vs=clamp((tA-P.alt)*1.2,-9,4);
    if(d<3&&P.alt<.4){P.alt=0;P.vs=0;P.spd=0;P.flame=0;P.stage='party';P.party=0;P.atPark=1}}
   P.alt=Math.max(0,P.alt+P.vs*dt);P.u+=Math.cos(P.h)*P.spd*dt;P.v+=Math.sin(P.h)*P.spd*dt}
  else if(P.stage==='party'){P.party+=dt;P.h+=dt*2.2;P.flame=0;if(P.party>(P.atPark?13:9)){P.stage='gone';if(P.atPark)P.fin=finaleGo({u:P.park.u,v:P.park.v,h:P.park.h,r:100,kind:'baseball',name:P.park.name})}}
@@ -2634,7 +2653,7 @@ const STADIUMS=[];
   meshOf(seatB,seat);meshOf(wallB,wall);meshOf(roofB,roof);meshOf(bandB,band,false);meshOf(suiteB,suite,false);
   /* light towers above the upper deck where there is no canopy to hang them from: all round the ballpark, and at the ends */
   const towers=S.kind==='baseball'?[...Array(10)].map((_,i)=>(i+.5)/10*N|0):S.kind==='football'?[]:[...Array(4)].map((_,i)=>((i+.5)/4*N|0)).filter(k=>roofW(k)<.2);
-  for(const k of towers){const p=at(k,lerp(RI[k],RO[k],.9)),ph=H+18,hd=Math.atan2(c[1]-p[1],c[0]-p[0]);
+  for(const k of towers){const p=at(k,lerp(RI[k],RO[k],.9)),ph=H+STAD_POLE,hd=Math.atan2(c[1]-p[1],c[0]-p[0]);
    poles.push(new THREE.CylinderGeometry(.6,.9,ph,8).translate(p[0],ph/2,-p[1]));(banks[S.kind]=banks[S.kind]||[]).push(boxAt(16,7,1.2,0,0,0).rotateY(hd+Math.PI/2).translate(p[0],ph+3,-p[1]));
    const sn=Math.sin(hd),cs=Math.cos(hd);for(let i=0;i<5;i++)for(let r_=0;r_<2;r_++){const ox=(i-2)*3.2,oy=(r_-.5)*3;addPt(p[0]-sn*ox,p[1]+cs*ox,ph+3+oy,1.25,white)}}
   /* video boards: one over each end zone at the Linc, one over left field at the ballpark */

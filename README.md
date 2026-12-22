@@ -78,3 +78,5 @@ Each page is a single static file. `src/3d.src.html` holds the 3D model, `src/ti
 ```
 python3 src/build.py
 ```
+
+`./dev` wraps these: `./dev build`, `./dev serve`, and `./dev check`, which rebuilds the pages and then flies PHAN and LINCOLN to their stadiums 60 times each in Node (no browser needed) and fails if either passes through a light tower, a video board, a canopy or the stands. `./dev help` lists them.
