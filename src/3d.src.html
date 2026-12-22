@@ -1203,7 +1203,7 @@ const STADIUMS=[];
   meshOf(seatB,seat);meshOf(wallB,wall);meshOf(roofB,roof);meshOf(bandB,band,false);meshOf(suiteB,suite,false);
   /* light towers above the upper deck where there is no canopy to hang them from: all round the ballpark, and at the ends */
   const towers=S.kind==='baseball'?[...Array(10)].map((_,i)=>(i+.5)/10*N|0):S.kind==='football'?[]:[...Array(4)].map((_,i)=>((i+.5)/4*N|0)).filter(k=>roofW(k)<.2);
-  for(const k of towers){const p=at(k,lerp(RI[k],RO[k],.9)),ph=H+18,hd=Math.atan2(c[1]-p[1],c[0]-p[0]);
+  for(const k of towers){const p=at(k,lerp(RI[k],RO[k],.9)),ph=H+STAD_POLE,hd=Math.atan2(c[1]-p[1],c[0]-p[0]);
    poles.push(new THREE.CylinderGeometry(.6,.9,ph,8).translate(p[0],ph/2,-p[1]));(banks[S.kind]=banks[S.kind]||[]).push(boxAt(16,7,1.2,0,0,0).rotateY(hd+Math.PI/2).translate(p[0],ph+3,-p[1]));
    const sn=Math.sin(hd),cs=Math.cos(hd);for(let i=0;i<5;i++)for(let r_=0;r_<2;r_++){const ox=(i-2)*3.2,oy=(r_-.5)*3;addPt(p[0]-sn*ox,p[1]+cs*ox,ph+3+oy,1.25,white)}}
   /* video boards: one over each end zone at the Linc, one over left field at the ballpark */
