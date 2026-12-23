@@ -360,9 +360,38 @@ const tname=g=>g.cargo?'the UPS ramp, stand '+g.n:'gate '+g.ref+', '+g.pier.name
    gate or at a takeoff spot that point stays put; elsewhere it moves onto the nearest taxiway. Runway crossings and
    holds are kept, at the spot where the new route actually crosses. */
 let routeTaxi=null,replanTaxi=null,exitAt=null;
+/* Route a south-runway arrival to the gate in one search. Independent searches to
+   approximate hold points can overshoot a junction and retrace the same taxiway. */
+function throughArrival(roll,off,cross,inbound){
+ const plan={kind:'arr',label:off.label,afterRoll:roll.roll.d,throughCross:true};
+ const path=routeTaxi(roll.pts.at(-1),inbound.pts.at(-1),false,plan);
+ if(!path)return false;
+ // Cut the continuous path at the hold line, centreline and far clearance line.
+ const r=cross.cross,slope=(r.b[1]-r.a[1])/(r.b[0]-r.a[0]);
+ const side=q=>q[1]-r.a[1]-slope*(q[0]-r.a[0]);
+ const parts=[[path[0]]],levels=[-70,0,70];
+ for(let i=1;i<path.length;i++){
+  const a=path[i-1],b=path[i],u=side(a),v=side(b);
+  while(levels.length&&u<levels[0]&&v>=levels[0]){
+   const t=(levels.shift()-u)/(v-u),q=[lerp(a[0],b[0],t),lerp(a[1],b[1],t)];
+   parts.at(-1).push(q);parts.push([q]);
+  }
+  if(parts.length>1&&v<0&&u>=0)return false;
+  parts.at(-1).push(b);
+ }
+ if(levels.length)return false;
+ off.pts=parts[0];off.edges=plan.edges;off.afterRoll=plan.afterRoll;
+ cross.pts=parts[1].concat(parts[2].slice(1));cross.cu=parts[2][0][0];
+ cross.hold=()=>rwBusy(r,cross.cu)||cross.room();
+ inbound.pts=parts[3];
+ for(const lg of [off,cross,inbound])relen(lg);
+ return true;
+}
 function fitTaxi(legs){if(!routeTaxi)return legs;
  const fixed=lg=>!lg||!lg.taxi||lg.rev||lg.own||/^Parking/.test(lg.label);
  for(let i=0;i<legs.length;i++){const lg=legs[i];if(fixed(lg))continue;
+  if(legs[i-1]?.roll&&legs[i+1]?.cross===R1&&!fixed(legs[i+2])&&
+     throughArrival(legs[i-1],lg,legs[i+1],legs[i+2])){i+=2;continue}
   if(legs[i-1]&&legs[i-1].roll)lg.afterRoll=legs[i-1].roll.d;
   /* a leg that ends holding short of a runway it will then cross must end on this side of it */
   lg.preCross=!!(legs[i+1]&&legs[i+1].cross);
@@ -458,6 +487,12 @@ function depLegs(p){
   const hw=T+d*480;
   legs.push(leg(smooth([[cu,V1+70],[cu,V1],[cu,VM],[hw,VM],[hw,V2+75]]),need?{v:8,acc:1.2,label:'Crossing '+X.name,taxi:true,stop:true,cross:R1,cu,hold:()=>rwBusy(R1,cu)||p.limX<170,room:()=>p.limX<170,wait:'Holding short of '+X.name}:{v:8,acc:1.2,label:'Taxiing to runway '+n,taxi:true,stop:true}));
   hold=[hw,V2+75];
+  // Outside the north runway there is no crossing to hold for. Sending the
+  // aircraft to a fictitious crossing first makes it double back on the parallel.
+  if(!need&&routeTaxi){
+   const last=legs.pop(),taxi=legs.at(-1);
+   taxi.pts.push(...last.pts.slice(1));relen(taxi);
+  }
  }
  return depTail(legs,D_,hold);
 }

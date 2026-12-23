@@ -5,11 +5,11 @@ cd "$(dirname "$0")"
 case "${1:-help}" in
   build) python3 src/build.py ;;
   serve) shift; python3 src/serve.py "$@" ;;
-  check) python3 src/build.py >/dev/null; shift; node tools/check-egg-flights.mjs "$@" ;;
+  check) python3 src/build.py >/dev/null; shift; node tools/check-taxi.mjs; node tools/check-egg-flights.mjs "$@" ;;
   help|-h|--help) cat <<'TXT'
 ./dev build          rebuild index.html, 2d/index.html and the 3d/ forwarding page from src/
 ./dev serve [port]   run the site locally on port 8000 (or the one given), rebuilding when src/ changes
-./dev check [trips]  rebuild, then fly PHAN and LINCOLN to their stadiums (60 trips each unless given)
+./dev check [trips]  rebuild, check simulated taxi routes, then fly PHAN and LINCOLN to their stadiums (60 trips each unless given)
                      and fail if either goes through a light tower, video board, canopy or the stands
 TXT
   ;;
