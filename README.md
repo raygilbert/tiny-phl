@@ -2,11 +2,19 @@
 
 A little working model of Philadelphia International Airport (PHL), with planes, SEPTA Airport Line trains and the current KPHL weather.
 
-**Live page (3D):** https://raygilbert.github.io/tiny-phl/
+**Explore in 3D:** https://raygilbert.github.io/tiny-phl/
 
 **Flat map (2D):** https://raygilbert.github.io/tiny-phl/2d/
 
-## The 3D model and the flat map
+## How it works
+
+I built Tiny PHL to see how much of my local airport I could bring to life in a browser. Open **Experiences** in the 3D view to ride along on final approach, watch Airport TV or visit the stadium district.
+
+[Ray Gilbert](https://www.linkedin.com/in/raymondgilbert/)
+
+The browser takes a map of PHL and builds the scene with Three.js. The 2D and 3D views share one traffic model. In simulated mode, aircraft follow routes between gates and runways. In recorded mode, the model interpolates between recorded positions so aircraft move smoothly even when updates are seconds apart.
+
+### The 3D model and the flat map
 
 The main page is a three.js model built from `src/3d.src.html` with the same map, traffic, train, weather and live-feed code as the flat map. It runs in the browser with no server: real-time sun and sky, KPHL weather (cloud, rain, snow, fog), procedural aircraft per type with airline colors, SEPTA Silverliner IV and V trains in SEPTA paint on the viaduct, I-95 traffic, Overview, Follow, Cockpit, Tower and Spotter cameras, UPS cargo jets working their ramp south of runway 9R/27L at night, and holiday lights from the day after Thanksgiving through January 6. Add `?t=21:30` to its address to see another time of day, and `?holiday=1` or `?holiday=0` to switch the holiday lights on or off. TV mode (the TV button, or `?tv` in the address) hides the panels, goes full screen and lets the camera direct itself: landings from beside the runway, cockpit rides, the tower, ships, trains and a slow sweep of the airport, with the UPS ramp and the holiday tree after dark. A caption names what is on screen, the time and weather sit in a corner, and any tap or key leaves it. Phones open the 3D model too. The original flat map, built from `src/tiny-phl.src.html`, is at `2d/`. The old `3d/` address forwards to the main page.
 
@@ -32,14 +40,13 @@ python3 src/serve.py
 
 Then open http://localhost:8000/?replay (or http://localhost:8000/2d/?replay for the flat map). The pages are built from the files in `src/`: edit `src/3d.src.html` for the 3D page and `src/tiny-phl.src.html` for the flat map and the shared map, traffic and weather code, save, and reload the page. `serve.py` rebuilds the pages whenever something in `src/` has changed, so you never run the build by hand. Run `git pull` to pick up a new recording from the Record PHL traffic workflow.
 
-With `?live` the local page asks the Worker for live planes. The Worker answers pages on localhost and 127.0.0.1 as well as the published site.
+For development, the hidden `?live` option still requests live aircraft from the Worker. Only opening this URL exposes the Live choice. If the feed is unavailable, the model uses simulated aircraft until it recovers. The Worker answers pages on localhost and 127.0.0.1 as well as the published site.
 
 ## Where the planes come from
 
-Both pages have a **Live / Simulated / Recorded** switch in the header, and open on **Simulated**.
+Both views open on **Simulated**. The header offers **Simulated** and **Recorded**. Live aircraft tracking is paused because coverage from the free feeds is intermittent.
 
 - **Simulated** (no query, the default): made-up flights that follow typical PHL airlines and runway use. Weather and ATIS are still live.
-- **Live** (`?live`): real planes from the Worker, which asks the public ADS-B feeds. If no feed answers, the planes fall back to simulated until one does.
 - **Recorded** (`?replay`): a recorded stretch of real PHL traffic and the weather observed at the time. It loops, and the "Update every" setting still applies, so planes glide between updates just as they do live.
 
 - https://raygilbert.github.io/tiny-phl/?replay
@@ -53,9 +60,9 @@ The idea comes from [Tiny SFO](https://tinysfo.com/) by Eliot Hertenstein. Tiny 
 
 ## What is live and what is estimated
 
-- **Planes:** live ADS-B positions when the browser can reach a feed, otherwise simulated traffic that follows PHL's usual airlines and the runways PHL's ATIS says are in use (west flow, land 27R and depart 27L, when there is no ATIS). The header chip says which: "Live · adsb.fi", "Live · OpenSky" or "Simulated planes".
+- **Planes:** simulated by default or replayed from a recording. The source indicator shows what is on screen. The following feed details apply to the experimental `?live` option.
   - Most free ADS-B APIs, adsb.fi included, do not allow calls from a web page (they send no CORS headers), so a page on GitHub Pages cannot read them directly. The page tries adsb.fi, then [The OpenSky Network](https://opensky-network.org/) (anonymous, refreshed every 30 seconds, about 400 requests per day per visitor).
-  - For dependable live planes, deploy the small Cloudflare Worker in `worker/flights.js` and set `PROXY` near the top of the live ADS-B section in `src/tiny-phl.src.html` to its address. The Worker only fetches the one PHL query from adsb.fi and only answers this site, so it is not an open proxy. Cloudflare's free plan allows 100,000 requests a day, enough for about six people watching all day at one request every 5 seconds.
+  - To test your own relay, deploy the small Cloudflare Worker in `worker/flights.js` and set `PROXY` near the top of the live ADS-B section in `src/tiny-phl.src.html` to its address. The Worker only fetches the one PHL query from adsb.fi and only answers this site, so it is not an open proxy. Cloudflare's free plan allows 100,000 requests a day, enough for about six people watching all day at one request every 5 seconds.
   - Steadier planes (optional): in Cloudflare, create a Workers KV namespace, bind it to the Worker with the variable name `PLANES`, and add a cron trigger of `*/2 * * * *`. Every 2 minutes the Worker then stores the last good set of planes, and hands it back (up to 10 minutes old, labelled with its age) when every feed turns a request away. Only the cron writes, about 720 times a day, inside KV's free limit of 1,000 writes a day. `?check` on the Worker's address shows how old the stored set is, and whether atis.info answers.
 - **Runways in use:** PHL's digital ATIS from [atis.info](https://atis.info/), refreshed every 5 minutes. The flow chip, the ATIS card, the runway tags on the map and the yellow crosses on closed runways all come from it, closed runways go dark at night, and simulated traffic lands and departs on the runways it names. The page asks the Worker (`?atis`, shared by every visitor and kept for a minute) and then atis.info directly. Recordings keep the ATIS from when they were made. Without an ATIS the runways are guessed from the wind.
 - **Trains:** SEPTA Airport Line positions estimated from SEPTA's published GTFS timetable. They are not live train positions, and which train is a Silverliner IV or V, and how many cars it has, is a stand-in picked from the train number.
