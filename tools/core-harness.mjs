@@ -1,7 +1,7 @@
 // Loads the flat map's script (2d/index.html) in Node with a do-nothing page around it, so the shared core
 // (traffic, the easter eggs, the stadium shapes) can be stepped without a browser. Used by tools/check-egg-flights.mjs.
 import fs from 'node:fs'; import vm from 'node:vm';
-export function load(page){
+export function load(page,{taxi=false}={}){
  const html=fs.readFileSync(page,'utf8');
  const data=html.match(/<script id="data" type="application\/json">([\s\S]*?)<\/script>/)[1];
  const i=html.indexOf('<script>',html.indexOf('id="data"'));const js=html.slice(i+8,html.indexOf('</script>',i));
@@ -17,5 +17,18 @@ export function load(page){
   addEventListener(){},removeEventListener(){},devicePixelRatio:1,performance:{now:()=>Date.now()},Image:class{},ResizeObserver:class{observe(){}},IntersectionObserver:class{observe(){}},
   getComputedStyle:()=>stub(),PointerEvent:class{},Audio:class{},speechSynthesis:stub(),HTMLElement:class{},CustomEvent:class{},Event:class{},history:{replaceState(){}},
  };ctx.window=ctx;ctx.self=ctx;ctx.globalThis=ctx;vm.createContext(ctx);
+ // Run the actual 3D model and taxiway graph without loading the WebGL renderer.
+ if(taxi){
+  const section=(from,to)=>{
+   const start=html.indexOf(from),end=html.indexOf(to,start);
+   if(start<0||end<0)throw Error('Missing model section '+from);
+   return html.slice(start,end);
+  };
+  const model=section('const D=JSON.parse(', '/* ====================== 3D')+
+    section('const DET=JSON.parse(', 'function flatMerged')+
+    section('const TAXI=DET.taxi.map(', '{const tg=[],cl=[],pads=[];');
+  vm.runInContext(model+'\nglobalThis.__T={GATES,depLegs,arrLegs,FLOW,planes,legPos,replanTaxi,R1,R2}',ctx,{filename:page});
+  return ctx.__T;
+ }
  const k=js.lastIndexOf('}');vm.runInContext(js.slice(0,k)+'\n;globalThis.__T={phanGo,phanStep,eagleGo:typeof eagleGo!=="undefined"?eagleGo:null,eagleStep:typeof eagleStep!=="undefined"?eagleStep:null,get PHAN(){return PHAN},set PHAN(x){PHAN=x},get EAGLE(){return EAGLE},set EAGLE(x){EAGLE=x},stadAt,STAD2:typeof STAD2!=="undefined"?STAD2:null,STAD_POLE,STAD_BANK}\n'+js.slice(k),ctx,{filename:page});
  return ctx.__T}
