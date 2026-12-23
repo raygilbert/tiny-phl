@@ -39,7 +39,16 @@ head = (
     "<meta property=\"og:title\" content=\"Tiny PHL\">\n"
     "<meta property=\"og:description\" content=\"A little working model of Philadelphia International Airport (PHL): planes, runways, SEPTA Airport Line trains and live KPHL weather.\">\n"
     "<meta property=\"og:url\" content=\"https://raygilbert.github.io/tiny-phl/2d/\">\n"
-    "<meta name=\"twitter:card\" content=\"summary\">\n"
+    '''<meta name="author" content="Ray Gilbert">
+<meta property="og:image" content="https://raygilbert.github.io/tiny-phl/tiny-phl-social.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Tiny PHL at twilight, with a jet approaching over the illuminated terminal.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://raygilbert.github.io/tiny-phl/tiny-phl-social.jpg">
+<meta name="twitter:image:alt" content="Tiny PHL at twilight, with a jet approaching over the illuminated terminal.">
+'''
     "<meta name=\"twitter:title\" content=\"Tiny PHL\">\n"
     "<meta name=\"twitter:description\" content=\"A little working model of Philadelphia International Airport (PHL): planes, runways, SEPTA trains and live KPHL weather.\">\n"
     "<style>body{margin:0}</style>\n</head>\n<body>\n"

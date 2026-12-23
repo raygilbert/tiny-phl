@@ -3,16 +3,24 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Tiny PHL 3D</title>
+<title>Tiny PHL | Philadelphia International Airport in Miniature</title>
 <meta name="description" content="A 3D model of Philadelphia International Airport (PHL): simulated or recorded aircraft, SEPTA trains, current KPHL weather and runways in use. Inspired by Tiny SFO by Eliot Hertenstein.">
 <link rel="canonical" href="https://raygilbert.github.io/tiny-phl/">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Tiny PHL 3D">
-<meta property="og:description" content="Explore a 3D model of Philadelphia International Airport with moving aircraft, SEPTA trains and current KPHL weather.">
+<meta property="og:title" content="Tiny PHL | Philadelphia International Airport in Miniature">
+<meta property="og:description" content="Explore a working 3D airport in your browser. Follow aircraft, ride in the cockpit, watch SEPTA trains and discover a little Philadelphia along the way.">
 <meta property="og:url" content="https://raygilbert.github.io/tiny-phl/">
-<meta name="twitter:card" content="summary">
-<meta name="twitter:title" content="Tiny PHL 3D">
-<meta name="twitter:description" content="Explore a 3D model of Philadelphia International Airport with moving aircraft, SEPTA trains and current KPHL weather.">
+<meta name="author" content="Ray Gilbert">
+<meta property="og:image" content="https://raygilbert.github.io/tiny-phl/tiny-phl-social.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Tiny PHL at twilight, with a jet approaching over the illuminated terminal.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://raygilbert.github.io/tiny-phl/tiny-phl-social.jpg">
+<meta name="twitter:image:alt" content="Tiny PHL at twilight, with a jet approaching over the illuminated terminal.">
+<meta name="twitter:title" content="Tiny PHL | Philadelphia International Airport in Miniature">
+<meta name="twitter:description" content="Explore a working 3D airport in your browser. Follow aircraft, ride in the cockpit, watch SEPTA trains and discover a little Philadelphia along the way.">
 <!-- start fetching three.js straight away, not after the whole page has arrived (the import map has to come before the preloads) -->
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js">
@@ -56,7 +64,7 @@ a{color:var(--sign)}
 .chip.rec{background:#1d4f8a;border-color:#3b7bd1}
 .srcpick{display:flex;border:1px solid #3d4246;border-radius:4px;overflow:hidden;background:rgba(0,0,0,.6)}.srcpick a{font:600 14px/1 var(--cond);color:var(--muted);text-decoration:none;padding:7px 9px;white-space:nowrap}.srcpick a+a{border-left:1px solid #3d4246}.srcpick a:hover{color:var(--ink)}.srcpick a[aria-current=true]{color:#000;background:var(--sign)}.srcpick a[data-m=live][aria-current=true]{color:var(--ink);background:#0d6b3a}.srcpick a[data-m=rec][aria-current=true]{color:var(--ink);background:#1d4f8a}.srcpick a:focus-visible{outline:2px solid var(--sign);outline-offset:-2px}
 a.chip.sw{color:var(--muted);text-decoration:none;background:rgba(0,0,0,.45)}a.chip.sw:hover{color:var(--ink);border-color:var(--ink)}
-.panel{position:fixed;right:max(14px,env(safe-area-inset-right));top:96px;bottom:84px;width:320px;background:var(--glass);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:10px;display:flex;flex-direction:column;overflow:hidden}
+.panel{position:fixed;right:max(14px,env(safe-area-inset-right));top:var(--headerH,96px);bottom:calc(var(--dockH,60px) + 24px);width:320px;background:var(--glass);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:10px;display:flex;flex-direction:column;overflow:hidden}
 .panel .scroll{overflow:auto;flex:1;overscroll-behavior:contain}
 .card{padding:14px 16px;border-bottom:1px solid var(--line)}
 .h{margin:0 0 8px;font:600 12px/1 var(--cond);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
@@ -123,10 +131,10 @@ body.tv #tvui.ck #tvcap{bottom:auto;top:max(24px,env(safe-area-inset-top))}
 #panelToggle:focus-visible{outline:2px solid var(--sign);outline-offset:-2px}
 .panel.min{bottom:auto;height:46px}
 .panel.min .scroll{display:none}
-.panel.focus{bottom:auto;max-height:min(60vh,460px)}
+.panel.focus{bottom:auto;max-height:min(60vh,460px,var(--available))}
 .panel.focus .scroll{overflow:auto}
 .panel.focus .card:not(#sel),.panel.focus .credits{display:none}
-#welcome{position:fixed;z-index:4;left:max(18px,env(safe-area-inset-left));top:112px;width:min(330px,calc(100vw - 36px));padding:18px;background:rgba(17,20,23,.92);border:1px solid rgba(255,204,0,.5);border-radius:10px;box-shadow:0 12px 32px #0008}
+#welcome{position:fixed;z-index:4;left:max(18px,env(safe-area-inset-left));top:var(--headerH,112px);max-height:calc(100dvh - var(--headerH,112px) - var(--dockH,56px) - 24px);overflow:auto;width:min(330px,calc(100vw - 36px));padding:18px;background:rgba(17,20,23,.92);border:1px solid rgba(255,204,0,.5);border-radius:10px;box-shadow:0 12px 32px #0008}
 #welcome[hidden]{display:none}
 #welcome h2{margin:0 28px 7px 0;font:700 22px/1.1 var(--cond)}
 #welcome p{margin:0 0 14px;color:var(--muted);font-size:14px}
@@ -143,14 +151,14 @@ body.tv #tvui.ck #tvcap{bottom:auto;top:max(24px,env(safe-area-inset-top))}
  .brand{font-size:22px}
  .top{padding-bottom:18px}
  .chips .chip:nth-child(3){display:none}
- .panel{left:10px;right:10px;width:auto;top:auto;bottom:calc(var(--dockH,56px) + 10px);max-height:46vh;transition:max-height .3s}
- .panel.min{top:auto;bottom:calc(var(--dockH,56px) + 10px);height:46px;max-height:46px;overflow:hidden}
- .panel.focus{top:auto;bottom:calc(var(--dockH,56px) + 10px);max-height:46vh}
+ .panel{left:10px;right:10px;width:auto;top:auto;bottom:calc(var(--dockH,56px) + max(10px,env(safe-area-inset-bottom)) + 6px);max-height:min(46vh,var(--available));transition:max-height .3s}
+ .panel.min{top:auto;bottom:calc(var(--dockH,56px) + max(10px,env(safe-area-inset-bottom)) + 6px);height:46px;max-height:46px;overflow:hidden}
+ .panel.focus{top:auto;bottom:calc(var(--dockH,56px) + max(10px,env(safe-area-inset-bottom)) + 6px);max-height:min(46vh,var(--available))}
  #panelToggle{display:block;width:100%;background:transparent;border:0;color:var(--muted);font:600 13px/1 var(--cond);letter-spacing:.06em;text-transform:uppercase;padding:14px;cursor:pointer;border-bottom:1px solid var(--line)}
  .dock{left:10px;right:10px;bottom:max(10px,env(safe-area-inset-bottom));gap:6px}
  .seg button{padding:8px 8px;font-size:13px}
- #hint{bottom:auto;top:76px}
- #welcome{top:100px}
+ #hint{display:none}
+ body:has(.panel:not(.min)) #welcome{display:none}
  .pnlseg{display:none}
 }
 
@@ -164,6 +172,15 @@ dialog.attr dd{margin:0}
 dialog.attr .note{margin:14px 0 0;color:var(--muted);font-size:13px}
 dialog.attr .x{position:absolute;top:10px;right:10px;font:600 14px/1 var(--cond);background:#000;color:var(--ink);border:1px solid #3d4246;border-radius:4px;padding:7px 10px;cursor:pointer}
 @media(max-width:480px){dialog.attr dl{grid-template-columns:1fr;gap:2px}dialog.attr dd{margin-bottom:8px}}
+.panel{--available:calc(100dvh - var(--headerH,96px) - var(--dockH,56px) - 24px)}
+@media(max-height:500px){.top .sub,#wind,#flow,#hint{display:none}.top{gap:5px;padding:6px 10px}.chips{gap:4px}}
+#exploreBtn{color:var(--sign);border-color:var(--sign);background:#111}
+#experiences{width:min(440px,calc(100vw - 32px))}
+#experiences .choices{display:grid;gap:6px}
+#experiences .choices>*{display:block;text-align:left;color:var(--ink);background:#21262a;border:1px solid #41474b;border-radius:5px;padding:9px 12px;cursor:pointer;text-decoration:none;font:600 16px/1.25 var(--cond)}
+#experiences .choices>*:is(:hover,:focus-visible){border-color:var(--sign);color:var(--sign)}
+#experiences small{display:block;color:#c2c9cf;font:13px/1.4 var(--sans)}
+#experienceStatus{color:var(--sign)}
 </style>
 </head>
 <body>
@@ -175,14 +192,15 @@ dialog.attr .x{position:absolute;top:10px;right:10px;font:600 14px/1 var(--cond)
 <div id="tvui" aria-live="polite"><div id="tvfade"></div><div id="tvcorner"><div class="brand2">Tiny<b>PHL</b></div><div class="t" id="tvtime"></div><div id="tvwx"></div></div><div id="tvcap" class="hide"><div class="a" id="tvA"></div><div class="b" id="tvB"></div><div class="c" id="tvC"></div></div><div id="tvexit">Tap or press any key to leave TV mode</div></div>
 <header class="top">
  <a class="brand" href="./" title="Tiny PHL"><span class="l">Tiny</span><span class="r">PHL</span><span class="d">3D</span></a>
- <p class="sub" style="margin:2px 0 0">A working model of Philadelphia International.<br><span id="dataSummary">Simulated aircraft · current weather and runway information</span></p>
+ <p class="sub" style="margin:2px 0 0">Philadelphia International · <a style="color:inherit" href="https://www.linkedin.com/in/raymondgilbert/" target="_blank" rel="noopener">Built by Ray Gilbert</a><br><span id="dataSummary">Simulated aircraft · current weather and runway information</span></p>
  <div class="chips">
   <span class="chip" id="clock">PHL time</span>
   <span class="chip" id="wind">Wind</span>
   <span class="chip" id="flow">Runways</span>
   <span class="chip sim" id="mode">Simulated aircraft</span>
   <span class="srcpick" id="srcpick" role="group" aria-label="Where the planes come from"><a data-m="live" href="?live">Live</a><a data-m="sim" href="./">Simulated</a><a data-m="rec" href="?replay">Recorded</a></span>
-  <button class="chip attr" id="attrBtn" aria-haspopup="dialog">Attribution</button>
+  <button class="chip attr" id="exploreBtn" aria-haspopup="dialog" aria-controls="experiences">Experiences</button>
+  <button class="chip attr" id="attrBtn" aria-haspopup="dialog">About</button>
  </div>
 </header>
 <aside class="panel" id="panel">
@@ -210,10 +228,28 @@ dialog.attr .x{position:absolute;top:10px;right:10px;font:600 14px/1 var(--cond)
  <p>Pick an aircraft to explore, or ride along with a flight.</p>
  <button class="start" id="welcomeStart">Follow a flight</button>
 </section>
+<dialog class="attr" id="experiences" aria-labelledby="exploreTitle">
+ <button class="x" type="button">Close</button>
+ <h2 id="exploreTitle">Experiences</h2>
+ <div class="choices">
+  <button id="arrivalRide">Final Approach<small>Ride in the cockpit of an arriving aircraft.</small></button>
+  <a href="?t=21:30">PHL After Dark<small>Explore the runways and cargo ramp at night.</small></a>
+  <button id="airportTV">Airport TV<small>Watch a guided tour. Tap or press a key to exit.</small></button>
+  <button id="eagleRide">Fly Like an Eagle<small>Follow Lincoln over Philadelphia.</small></button>
+  <a href="?cam=linc&amp;game=eagles">Game Day<small>Preview a simulated Eagles game at the Linc.</small></a>
+  <a href="?holiday=1&amp;t=19:00">Holiday Lights<small>See the airport lit up for the season.</small></a>
+  <a href="?replay">Recorded Traffic<small>Replay real aircraft movements at PHL.</small></a>
+ </div>
+ <div role="status" id="experienceStatus"></div>
+</dialog>
 <dialog class="attr" id="attr" aria-labelledby="attrH">
  <button class="x" id="attrX" aria-label="Close">Close</button>
- <h2 id="attrH">Attribution</h2>
- <p><strong>About Tiny PHL.</strong> A little working model of Philadelphia International Airport (PHL) in Philadelphia, Pennsylvania: a live 3D airport with planes on the runways and taxiways, SEPTA Airport Line trains on the viaduct, real KPHL weather and the runways in use. Planes are simulated flights or a recording of real traffic (the live feed is paused for now), with simulated flights following typical PHL airlines and runway use. Inspired by <a href="https://tinysfo.com/">Tiny SFO</a> by Eliot Hertenstein; Tiny PHL is an independent version with its own code and models.</p>
+ <h2 id="attrH">About Tiny PHL</h2>
+ <p>I built Tiny PHL to see how much of Philadelphia International Airport I could bring to life in a browser, right down to the SEPTA trains.</p>
+ <p>Designed and built by <strong>Ray Gilbert</strong>, an engineering leader and builder based in the Philadelphia area.</p>
+ <p><a href="https://github.com/raygilbert/tiny-phl#how-it-works" target="_blank" rel="noopener">How it works</a> · <a href="https://github.com/raygilbert/tiny-phl" target="_blank" rel="noopener">GitHub</a> · <a href="https://www.linkedin.com/in/raymondgilbert/" target="_blank" rel="noopener">LinkedIn</a></p>
+ <h3>Data and credits</h3>
+ <p>A little working model of Philadelphia International Airport (PHL) in Philadelphia, Pennsylvania: a live 3D airport with planes on the runways and taxiways, SEPTA Airport Line trains on the viaduct, real KPHL weather and the runways in use. Planes are simulated flights or a recording of real traffic (the live feed is paused for now), with simulated flights following typical PHL airlines and runway use. Inspired by <a href="https://tinysfo.com/">Tiny SFO</a> by Eliot Hertenstein; Tiny PHL is an independent version with its own code and models.</p>
  <dl>
   <dt>Aircraft</dt><dd>Simulated flights, or recorded ADS-B positions from <a href="https://adsb.lol/">adsb.lol</a>, <a href="https://airplanes.live/">airplanes.live</a>, <a href="https://adsb.fi/">adsb.fi</a> and <a href="https://opensky-network.org/">The OpenSky Network</a>. The live feed is paused for now.</dd>
   <dt>ATIS</dt><dd>Runways in use, closures and weather from PHL's digital ATIS via <a href="https://atis.info/">atis.info</a>.</dd>
@@ -249,6 +285,16 @@ dialog.attr .x{position:absolute;top:10px;right:10px;font:600 14px/1 var(--cond)
  </div>
 </nav>
 <script>/* on a narrow screen the controls wrap onto two or three rows, so the details panel sits just above however tall they are */
+// Measure after the controls wrap, including late font and traffic updates.
+(()=>{
+ const header=document.querySelector('.top');
+ const measure=()=>{
+  if(header.offsetHeight)document.documentElement.style.setProperty('--headerH',header.offsetHeight+'px');
+ };
+ measure();
+ if(window.ResizeObserver)new ResizeObserver(measure).observe(header);
+ else addEventListener('resize',measure);
+})();
 (()=>{const d=document.querySelector('.dock'),f=()=>document.documentElement.style.setProperty('--dockH',d.offsetHeight+'px');f();addEventListener('resize',f);if(window.ResizeObserver)new ResizeObserver(f).observe(d)})()</script>
 <div id="hint">Drag to look around, scroll or pinch to zoom, tap a plane for details.</div>
 <div id="loading"><p id="loadmsg" style="margin:0;padding:0 24px;text-align:center">Building <b>Tiny PHL</b> in 3D…</p></div>
@@ -4488,7 +4534,8 @@ function setPanelState(state){panel.classList.remove('min','focus');if(state!=='
 pt.addEventListener('click',()=>setPanelState(panel.classList.contains('min')||panel.classList.contains('focus')?'full':sel?'focus':'min'));
 setPanelState('min');
 const welcome=document.getElementById('welcome');
-function dismissWelcome(){welcome.hidden=true;try{localStorage.setItem('tinyphl.welcomed','1')}catch(e){}}
+let welcomeDismissed=false;
+function dismissWelcome(){welcomeDismissed=true;welcome.hidden=true;try{localStorage.setItem('tinyphl.welcomed','1')}catch(e){}}
 document.getElementById('welcomeClose').addEventListener('click',dismissWelcome);
 document.getElementById('welcomeStart').addEventListener('click',()=>{const night=lastNight>.45;const p=night?(planes.find(x=>x.alt<=2&&x.spd>1)||planes.find(x=>x.alt<=2)||planes[0]):(planes.find(x=>x.kind==='arr'&&x.alt>2)||planes.find(x=>x.alt>2)||planes.find(x=>x.spd>1)||planes[0]);if(!p)return;sel=p;document.querySelector('[data-cam=follow]').disabled=false;showSel();updateList();if(!night)setCam('follow');setPanelState('focus');dismissWelcome()});
 const hintEl=document.getElementById('hint');let hintT=setTimeout(hideHint,9000);function hideHint(){hintEl.style.opacity=0}
@@ -4629,6 +4676,24 @@ function tvStart(fs){if(tv.on)return;tv.on=true;tv.t0=performance.now();tv.last=
 function tvStop(){if(!tv.on)return;tv.on=false;tv.shot=null;document.body.classList.remove('tv');tvEl.fade.classList.remove('on');tvEl.cap.classList.add('hide');
  if(tv.lock){tv.lock.release().catch(()=>{});tv.lock=null}if(tv.fs&&document.fullscreenElement)document.exitFullscreen().catch(()=>{});tv.fs=false;
  controls.enabled=true;sel=null;setCam('overview');showSel()}
+// Use the same camera and aircraft as the main controls.
+{
+ const menu=document.getElementById('experiences'),status=document.getElementById('experienceStatus');
+ document.getElementById('exploreBtn').onclick=()=>{
+  dismissWelcome();hideHint();status.textContent='';menu.showModal();
+ };
+ menu.querySelector('.x').onclick=()=>menu.close();
+ document.getElementById('arrivalRide').onclick=()=>{
+  const arrivals=tvArr(110,900).sort((a,b)=>a.alt-b.alt);
+  const plane=arrivals[0]||tvArr(2,Infinity)[0];
+  if(!plane){status.textContent='No aircraft on approach right now. Try again shortly.';return}
+  menu.close();setPanelState('min');sel=plane;
+  document.querySelector('[data-cam=follow]').disabled=false;
+  setCam('cockpit');showSel();updateList();
+ };
+ document.getElementById('airportTV').onclick=()=>{menu.close();tvStart(true)};
+ document.getElementById('eagleRide').onclick=()=>{menu.close();document.getElementById('eagleBtn').click()};
+}
 document.getElementById('tvBtn').addEventListener('click',()=>tvStart(true));
 /* Full view: hide the side panel and let the view fill the window; the choice is remembered on this browser */
 {const b=document.getElementById('pnlBtn'),set=on=>{document.body.classList.toggle('nopanel',on);b.setAttribute('aria-pressed',on);b.textContent=on?'Show panel':'Full view';b.title=on?'Show the side panel again (P)':'Hide the side panel for a full view (P)';try{localStorage.setItem('tinyphl.nopanel',on?'1':'')}catch(e){}};
@@ -4784,7 +4849,7 @@ document.getElementById('phanBtn').addEventListener('click',()=>{const P=phanGo(
 /* get every shader ready before the first picture: the browser can compile them in the background (KHR_parallel_shader_compile)
    instead of freezing the page on the first frame while it builds each one in turn; never wait more than 12 s for it */
 {const lm=document.getElementById('loadmsg');if(lm)lm.innerHTML='Getting <b>Tiny PHL</b> ready to draw…';
- const go=()=>requestAnimationFrame(t=>{last=t;document.getElementById('loading').style.opacity=0;setTimeout(()=>document.getElementById('loading').remove(),700);frame(t);let seen=false;try{seen=localStorage.getItem('tinyphl.welcomed')==='1'}catch(e){}if(!seen&&!new URLSearchParams(location.search).has('tv'))setTimeout(()=>{if(!welcome.hidden||sel)return;if(lastNight>.45){document.getElementById('welcomeStart').textContent='Explore a flight';welcome.querySelector('p').textContent='Meet an aircraft on the lit field, then choose a camera.'}welcome.hidden=false},900)});
+ const go=()=>requestAnimationFrame(t=>{last=t;document.getElementById('loading').style.opacity=0;setTimeout(()=>document.getElementById('loading').remove(),700);frame(t);let seen=false;try{seen=localStorage.getItem('tinyphl.welcomed')==='1'}catch(e){}if(!seen&&!new URLSearchParams(location.search).has('tv'))setTimeout(()=>{if(welcomeDismissed||!welcome.hidden||sel)return;if(lastNight>.45){document.getElementById('welcomeStart').textContent='Explore a flight';welcome.querySelector('p').textContent='Meet an aircraft on the lit field, then choose a camera.'}welcome.hidden=false},900)});
  let started=false;const once=()=>{if(!started){started=true;go()}};
  try{Promise.race([renderer.compileAsync(scene,camera),new Promise(r=>setTimeout(r,12000))]).then(once,once)}catch(e){once()}}
 rareFocus=p=>{if(camMode==='tv')return;sel=p;document.querySelector('[data-cam=follow]').disabled=false;setCam('follow');showSel();updateList()}

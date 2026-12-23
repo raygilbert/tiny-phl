@@ -10,7 +10,15 @@
 <meta property="og:title" content="Tiny PHL">
 <meta property="og:description" content="A little working model of Philadelphia International Airport (PHL): planes, runways, SEPTA Airport Line trains and live KPHL weather.">
 <meta property="og:url" content="https://raygilbert.github.io/tiny-phl/2d/">
-<meta name="twitter:card" content="summary">
+<meta name="author" content="Ray Gilbert">
+<meta property="og:image" content="https://raygilbert.github.io/tiny-phl/tiny-phl-social.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Tiny PHL at twilight, with a jet approaching over the illuminated terminal.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://raygilbert.github.io/tiny-phl/tiny-phl-social.jpg">
+<meta name="twitter:image:alt" content="Tiny PHL at twilight, with a jet approaching over the illuminated terminal.">
 <meta name="twitter:title" content="Tiny PHL">
 <meta name="twitter:description" content="A little working model of Philadelphia International Airport (PHL): planes, runways, SEPTA trains and live KPHL weather.">
 <style>body{margin:0}</style>
@@ -116,14 +124,14 @@ dialog.attr .x{position:absolute;top:10px;right:10px;font:600 14px/1 var(--cond)
 
 <header class="top">
  <a class="brand" href="../" title="Tiny PHL in 3D" style="text-decoration:none"><span class="l">Tiny</span><span class="r">PHL</span></a>
- <p class="sub" style="margin:0">A working model of Philadelphia International.<br><span id="dataSummary">Simulated aircraft · current weather and runway information</span></p>
+ <p class="sub" style="margin:0">Philadelphia International · <a style="color:inherit" href="https://www.linkedin.com/in/raymondgilbert/" target="_blank" rel="noopener">Built by Ray Gilbert</a><br><span id="dataSummary">Simulated aircraft · current weather and runway information</span></p>
  <div class="chips">
   <span class="chip" id="clock">PHL time</span>
   <span class="chip" id="wind">Wind</span>
   <span class="chip" id="flow">Flow</span>
   <span class="chip sim" id="mode">Simulated aircraft</span>
   <span class="srcpick" id="srcpick" role="group" aria-label="Where the planes come from"><a data-m="live" href="?live">Live</a><a data-m="sim" href="./">Simulated</a><a data-m="rec" href="?replay">Recorded</a></span>
-  <button class="chip attr" id="attrBtn" aria-haspopup="dialog">Attribution</button>
+  <button class="chip attr" id="attrBtn" aria-haspopup="dialog">About</button>
  </div>
 </header>
 
@@ -153,8 +161,12 @@ dialog.attr .x{position:absolute;top:10px;right:10px;font:600 14px/1 var(--cond)
 
 <dialog class="attr" id="attr" aria-labelledby="attrH">
  <button class="x" id="attrX" aria-label="Close">Close</button>
- <h2 id="attrH">Attribution</h2>
- <p><strong>About Tiny PHL.</strong> A little working model of Philadelphia International Airport (PHL) in Philadelphia, Pennsylvania: a flat map of the airport with planes on the runways and taxiways, SEPTA Airport Line trains, real KPHL weather and the runways in use. Planes are simulated flights or a recording of real traffic (the live feed is paused for now), with simulated flights following typical PHL airlines and runway use. Inspired by <a href="https://tinysfo.com/">Tiny SFO</a> by Eliot Hertenstein; Tiny PHL is an independent version with its own code and drawings.</p>
+ <h2 id="attrH">About Tiny PHL</h2>
+ <p>I built Tiny PHL to see how much of Philadelphia International Airport I could bring to life in a browser, right down to the SEPTA trains.</p>
+ <p>Designed and built by <strong>Ray Gilbert</strong>, an engineering leader and builder based in the Philadelphia area.</p>
+ <p><a href="https://github.com/raygilbert/tiny-phl#how-it-works" target="_blank" rel="noopener">How it works</a> · <a href="https://github.com/raygilbert/tiny-phl" target="_blank" rel="noopener">GitHub</a> · <a href="https://www.linkedin.com/in/raymondgilbert/" target="_blank" rel="noopener">LinkedIn</a></p>
+ <h3>Data and credits</h3>
+ <p>A little working model of Philadelphia International Airport (PHL) in Philadelphia, Pennsylvania: a flat map of the airport with planes on the runways and taxiways, SEPTA Airport Line trains, real KPHL weather and the runways in use. Planes are simulated flights or a recording of real traffic (the live feed is paused for now), with simulated flights following typical PHL airlines and runway use. Inspired by <a href="https://tinysfo.com/">Tiny SFO</a> by Eliot Hertenstein; Tiny PHL is an independent version with its own code and drawings.</p>
  <dl>
   <dt>Aircraft</dt><dd>Simulated flights, or recorded ADS-B positions from <a href="https://adsb.lol/">adsb.lol</a>, <a href="https://airplanes.live/">airplanes.live</a>, <a href="https://adsb.fi/">adsb.fi</a> and <a href="https://opensky-network.org/">The OpenSky Network</a>. The live feed is paused for now.</dd>
   <dt>ATIS</dt><dd>Runways in use, closures and weather from PHL's digital ATIS via <a href="https://atis.info/">atis.info</a>.</dd>
