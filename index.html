@@ -4210,12 +4210,20 @@ function buildSleigh(){
  const root=new THREE.Group(),team=[];
  root.userData.g={L:23,r:1.5,lift:0};
  // Batch each rigid part into one vertex-coloured mesh. Deer share their geometry.
- const mat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.7,emissive:0xffffff,emissiveIntensity:.32});
- const red=0xd20c21,fur=0xfff6da,gold=0xffbf37,black=0x241622,brown=0x99502c;
+ // Bake a soft key and warm rim in model space. White emissive light washes
+ // out vertex colours at night, when the airport's ambient light is nearly zero.
+ const mat=new THREE.MeshBasicMaterial({vertexColors:true,toneMapped:false});
+ const red=0xf22234,fur=0xfff8ec,gold=0xffc34d,black=0x241622,brown=0xba6437;
  let parts=[];
  function paint(g,color){
   const a=new Float32Array(g.attributes.position.count*3),c=new THREE.Color(color);
-  for(let i=0;i<a.length;i+=3)c.toArray(a,i);
+  const normals=g.attributes.normal.array;
+  for(let i=0;i<a.length;i+=3){
+   const x=normals[i],y=normals[i+1],z=normals[i+2];
+   const key=Math.max(0,.32*x+.76*y+.56*z),rim=Math.max(0,-.6*x+.5*y-.62*z);
+   const light=.32+.84*key+.5*rim,shine=(color===gold ? .65 : .08)*key**12;
+   a[i]=c.r*light+shine;a[i+1]=c.g*light+shine*.88;a[i+2]=c.b*(light+.08)+shine*.64;
+  }
   g.setAttribute('color',new THREE.BufferAttribute(a,3));parts.push(g);
  }
  function finish(){
@@ -4230,80 +4238,115 @@ function buildSleigh(){
   g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),dir.normalize()));
   paint(g.translate(...A.lerp(B,.5).toArray()),c);
  }
- // Crimson sleigh, swept runners, parcel ribbons and Santa in the driver's seat.
- box(red,0,-.38,0,4.6,.72,2.25);
- box(red,-2.12,.12,0,.38,1.4,2.25);
+ function trim(c,coords,r){
+  const path=new THREE.CatmullRomCurve3(coords.map(v=>new THREE.Vector3(...v)));
+  paint(new THREE.TubeGeometry(path,coords.length*4,r,7,false),c);
+ }
+ // A curved carriage with a rolled dash, gilded scrolls and inset side panels.
+ const profile=new THREE.Shape();
+ profile.moveTo(-2.58,1.04);
+ profile.bezierCurveTo(-1.2,1.16,-1,-.14,.5,-.04);
+ profile.bezierCurveTo(1.7,.06,1.84,.91,2.55,.68);
+ profile.bezierCurveTo(2.1,.28,2.25,-.81,1.48,-.81);
+ profile.lineTo(-1.59,-.81);
+ profile.bezierCurveTo(-2.25,-.81,-1.98,.39,-2.58,1.04);
+ const outline=profile.getPoints(14);
+ box(0x761124,0,-.53,0,3.8,.41,2);
  for(const z of [-1,1]){
-  box(red,0,.04,z,4.5,.54,.26);
-  box(gold,0,.34,z,4.62,.09,.29);
-  for(const x of [-1.6,1.6])rod(gold,[x,-.7,z],[x,-1.24,z],.09);
-  const runner=[[-2.6,-1.16],[-2.25,-1.3],[2,-1.3],[2.67,-1.04],[2.9,-.58],[2.7,-.34]];
-  runner.slice(1).forEach(([x,y],i)=>rod(gold,[...runner[i],z],[x,y,z],.085));
-  oval(0x106337,-.3,.1,z*1.14,1.2,.12,.08);
-  for(let j=-2;j<=2;j++)oval(gold,-.3+j*.43,.08,z*1.21,.07,.07,.07);
+  const side=new THREE.ExtrudeGeometry(profile,{depth:.14,bevelSize:.045,bevelThickness:.045,bevelSegments:2});
+  // Extrusion is non-indexed, unlike the rest of the batch.
+  side.setIndex(Array.from({length:side.attributes.position.count},(_,i)=>i));
+  paint(side.translate(0,0,z-.07),red);
+  trim(gold,outline.map(q=>[q.x,q.y,z*1.12]),.055);
+  trim(0x930e28,[[-2.18,.76],[-1.53,.4],[-1.01,-.3],[.75,-.45],[1.72,-.22],[2.08,.37]].map(q=>[...q,z*1.13]),.092);
+  for(const x of [-1.45,1.38])trim(gold,[[x,-.75,z],[x-.2,-1.12,z],[x+.02,-1.36,z]],.079);
+  trim(gold,[[-2.82,-1.13],[-2.4,-1.33],[-1.45,-1.38],[1.67,-1.38],[2.55,-1.2],[2.93,-.7],[2.8,-.36],[2.51,-.37],[2.55,-.59]].map(q=>[...q,z]),.09);
+  for(let j=0;j<8;j++){
+   const angle=j*Math.PI/4,r=j%2?.22:.36;
+   rod(gold,[-1.59,.04,z*1.16],[-1.59+r*Math.cos(angle),.04+r*Math.sin(angle),z*1.16],.068,.008);
+  }
  }
- oval(0x884222,-1.14,.66,0,.92,.95,.84);
- for(const [x,y,z,c] of [[-1.65,1.44,.3,0x00805b],[-.9,1.57,-.26,red],[-.68,1.25,.55,0x1870ab]]){
-  box(c,x,y,z,.7,.7,.68);box(gold,x,y,z,.12,.73,.71);box(gold,x,y,z,.73,.12,.71);
+ oval(0x9d2933,-1.3,.79,0,1.03,1.02,.93);
+ for(const [x,y,z,c] of [[-1.91,1.47,.28,0x00855f],[-1.21,1.85,-.26,red],[-.81,1.27,.61,0x2470af]]){
+  box(c,x,y,z,.77,.79,.71);box(gold,x,y,z,.13,.82,.74);box(gold,x,y,z,.79,.13,.73);
+  for(const d of [-1,1])oval(gold,x+d*.12,y+.48,z,.16,.075,.07,.55*d);
  }
- oval(red,.86,.74,0,.81,.93,.72);
- oval(black,.87,.52,0,.83,.15,.74);
- oval(0xffba86,1,1.73,0,.57,.58,.56);
- oval(fur,1.28,1.39,0,.55,.58,.58);
- oval(0xfe9073,1.58,1.75,0,.15,.14,.14);
- for(const side of [-1,1]){
-  oval(black,1.48,1.86,.25*side,.055,.065,.06);
-  oval(fur,1.16,1.62,.45*side,.33,.24,.15);
+ // Santa's coat, belt, beard, cheeks and stocking cap.
+ oval(red,.63,.72,0,.98,1.02,.85);
+ oval(black,.68,.45,0,1,.16,.87);
+ box(gold,1.65,.45,0,.06,.24,.4);
+ oval(fur,.65,1.76,0,.72,.65,.72);
+ oval(0xffb68b,.95,1.87,0,.6,.58,.63);
+ oval(fur,1.31,1.26,0,.6,.58,.66);
+ for(const z of [-1,1]){
+  oval(0xf58063,1.19,1.79,z*.53,.18,.12,.08);
+  oval(black,1.36,1.98,.42*z,.083,.105,.064);
+  oval(fur,1.41,2.02,.46*z,.024,.035,.022);
+  oval(fur,1.27,2.12,z*.42,.16,.048,.076,.16);
+  for(let i=0;i<4;i++)oval(fur,.86+.23*i,1.57-.13*i,z*(.5-.04*i),.26,.28,.19);
+  oval(fur,1.57,1.63,.25*z,.22,.13,.34,-.25);
  }
- rod(red,[1,2.03,0],[.56,2.94,0],.61,.14);
- rod(red,[.56,2.9,0],[.13,2.52,0],.18,.06);
- oval(fur,1,2.05,0,.66,.17,.64);oval(fur,.13,2.5,0,.22,.22,.22);
+ oval(0xfa8871,1.62,1.8,0,.18,.15,.19);
+ rod(red,[.84,2.21,0],[.41,3.08,0],.72,.25);
+ oval(red,.4,3,0,.32,.25,.28);
+ rod(red,[.39,3.07,0],[-.23,2.78,0],.226,.053);
+ oval(fur,.83,2.25,0,.76,.18,.75);oval(fur,-.24,2.72,0,.235,.235,.235);
  rod(red,[1,1,-.51],[1.85,.68,-.54],.24);
  oval(fur,1.86,.68,-.54,.25,.21,.21);
  for(const z of [-1,1]){
-  rod(gold,[1.85,.68,-.54],[4.7,0,z],.032);
-  rod(gold,[4.7,0,z],[16.7,0,z],.032);
-  rod(gold,[16.7,0,z],[20.5,0,0],.032);
+  trim(0xed9930,[[1.85,.68,-.54],[3,.1,z],[5.53,0,z]],.03);
+  rod(0xed9930,[5.53,0,z],[17.05,0,z],.03);
+  rod(0xed9930,[17.05,0,z],[20.89,0,0],.03);
  }
  const car=finish();car.position.x=-9;root.add(car);
  rod(red,[0,0,0],[.12,.76,0],.24,.21);
  oval(fur,.12,.75,0,.25,.15,.25);oval(0x116747,.13,1.03,0,.23,.27,.21);
- const wave=finish();wave.position.set(1,1,.57);car.add(wave);
+ const wave=finish();wave.position.set(.36,1,.69);car.add(wave);
  // The four pairs and their leader face local +X.
- oval(brown,0,0,0,1,.49,.4);
- oval(fur,-.95,.22,0,.25,.13,.15,-.45);
- oval(brown,.76,.39,0,.35,.77,.32,-.47);
- oval(fur,.99,.36,0,.18,.51,.25,-.47);
- oval(brown,1.14,1,0,.45,.34,.32);
- oval(0xe0a570,1.49,.91,0,.28,.2,.23);
- oval(black,1.72,.96,0,.1,.09,.12);
- oval(red,.57,.04,0,.15,.52,.42);
+ oval(brown,0,0,0,1,.48,.4);
+ oval(0xe8ae77,-.03,-.25,0,.75,.25,.35);
+ oval(fur,-.95,.21,0,.24,.12,.14,-.5);
+ oval(brown,.74,.42,0,.38,.8,.34,-.43);
+ oval(0xffdfa9,.99,.34,0,.18,.55,.27,-.47);
+ oval(brown,1.12,1,0,.46,.39,.37);
+ oval(0xffc882,1.49,.91,0,.34,.215,.25);
+ oval(black,1.75,.98,0,.125,.105,.14);
+ oval(red,.89,.66,0,.395,.105,.365,-.38);
+ oval(0x74352a,.5,.01,0,.115,.51,.43);
  for(const z of [-1,1]){
-  oval(gold,.59,.04,.42*z,.09,.09,.07);
-  oval(black,1.31,1.07,.28*z,.06,.07,.045);
-  oval(brown,.82,1.17,.31*z,.24,.1,.1,-.4);
-  rod(gold,[1,1.23,.15*z],[.62,1.84,.42*z],.061,.035);
-  for(const k of [0,1])rod(gold,[.89-.15*k,1.4+.25*k,(.23+.1*k)*z],[1.14-.12*k,1.72+.25*k,(.32+.12*k)*z],.045,.019);
+  oval(gold,.5,.04,.43*z,.092,.092,.075);
+  oval(gold,1.03,.48,.29*z,.103,.11,.09);
+  oval(black,1.29,1.08,.33*z,.08,.1,.055);
+  oval(fur,1.33,1.12,.37*z,.027,.034,.02);
+  oval(brown,.76,1.17,.3*z,.31,.13,.11,-.42);
+  oval(0xffaf91,.75,1.19,.39*z,.19,.065,.042,-.42);
+  const horn=0xffdb97;
+  trim(horn,[[1.05,1.26,.16*z],[.87,1.61,.3*z],[.39,1.8,.41*z],[.16,2.08,.42*z]],.055);
+  rod(horn,[.52,1.75,.39*z],[.54,2.15,.43*z],.057,.015);
+  rod(horn,[.85,1.61,.3*z],[.91,1.99,.35*z],.055,.014);
+  rod(horn,[.98,1.45,.25*z],[1.23,1.72,.3*z],.05,.012);
  }
  const body=finish();
- rod(brown,[0,0,0],[0,-.55,0],.15,.08);
- rod(brown,[0,-.55,0],[.13,-.99,0],.083,.06);
- oval(black,.15,-1,0,.13,.1,.095);
+ rod(brown,[0,0,0],[0,-.54,0],.158,.082);
+ rod(0x713622,[0,-.54,0],[.16,-.97,0],.089,.069);
+ oval(black,.19,-1,0,.135,.103,.1);
  const limb=finish();
  for(let i=0;i<9;i++){
   const deer=new THREE.Group(),legs=[];
-  deer.position.set(-4.3+4*Math.floor(i/2),0,i===8?0:i%2?1:-1);
+  deer.position.set(-3.47+3.84*Math.floor(i/2)+(i%2||i===8?0:.48),0,i===8?0:i%2?1:-1);
   deer.add(body.clone());
   for(const x of [-.61,.61])for(const z of [-.22,.22]){
    const l=limb.clone();l.position.set(x,-.19,z);legs.push(l);deer.add(l);
   }
   root.add(deer);team.push({deer,legs});
  }
- const lights=new THREE.InstancedMesh(new THREE.SphereGeometry(.085,6,4),new THREE.MeshBasicMaterial({color:0xffdc76,toneMapped:false}),32);
- for(let i=0;i<32;i++)lights.setMatrixAt(i,new THREE.Matrix4().makeTranslation(-11.15+i%16*.28,.36,i<16?-1.15:1.15));
+ const lights=new THREE.InstancedMesh(new THREE.SphereGeometry(.056,8,6),new THREE.MeshBasicMaterial({color:0xfff2a2,toneMapped:false}),20);
+ for(let i=0;i<20;i++)lights.setMatrixAt(i,new THREE.Matrix4().makeTranslation(-10.35+i%10*.31,-.65,i<10?-1.15:1.15));
  root.add(lights);
+ // Counter the perspective shift toward the lead deer in Follow view.
+ for(const part of root.children)part.position.x-=1.28;
  root.userData.animate=t=>{
-  wave.rotation.z=-.48+.54*Math.sin(4*t);
+  wave.rotation.z=.52+.44*Math.sin(4*t);
   team.forEach(({deer,legs},i)=>{
    const phase=t*6+i*1.7;
    deer.position.y=.13*Math.sin(phase);deer.rotation.z=.065*Math.cos(phase);
@@ -4541,8 +4584,8 @@ function setCam(m){if(finCam)finCam.mine=false;if(m==='cockpit'&&!(sel&&isPlaneS
  if(m==='tower'){follow=null;tower.yaw=Math.atan2((V1+V2)/2-TOWER.v,-600-TOWER.u);tower.pitch=-.18;flyTo(P3(TOWER.u,TOWER.v,TOWER.top-6),null,1.4)}
  if(m==='follow'&&sel&&sel===santa){
   follow=sel;
-  const distance=Math.max(27,49/camera.aspect);
-  const offset=new THREE.Vector3(.28,.31,1).normalize().multiplyScalar(distance);
+  const distance=Math.max(27,52/camera.aspect);
+  const offset=new THREE.Vector3(.42,.44,1).normalize().multiplyScalar(distance);
   offset.applyAxisAngle(THREE.Object3D.DEFAULT_UP,santa.h);
   flyTo(sleigh.position.clone().add(offset),sleigh.position.clone(),1.2);return;
  }
