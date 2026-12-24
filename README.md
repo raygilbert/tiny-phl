@@ -22,6 +22,12 @@ The main page is a three.js model built from `src/3d.src.html` with the same map
 
 The opening view now starts close to the terminal; **Overview** returns to the whole airport. For repeatable 3D captures, add `?cam=hero`, `?cam=wide`, `?cam=ground`, `?cam=away` or `?cam=motion` to the main page. Add `&hud=0` to hide the interface, and `&t=14:00` or `&t=18:30` to check daylight and night. These cameras are also useful for comparing scene changes in a browser. For the sports venues, use `?cam=linc`, `?cam=ballpark`, `?cam=arena` or `?cam=subaru`, with `&game=eagles`, `&game=phillies`, `&game=sixers` or `&game=union` to preview a game day. The 2D map remains available as a lightweight fallback.
 
+## Santa’s Sleigh
+
+Choose **Experiences → Santa’s Sleigh** or [ride along after dark](https://raygilbert.github.io/tiny-phl/?santa&holiday=1&t=19:00). Santa waves as nine reindeer pull the sleigh around the airport. Drag to change the angle or zoom in to see the presents.
+
+Select **SANTA 1** in the Moving list to follow again. Open **Show details** while Santa is selected and choose **End flight** to send him home. This 3D holiday flight works year-round and stays separate from simulated and recorded air traffic.
+
 ## Easter eggs
 
 Press the little green face button (next to the camera buttons in 3D, under the zoom buttons on the flat map) and a big green furry fan in a red jersey sprints across a random runway from a random spot, then celebrates on the far side. His callsign is PHAN: tap him, see him in the Moving list and Follow him like a plane. In 3D he has real shaggy fur that sways as he runs, glossy eyes that blink, and a knit jersey. He's an original drawing made for Tiny PHL, a playful nod to Philly's ballpark mascot tradition, not an official mascot or any team's artwork. The detailed 3D models are built only when you press a button, so the page stays fast otherwise.
