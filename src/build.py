@@ -9,7 +9,7 @@ from pathlib import Path
 
 root = Path(__file__).resolve().parent.parent
 src = (root / "src" / "tiny-phl.src.html").read_text()
-import json, re
+import json, re, base64
 _d = json.loads((root / "src" / "data.json").read_text())
 # the airport's stands (painted lead-in lines) at the terminal piers, which the gates are built from
 _d["stands"] = [s for s in json.loads((root / "src" / "detail.json").read_text())["stand"] if re.match(r"[A-F]\d", s[0] or "")]
@@ -26,6 +26,8 @@ _d["taxi"] = [t[2] for t in json.loads((root / "src" / "detail.json").read_text(
 # and the jet bridges, which a parked plane must not run into
 _d["bridges"] = json.loads((root / "src" / "detail.json").read_text())["bridge"]
 data = json.dumps(_d, separators=(",", ":")).replace("<", "\\u003c")
+sample = (root / "replay" / "phl-traffic.json").read_text().replace("<", "\\u003c")
+bundled = '<script id="bundledReplay" type="application/json">' + sample + '</script>\n'
 body = src.replace("__DATA__", data)
 body = body.replace("<title>Tiny PHL</title>\n", "", 1)
 body = body.replace('<meta name="claude:viewport-fit-sides" content="cover">\n', "", 1)
@@ -44,10 +46,10 @@ head = (
 <meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Tiny PHL at twilight, with a jet approaching over the illuminated terminal.">
+<meta property="og:image:alt" content="A jet at Terminal B with a baggage tug and ground crew at miniature Philadelphia International Airport.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="https://raygilbert.github.io/tiny-phl/tiny-phl-social.jpg">
-<meta name="twitter:image:alt" content="Tiny PHL at twilight, with a jet approaching over the illuminated terminal.">
+<meta name="twitter:image:alt" content="A jet at Terminal B with a baggage tug and ground crew at miniature Philadelphia International Airport.">
 '''
     "<meta name=\"twitter:title\" content=\"Tiny PHL\">\n"
     "<meta name=\"twitter:description\" content=\"A little working model of Philadelphia International Airport (PHL): planes, runways, SEPTA trains and live KPHL weather.\">\n"
@@ -56,7 +58,7 @@ head = (
 (root / "2d").mkdir(exist_ok=True)
 # the Philly guide (a cartoon Liberty Bell with facts and a Visit Philadelphia link) goes on both pages
 guide = (root / "src" / "guide.html").read_text()
-(root / "2d" / "index.html").write_text(head + body + "\n" + guide + "</body>\n</html>\n")
+(root / "2d" / "index.html").write_text(head + bundled + body + "\n" + guide + "</body>\n</html>\n")
 print("wrote 2d/index.html")
 
 # 3D page: the same map, traffic, train, weather and live-feed code, drawn with three.js.
@@ -70,6 +72,39 @@ s0 = next(i for i, l in enumerate(lines) if l.strip() == "seed=11;")
 s1 = next(i for i, l in enumerate(lines) if l.startswith("const SHORE="))
 core = "\n".join(lines[start:end] + ["/* scenery shared with the 2D map */"] + lines[s0:s1 + 1])
 three = (root / "src" / "3d.src.html").read_text()
+
+# The renderer is an ordinary part of the 3D build. Both pages use the same simulation.
+graphics = root / "src" / "miniature"
+vendor = root / "src" / "vendor"
+def bundled_module(name):
+    code = (vendor / name).read_text().replace("'./phl-three.mjs'", "'three'")
+    return "data:text/javascript;base64," + base64.b64encode(code.encode()).decode()
+
+imports = {
+    "three": bundled_module("phl-three.mjs"),
+    "three/addons/controls/OrbitControls.js": bundled_module("OrbitControls.js"),
+    "three/addons/utils/BufferGeometryUtils.js": bundled_module("phl-util.mjs"),
+    "three/addons/geometries/RoundedBoxGeometry.js": bundled_module("round.mjs"),
+}
+modules = ["model", "service", "aircraft", "world", "lighting", "camera", "viewer"]
+deck = graphics / "deck"
+sections = {
+    "__DECK_CONTROLS__": (deck / "controls.html").read_text(),
+    "__DECK__": "\n".join((deck / (name + ".js")).read_text()
+                         for name in ("drawing", "glass", "instruments", "flight")),
+    "__THREE__": "<!-- " + (vendor / "LICENSE.txt").read_text() + " -->\n"
+                 + '<script type="importmap">' + json.dumps({"imports": imports}) + "</script>",
+    "__VIEW_CONTROLS__": (graphics / "controls.html").read_text(),
+    "__CITY_BLOCKS__": (graphics / "city.js").read_text(),
+    "__SNOW__": (graphics / "snow.js").read_text(),
+    "__ATMOSPHERE__": (graphics / "atmosphere.js").read_text(),
+    "__MINIATURE__": "\n".join((graphics / (m + ".js")).read_text() for m in modules),
+}
+for key, section in sections.items():
+    if three.count(key) != 1:
+        raise ValueError("Missing or duplicate section " + key)
+    three = three.replace(key, section)
+
 # coordinate lists go in as differences from the point before (the page adds them back up), which gzips far smaller
 _det = json.loads((root / "src" / "detail.json").read_text())
 DZ = {"aero": -1, "apron": -1, "bridge": -1, "park": -1, "water": -1, "wet": -1, "grass": -1, "rail": -1, "pool": -1,
@@ -81,7 +116,7 @@ for _k, _j in DZ.items():
 detail = json.dumps({"z": DZ, **_det}, separators=(",", ":")).replace("<", "\\u003c")
 three = three.replace("__CORE__", core, 1).replace("__DATA__", data3d, 1).replace("__DETAIL__", detail, 1)
 i = three.rindex("</body>")
-three = three[:i] + guide + three[i:]
+three = three[:i] + bundled + guide + three[i:]
 (root / "index.html").write_text(three)
 print("wrote index.html")
 # The 3D model used to live at /3d/; keep that address working, with its ?replay or ?t= settings.

@@ -1,0 +1,76 @@
+<style>
+#loading{z-index:15}
+body.cinematic :is(header,nav,#panel,#panelToggle,#welcome,#hint,#labels,#pguide,#rare){display:none!important}
+#cinema,#showViews{display:none}
+body.cinematic:not(.clean-shot,.tv) #cinema{display:block}
+body.cinematic.clean-shot:not(.tv) #showViews:not([hidden]){display:block;position:fixed;z-index:7;bottom:14px;left:14px;color:#fff;background:#132635b3;border:1px solid #ffffff55;border-radius:9px;padding:8px 12px;cursor:pointer}
+#cinema{position:fixed;inset:0;z-index:7;font:600 14px/1.2 var(--sans);pointer-events:none;color:#fff}
+#cinema .bar{position:absolute;pointer-events:auto;display:flex;align-items:center;padding:5px;gap:3px;border:1px solid #ffffff30;border-radius:13px;background:#0b1928e8;box-shadow:0 4px 22px #00102230;backdrop-filter:blur(12px)}
+#cinema .mark{left:max(16px,env(safe-area-inset-left));top:max(16px,env(safe-area-inset-top));gap:10px;padding-right:14px}
+#cinema .mark svg{width:38px;height:38px;padding:5px;color:#112236;background:var(--sign);border-radius:8px}
+#cinema .mark b{display:block;font:700 19px/1 var(--cond);letter-spacing:.2px}
+#cinema .mark small{display:block;font:600 11px/1.4 var(--cond);letter-spacing:1px;text-transform:uppercase;color:#d0dfef}
+#cinema .actions{top:max(16px,env(safe-area-inset-top));right:max(16px,env(safe-area-inset-right))}
+#cinema .views{width:max-content;left:50%;transform:translateX(-50%);bottom:max(22px,env(safe-area-inset-bottom));max-width:calc(100vw - 12px)}
+#cinema button,#cinema select,.viewPrefs select{font:600 14px/1.25 var(--sans);min-height:36px;padding:8px 12px;border:none;background:transparent;color:inherit;border-radius:8px;cursor:pointer;white-space:nowrap}
+#cinema button:hover{background:#ffffff19}
+#cinema button[aria-pressed=true],#cinema #exploreAll{color:#0a1725;background:var(--sign)}
+#cinema select,.viewPrefs select{background:#24384b;color:#fff}
+#cinema :is(button,select):focus-visible{outline:2px solid #fff;outline-offset:1px}
+#cinema .views .arrow{font-size:22px;line-height:1;padding:5px 12px}
+#cinema .separator{height:18px;width:1px;background:#ffffff30}
+#cinema #conditions{padding:0 7px;color:#ffda72;font-size:12px}
+#cinema #hideViews{display:flex;align-items:center}
+#cinema [hidden],#stats[hidden]{display:none!important}
+#stats{position:fixed;right:14px;bottom:84px;z-index:9;pointer-events:none;white-space:pre;background:#061522db;border-radius:9px;padding:10px 14px;color:#fff;font:12px/1.6 ui-monospace,monospace}
+.viewPrefs{display:flex;flex-wrap:wrap;gap:10px}
+.viewPrefs label{flex:1 1 150px;color:#cedce8;font-size:13px}
+.viewPrefs select{display:block;width:100%;margin-top:4px}
+.viewNote{font-size:13px;color:#b8cbd9;margin:8px 0 12px}
+#backViews{color:var(--sign)}
+@media(max-width:630px){
+ #cinema .bar{padding:4px;gap:1px}
+ #cinema .mark{top:max(9px,env(safe-area-inset-top));left:max(8px,env(safe-area-inset-left));gap:6px;padding-right:9px}
+ #cinema .actions{top:max(9px,env(safe-area-inset-top));right:max(8px,env(safe-area-inset-right))}
+ #cinema button,#cinema select{font-size:13px;padding:7px 8px}
+ #cinema #conditions{position:absolute;right:0;top:51px;background:#101c2ae8;padding:7px 9px;border-radius:8px}
+ #cinema .views .arrow{padding:4px 9px}
+ #cinema .mark svg{height:36px;width:36px}
+ #cinema .mark small{letter-spacing:0}
+}
+@media(max-width:430px){#cinema .mark div{display:none}#cinema .mark{padding-right:4px}#cinema .views button{padding-inline:6px}}
+@media(pointer:coarse),(max-width:630px){
+ #cinema button,#cinema select,#showViews{min-height:42px}
+ #cinema .arrow,#cinema #hideViews{min-width:38px;justify-content:center}
+ #cinema .views{bottom:max(12px,env(safe-area-inset-bottom))}
+}
+@media(max-width:360px){
+ #cinema .views select{max-width:calc(100vw - 208px);padding-inline:3px}
+ #cinema .separator{display:none}
+ #cinema .views button{padding-inline:4px}
+}
+</style>
+<div id="cinema">
+ <div class="bar mark">
+  <svg viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" transform="rotate(35 16 16)" d="M14 12V5Q16-2 18 5V12L30 19V22L18 18V26L22 29V31L16 30L10 31V29L14 26V18L2 22V19Z"/></svg>
+  <div><b>Tiny PHL</b><small id="miniClock">Philadelphia</small></div>
+ </div>
+ <div class="bar actions">
+  <span id="conditions" hidden></span>
+  <button id="cinemaMenu" aria-haspopup="dialog" aria-controls="experiences">Experiences</button>
+  <button id="exploreAll">Explore ↗</button>
+  <button id="hideViews" title="Hide controls (H)" aria-label="Hide controls"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9V3H9M15 3H21V9M21 15V21H15M9 21H3V15"/></svg></button>
+ </div>
+ <div class="bar views" role="group" aria-label="Cinematic controls">
+  <button id="prevView" class="arrow" aria-label="Previous view">‹</button>
+  <select id="scenePick" aria-label="Airport view">
+   <option value="pier">Terminal B</option><option value="gate">At the gate</option><option value="ramp">B apron</option><option value="wide">Panorama</option>
+   <option value="aw">A · West</option><option value="ae">A · East</option><option value="c">Terminal C</option><option value="d">Terminal D</option><option value="e">Terminal E</option><option value="f">Terminal F</option>
+   <option value="tower">Control tower</option><option value="cargo">UPS ramp</option><option value="hangar">Hangars</option><option value="river">Delaware</option><option value="city">Center City</option><option value="field">All of PHL</option>
+  </select>
+  <button id="nextView" class="arrow" aria-label="Next view">›</button><span class="separator"></span>
+  <button id="orbit" aria-pressed="false">Orbit</button><button id="lens" aria-pressed="false" hidden>Lens</button>
+ </div>
+</div>
+<button id="showViews" hidden>Show controls</button>
+<output id="stats" hidden></output>

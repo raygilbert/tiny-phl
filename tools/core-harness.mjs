@@ -1,7 +1,7 @@
 // Loads the flat map's script (2d/index.html) in Node with a do-nothing page around it, so the shared core
 // (traffic, the easter eggs, the stadium shapes) can be stepped without a browser. Used by tools/check-egg-flights.mjs.
 import fs from 'node:fs'; import vm from 'node:vm';
-export function load(page,{taxi=false}={}){
+export function pageContext(page){
  const html=fs.readFileSync(page,'utf8');
  const data=html.match(/<script id="data" type="application\/json">([\s\S]*?)<\/script>/)[1];
  const i=html.indexOf('<script>',html.indexOf('id="data"'));const js=html.slice(i+8,html.indexOf('</script>',i));
@@ -17,6 +17,10 @@ export function load(page,{taxi=false}={}){
   addEventListener(){},removeEventListener(){},devicePixelRatio:1,performance:{now:()=>Date.now()},Image:class{},ResizeObserver:class{observe(){}},IntersectionObserver:class{observe(){}},
   getComputedStyle:()=>stub(),PointerEvent:class{},Audio:class{},speechSynthesis:stub(),HTMLElement:class{},CustomEvent:class{},Event:class{},history:{replaceState(){}},
  };ctx.window=ctx;ctx.self=ctx;ctx.globalThis=ctx;vm.createContext(ctx);
+ return {html,js,ctx,stub,doc}
+}
+export function load(page,{taxi=false}={}){
+ const {html,js,ctx,stub,doc}=pageContext(page);
  // Run the actual 3D model and taxiway graph without loading the WebGL renderer.
  if(taxi){
   const section=(from,to)=>{
