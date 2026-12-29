@@ -6,9 +6,22 @@ case "${1:-help}" in
   build) python3 src/build.py ;;
   serve) shift; python3 src/serve.py "$@" ;;
   check) python3 src/build.py >/dev/null; shift; node tools/check-taxi.mjs; node tools/check-egg-flights.mjs "$@" ;;
+  check-tv) python3 src/build.py && node tools/check-miniature.cjs sim 3 --tv ;;
+  check-views)
+    python3 src/build.py
+    node tools/check-fallback.cjs
+    for profile in 0 1 2 3 4 5 6 7 8; do
+      node --experimental-vm-modules tools/check-miniature.cjs sim "$profile"
+    done
+    for state in replay file outage live santa link preset phan missing; do
+      node --experimental-vm-modules tools/check-miniature.cjs "$state" 1
+    done
+    ;;
   help|-h|--help) cat <<'TXT'
 ./dev build          rebuild index.html, 2d/index.html and the 3d/ forwarding page from src/
 ./dev serve [port]   run the site locally on port 8000 (or the one given), rebuilding when src/ changes
+./dev check-tv       exercise 15 simulated minutes of Airport TV and measure ground traffic
+./dev check-views    check the 3D scene, replay, feed fallbacks and cameras (Node 24 with @napi-rs/canvas)
 ./dev check [trips]  rebuild, check simulated taxi routes, then fly PHAN and LINCOLN to their stadiums (60 trips each unless given)
                      and fail if either goes through a light tower, video board, canopy or the stands
 TXT

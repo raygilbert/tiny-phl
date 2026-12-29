@@ -99,8 +99,8 @@ dialog.attr .x{position:absolute;top:10px;right:10px;font:600 14px/1 var(--cond)
 </style>
 
 <header class="top">
- <a class="brand" href="../" title="Tiny PHL in 3D" style="text-decoration:none"><span class="l">Tiny</span><span class="r">PHL</span></a>
- <p class="sub" style="margin:0">Philadelphia International · <a style="color:inherit" href="https://www.linkedin.com/in/raymondgilbert/" target="_blank" rel="noopener">Built by Ray Gilbert</a><br><span id="dataSummary">Simulated aircraft · current weather and runway information</span></p>
+ <a class="brand" href="../index.html" title="Tiny PHL in 3D" style="text-decoration:none"><span class="l">Tiny</span><span class="r">PHL</span></a>
+ <p class="sub" style="margin:0">Philadelphia International · <a style="color:inherit" href="https://www.linkedin.com/in/raymondgilbert/" target="_blank" rel="noopener">Built by Ray Gilbert</a><br><span id="dataSummary">Simulated aircraft · saved weather · estimated runways</span></p>
  <div class="chips">
   <span class="chip" id="clock">PHL time</span>
   <span class="chip" id="wind">Wind</span>
@@ -127,7 +127,7 @@ dialog.attr .x{position:absolute;top:10px;right:10px;font:600 14px/1 var(--cond)
 </main>
 
 <footer class="credits">
- <strong>3D:</strong> <a href="../">Back to the 3D model</a>. <strong>Idea:</strong> inspired by <a href="https://tinysfo.com/">Tiny SFO</a> by Eliot Hertenstein; this is an independent PHL version with its own code and drawings.
+ <strong>3D:</strong> <a href="../index.html">Back to the 3D model</a>. <strong>Idea:</strong> inspired by <a href="https://tinysfo.com/">Tiny SFO</a> by Eliot Hertenstein; this is an independent PHL version with its own code and drawings.
  <strong>Map:</strong> terminals and aprons © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL); runway ends from <a href="https://ourairports.com/data/">OurAirports</a> (FAA-derived, public domain).
  <strong>Trains:</strong> SEPTA Airport Line positions estimated from SEPTA's published GTFS timetable.
  <strong>ATIS:</strong> runways in use from <a href="https://atis.info/">atis.info</a>.
@@ -947,10 +947,10 @@ setWx(D.metar);
 showFlow();
 async function getMetar(u,pick){const ac=new AbortController();const to=setTimeout(()=>ac.abort(),9000);try{const r=await fetch(u,{signal:ac.signal});if(!r.ok)throw 0;const t=(await pick(r)).trim().split('\n')[0];if(!/^(METAR |SPECI )?KPHL \d{6}Z/.test(t))throw 0;return /^(METAR|SPECI) /.test(t)?t:'METAR '+t}finally{clearTimeout(to)}}
 async function tryMetar(){let t=null;
- if(REPLAY){try{const r=await loadRec();if(r.metar){wxRec=true;setWx(r.metar)}}catch(e){}return}
+ if(REPLAY)return; // The initial request and any retry apply one complete recording.
  try{t=await getMetar('https://api.weather.gov/stations/KPHL/observations?limit=6',async r=>{const f=(await r.json()).features||[];const o=f.find(x=>x.properties&&x.properties.rawMessage);return o?o.properties.rawMessage:''})}catch(e){}
  if(!t)try{t=await getMetar('https://aviationweather.gov/api/data/metar?ids=KPHL&format=raw',r=>r.text())}catch(e){}
- if(t){wxLive=true;setWx(t)}setTimeout(tryMetar,6e5)}
+ if(t){wxLive=true;setWx(t)}sourceSummary();setTimeout(tryMetar,6e5)}
 
 /* ---------- live ADS-B (works only where the page may reach adsb.fi) ---------- */
 let mode='sim';
@@ -960,10 +960,38 @@ let mode='sim';
 /* Where the planes come from: Simulated by default, Live with ?live, Recorded with ?replay. */
 const QS=new URLSearchParams(location.search),SRCMODE=QS.has('replay')?'rec':QS.has('live')?'live':'sim';
 const REPLAY=SRCMODE==='rec';
-{const s=document.getElementById('dataSummary');if(s)s.textContent=SRCMODE==='rec'?'Recorded aircraft, weather and runway information':SRCMODE==='live'?'Live aircraft feed requested · current weather and runway information':'Simulated aircraft · current weather and runway information'}
+// Distinguish the requested source from the aircraft actually being drawn.
+let feedState=SRCMODE==='sim'?'ready':'waiting';
+function sourceSummary(){
+ const summary=document.getElementById('dataSummary');
+ const active=mode==='live'?(REPLAY?'rec':'live'):'sim';
+ const label=active==='sim'?'Simulated aircraft':active==='rec'?'Recorded aircraft':feedState==='retry'?'Last known aircraft positions':'Live aircraft';
+ const detail=feedState==='ready'?'':
+  (REPLAY?'recording':'live feed')+(feedState==='waiting'?' loading':' unavailable, retrying');
+ const weather=wxRec||FLOW.rec&&atisWx?'recorded weather':wxLive||atisWx?'airport weather':'saved weather';
+ const runways=FLOW.rec?'recorded runways':FLOW.atis?'ATIS runways':'estimated runways';
+ if(summary)summary.textContent=[label,detail,weather,runways].filter(Boolean).join(' · ');
+ for(const a of document.querySelectorAll('#srcpick a')){
+  if(a.dataset.m===active)a.setAttribute('aria-current','true');else a.removeAttribute('aria-current')
+ }
+}
 const ROOT=/\/(2d|3d)(\/|\/index\.html)?$/.test(location.pathname)?'../':'';
 let rec=null,recP=null,recT0=0,recLoop=-1;
-const loadRec=()=>recP||(recP=fetch(ROOT+'replay/phl-traffic.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(j=>{if(!j.frames||!j.frames.length)throw 0;rec=j;recT0=performance.now();return j}).catch(e=>{recP=null;throw e}));
+async function readRecording(){
+ // A local review can run without an HTTP server. Hosted pages always fetch the latest file.
+ const sample=location.protocol==='file:'&&document.getElementById('bundledReplay');
+ if(sample)return JSON.parse(sample.textContent);
+ const response=await fetch(ROOT+'replay/phl-traffic.json',{cache:'no-store'});
+ if(!response.ok)throw Error('Recording unavailable');
+ return response.json()
+}
+const loadRec=()=>recP||(recP=readRecording().then(j=>{
+ if(!Array.isArray(j?.fields)||!j.fields.length||!Array.isArray(j.frames)||!j.frames.length||
+    !Number.isFinite(Date.parse(j.recorded))||j.frames.some(f=>!Number.isFinite(f?.t)||!Array.isArray(f.ac)||f.ac.some(a=>!Array.isArray(a))))throw Error('Invalid recording');
+ if(j.metar&&typeof j.metar==='string'){wxRec=true;setWx(j.metar)}
+ if(Array.isArray(j.atis))setAtis(j.atis,true);
+ rec=j;recT0=performance.now();return j
+}).catch(e=>{recP=null;throw e}));
 const recWhen=()=>new Date(rec.recorded).toLocaleString('en-US',{timeZone:'America/New_York',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
 function recFrame(){const F=rec.frames,dur=F[F.length-1].t+(rec.interval||10),e=(performance.now()-recT0)/1000,loop=Math.floor(e/dur),t=e%dur;
  let f=F[0];for(const x of F){if(x.t<=t)f=x;else break}
@@ -971,7 +999,7 @@ function recFrame(){const F=rec.frames,dur=F[F.length-1].t+(rec.interval||10),e=
  return f.ac.map(a=>{const o={};rec.fields.forEach((k,i)=>{if(a[i]!=null)o[k]=a[i]});const inf=(rec.info||{})[o.hex]||[];(rec.infoFields||[]).forEach((k,i)=>{if(inf[i]!=null)o[k]=inf[i]});return o})}
 {const box=document.getElementById('srcpick');if(box){const q=new URLSearchParams(location.search);q.delete('replay');q.delete('live');const rest=q.toString();
  const tip={live:'Real planes near PHL right now, from public ADS-B feeds',sim:'Made-up flights that follow typical PHL airlines and runway use',rec:'A recorded stretch of real PHL traffic, playing on a loop'};
- for(const a of box.querySelectorAll('a')){if(a.dataset.m==='live'&&SRCMODE!=='live'){a.remove();continue}/* Live is paused (patchy free feeds); ?live still opens it */const m=a.dataset.m,k=m==='live'?'live':m==='rec'?'replay':'';a.href=location.pathname+(k?'?'+k+(rest?'&'+rest:''):(rest?'?'+rest:''));a.title=tip[m];if(m===SRCMODE)a.setAttribute('aria-current','true')}}}
+ for(const a of box.querySelectorAll('a')){if(a.dataset.m==='live'&&SRCMODE!=='live'){a.remove();continue}/* Live is paused (patchy free feeds); ?live still opens it */const m=a.dataset.m,k=m==='live'?'live':m==='rec'?'replay':'';a.href=location.pathname+(k?'?'+k+(rest?'&'+rest:''):(rest?'?'+rest:''));a.title=tip[m];if(m==='sim')a.setAttribute('aria-current','true')}}}
 /* Plane feeds, tried in order. Most free ADS-B APIs do not allow calls from a web page (no CORS),
    so the page reads them through the small Cloudflare Worker in worker/flights.js.
    Set PROXY to that Worker's address once it is deployed. */
@@ -1016,13 +1044,13 @@ function setAtis(list,recd){const A=parseAtis(list);if(!A.text.length)return fal
  if(arrRw().name+'/'+depRw().name!==was)replanSim();
  showFlow();try{dirty=true}catch(e){}if(window.__onFlow)window.__onFlow(FLOW);return true}
 /* when the runways change, start the simulated traffic over so every plane uses the new ones */
-function replanSim(){if(mode!=='sim')return;planes=[];for(const g of GATES)g.occ=null;initTraffic();simBulk=true;for(let i=0;i<1200;i++)step(.25);simBulk=false;if(RARE_FORCE)rareNextT=null}
+function replanSim(){if(mode!=='sim')return;planes=[];for(const g of [...GATES,...UPSG])g.occ=null;initTraffic();simBulk=true;for(let i=0;i<1200;i++)step(.25);simBulk=false;if(RARE_FORCE)rareNextT=null}
 const ATIS_URLS=PROXY?[PROXY+'?atis','https://atis.info/api/KPHL']:['https://atis.info/api/KPHL'];
 async function tryAtis(){let ok=false;
- if(REPLAY){try{const r=await loadRec();if(r.atis)setAtis(r.atis,true)}catch(e){}return}
+ if(REPLAY)return;
  for(const u of ATIS_URLS){const ac=new AbortController();const to=setTimeout(()=>ac.abort(),9000);
   try{const r=await fetch(u,{signal:ac.signal,cache:'no-store'});if(!r.ok)throw 0;const j=await r.json();if(Array.isArray(j)&&setAtis(j)){ok=true;break}}catch(e){}finally{clearTimeout(to)}}
- setTimeout(tryAtis,ok?3e5:12e4)}
+ sourceSummary();setTimeout(tryAtis,ok?3e5:12e4)}
 window.__flow={set:(l)=>setAtis(l),get:()=>FLOW,parse:parseAtis};
 /* attribution menu */
 {const d=document.getElementById('attr'),b=document.getElementById('attrBtn');if(d&&b){b.onclick=()=>{if(d.showModal)d.showModal();else d.setAttribute('open','')};document.getElementById('attrX').onclick=()=>{if(d.close)d.close();else d.removeAttribute('open')};d.addEventListener('click',e=>{if(e.target===d&&d.close)d.close()})}}
@@ -1079,8 +1107,9 @@ function rareStep(){if(simBulk)return;if(rareNextT==null){if(performance.now()<R
 function rareSpawn(){const v=pick(RAREV),c=UPSG.filter(g=>gateFree(g)&&v.types.some(t=>fits(g,t)));if(!c.length)return false;
  const p=mkPlane(v,pick(c),'arr');p.city=pick(v.from);p.num=v.iata+' '+(100+Math.floor(Math.random()*880));p.legs=arrLegs(p);
  p.s=0;p.spd=72;planes.push(p);return true}
-function stamp(){const m=document.getElementById('mode');if(REPLAY&&rec&&lastFix){m.title='Recorded traffic from '+recWhen()+' ET, playing on a loop. Planes glide between updates.';return}if(mode==='live'&&lastFix)m.title='Last update '+new Date(lastFix).toLocaleTimeString('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit',second:'2-digit'})+'. Planes glide between updates.'}
+function stamp(){if(feedState==='retry')return;const m=document.getElementById('mode');if(REPLAY&&rec&&lastFix){m.title='Recorded traffic from '+recWhen()+' ET, playing on a loop. Planes glide between updates.';return}if(mode==='live'&&lastFix)m.title='Last update '+new Date(lastFix).toLocaleTimeString('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit',second:'2-digit'})+'. Planes glide between updates.'}
 async function tryLive(){
+ sourceSummary();
  if(SRCMODE==='sim'){document.getElementById('mode').title='Simulated flights: the airlines, types and runway use follow PHL patterns, but the flights are made up.';return}
  let list=null;
  if(REPLAY){try{await loadRec();list=recFrame()}catch(e){}}
@@ -1088,12 +1117,16 @@ async function tryLive(){
  if(src){try{list=await fetchSrc(src);fails=0}catch(e){if(++fails>=2){src=null;fails=0}}}
  if(!list&&!src){for(const x of SRC){try{list=await fetchSrc(x);if(x!==src)srcAt=Date.now();src=x;fails=0;break}catch(e){}}}}
  if(!list){
-  if(mode!=='live'){const m=document.getElementById('mode');m.title=REPLAY?'The recording could not be loaded just now, so the planes are simulated. Trying again shortly.':'No live flight feed answered just now, so the planes are simulated. Trying again shortly.'}
+  feedState='retry';sourceSummary();
+  if(mode==='live'){
+   const m=document.getElementById('mode');m.textContent='Feed interrupted';m.title='Waiting for a fresh aircraft report.'
+  }
+  if(mode!=='live'){const m=document.getElementById('mode');m.textContent=REPLAY?'Simulated · replay unavailable':'Simulated · feed unavailable';m.title=REPLAY?'The recording could not be loaded just now, so the planes are simulated. Trying again shortly.':'No live flight feed answered just now, so the planes are simulated. Trying again shortly.'}
   again(Math.max(15000,Math.min(refreshS*1000,60000)));return}
  const lbl=REPLAY?'Recorded · '+recWhen():'Live aircraft · '+src.n;
- {const s=document.getElementById('dataSummary');if(s)s.textContent=REPLAY?'Recorded aircraft, weather and runway information':'Live aircraft · current weather and runway information'}
+ feedState='ready';
  if(mode==='live'){const m=document.getElementById('mode');if(m.textContent!==lbl)m.textContent=lbl}
- if(mode!=='live'){mode='live';document.body.classList.add('is-live');planes=[];for(const g of GATES)g.occ=null;const m=document.getElementById('mode');m.textContent=lbl;m.className='chip '+(REPLAY?'rec':'live');}
+ if(mode!=='live'){mode='live';document.body.classList.add('is-live');planes=[];for(const g of [...GATES,...UPSG])g.occ=null;const m=document.getElementById('mode');m.textContent=lbl;m.className='chip '+(REPLAY?'rec':'live');}
  const seen=new Set();
  for(const a of list){
   if(a.lat==null||a.lon==null||a.alt_baro==null)continue;seen.add(a.hex);
@@ -1115,7 +1148,7 @@ async function tryLive(){
   if(p.rare===undefined)rareMark(p,rareOf(a.t,cs,a.dbFlags),a.hex);
  }
  planes=planes.filter(p=>seen.has(p.hex));
- lastFix=Date.now();stamp();
+ lastFix=Date.now();stamp();sourceSummary();
  again(refreshS*1000);
 }
 /* In the air, between updates each plane carries on along its last track, speed and climb rate, then
@@ -1146,7 +1179,7 @@ function groundFix(p,u,v,h,now){
  p.grev=d>3&&Math.cos(h-Math.atan2(b[1]-a[1],b[0]-a[0]))<-.5}
 function groundAt(p,s){const P=p.gp,L=p.gL;let i=1;while(i<P.length-1&&L[i]<s)i++;const l=L[i]-L[i-1]||1,f=clamp((s-L[i-1])/l,0,1);
  return[P[i-1][0]+(P[i][0]-P[i-1][0])*f,P[i-1][1]+(P[i][1]-P[i-1][1])*f]}
-function liveMove(dt){const k=1-Math.exp(-dt/.45),now=performance.now();
+function liveMove(dt){if(feedState==='retry')return;const k=1-Math.exp(-dt/.45),now=performance.now();
  for(const p of planes){
   if(p.kind==='gnd'&&p.gp){const L=p.gL[p.gL.length-1],f=clamp((now-p.g0)/1000/p.gd,0,1),s=f*L,q=groundAt(p,s);
    if(L>3&&f<1){const r=groundAt(p,Math.min(L,s+8)),bk=groundAt(p,Math.max(0,s-8));let hh=Math.atan2(r[1]-bk[1],r[0]-bk[0]);if(p.grev)hh+=Math.PI;p.h=angTo(p.h,hh,1-Math.exp(-dt/.35))}
@@ -1498,12 +1531,14 @@ function boardRows(kind){const now=simNow(),R=[];
  d.querySelector('#boardX').onclick=close;d.addEventListener('click',e=>{if(e.target===d)close()});d.addEventListener('close',()=>clearInterval(iv));
  window.__board={rows:boardRows,open:()=>b.click()}}
 /* Help: what the model does and the special links that show things off, in both the 3D model and the flat map */
-{const is3=!!document.getElementById('gl'),home=is3?'./':'../',here='./';
+{const is3=!!document.getElementById('gl'),home=is3?'index.html':'../index.html',here='index.html';
  const L=(base,q,t)=>'<a href="'+base+q+'"><code>'+q+'</code></a>'+(t?' '+t:'');
  const F=[
   ['Planes','<b>Simulated</b> (the default) makes up flights that follow PHL’s usual airlines and runways. <b>Live</b> shows real planes near PHL right now, and <b>Recorded</b> replays real traffic.'],
   ['Tap a plane','See its flight, type and status. <b>Follow</b> keeps it in view, and in 3D <b>Cockpit</b> puts you in the pilot’s seat.'],
-  ['Views','In 3D: Overview, Follow, Cockpit, Tower and Spotter. Drag to look around, and scroll or pinch to zoom.'],
+  ['Cinematic','In 3D, use the arrows to tour the airport. <b>Orbit</b> circles the view. <b>Lens</b> adds depth blur on supported devices. Press H to hide or restore the controls.'],
+  ['Explore','Open the airport controls to follow flights, visit the cockpit or tower, and change the traffic source. Choose <b>Cinematic</b> to return.'],
+  ['Experiences','Adjust graphics quality or try a different sky. Appearance presets leave the airport weather report and runway plan unchanged.'],
   ['TV','In 3D, the <b>TV</b> button starts a hands-free show of landings, takeoffs and views around the field. Click or tap to leave it.'],
   ['Flights','Departures and arrivals boards. They fill in with Simulated planes, since live planes don’t broadcast where they’re going.'],
   ['Speed','1×, 4× or 12× for Simulated planes.'],
@@ -1527,7 +1562,7 @@ function boardRows(kind){const now=simNow(),R=[];
   [L(here,'?holiday=1'),'Turn the holiday lights on. <code>?holiday=0</code> turns them off.'],
   [L(here,'?guide=1'),'Bring the Liberty Bell up right away. <code>?guide=0</code> hides it.'],
   [L(here,'?t=20:30&rare=1'),'Combine them with <code>&amp;</code>.'],
-  ['<a href="'+(is3?'2d/':'./')+'"><code>/2d/</code></a>','The flat map. '+(is3?'':'<a href="../">The 3D model</a> is the main page.')]];
+  ['<a href="'+(is3?'2d/index.html':'index.html')+'"><code>/2d/</code></a>','The flat map. '+(is3?'':'<a href="../index.html">The 3D model</a> is the main page.')]];
  const d=document.createElement('dialog');d.className='attr help';d.id='help';d.setAttribute('aria-labelledby','helpH');
  d.innerHTML='<button class="x" id="helpX" aria-label="Close">Close</button><h2 id="helpH">Help</h2><p style="margin:0 0 12px">Tiny PHL is a little working model of Philadelphia International. Here’s what it does.</p><dl>'+F.map(f=>'<dt>'+f[0]+'</dt><dd>'+f[1]+'</dd>').join('')+'</dl><h2 style="margin-top:18px">Special links</h2><p style="margin:0 0 10px">Add these to the end of the address to open the model a certain way.</p><dl class="urls">'+U.map(u=>'<dt>'+u[0]+'</dt><dd>'+u[1]+'</dd>').join('')+'</dl>';
  const st=document.createElement('style');st.textContent='dialog.help{max-width:min(640px,calc(100vw - 32px))}dialog.help dl.urls dt{text-transform:none;letter-spacing:0;font:600 13px/1.5 var(--sans)}dialog.help code{font-size:13px;color:#ffcc00}dialog.help a code{text-decoration:underline}';document.head.appendChild(st);

@@ -15,7 +15,7 @@ built = 0.0
 
 def rebuild_if_changed():
     global built
-    newest = max(p.stat().st_mtime for p in (root / "src").iterdir() if p.is_file())
+    newest = max(p.stat().st_mtime for p in (root / "src").rglob("*") if p.is_file())
     if newest > built:
         r = subprocess.run([sys.executable, str(root / "src" / "build.py")], capture_output=True, text=True)
         print(r.stdout.strip() or r.stderr.strip())
