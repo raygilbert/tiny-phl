@@ -176,7 +176,40 @@ if(scenario==='sim'){
  p0.dwell=14;serviceFrame();assert.equal(recGate.phase,'clear');
  g0.occ=null;serviceFrame();assert.equal(recGate.phase,'idle');
  g0.occ=p0;p0.dwell=100;serviceFrame();assert.equal(recGate.phase,'dock');
- recGate.started-=35;serviceFrame();assert.equal(recGate.phase,'load');p0.dwell=wait;
+ recGate.started-=35;serviceFrame();assert.equal(recGate.phase,'load');
+ // Inspect one stand's actual instance transforms from docking through two cart visits and clearance.
+ const stands=serviceRecords.splice(0),eye=camera.position.clone(),start=SIMT;
+ serviceRecords.push(recGate);camera.position.copy(recGate.centre);
+ const part=key=>{
+  const m=new THREE.Matrix4();fleet.get(key).getMatrixAt(0,m);
+  return m.premultiply(recGate.basis.clone().invert())
+ };
+ const pos=key=>new THREE.Vector3().setFromMatrixPosition(part(key));
+ const gestures=new Set();
+ let worker,previous,loads=0,busy=false;
+ for(let sec=0;sec<=120;sec+=.25){
+  SIMT=start+sec;recGate.started=start;p0.dwell=125-sec;serviceFrame();
+  assert.equal(fleet.get('cart').count,3);assert.equal(fleet.get('vest').count,2);
+  const cart=pos('cart'),belt=pos('loader'),crew=pos('vest');
+  const cases=['case0','case1','case2'].filter(key=>fleet.get(key).count);
+  if(sec>=17&&p0.dwell>=17){
+   worker??=crew;assert(crew.distanceTo(worker)<.01,'loader attendant pacing')
+  }
+  if(cases.length){
+   assert(recGate.phase==='load'&&previous&&cart.distanceTo(previous)<.001,'bags on moving cart');
+   assert(Math.abs(cart.x-belt.x)<.01&&Math.abs(belt.z-cart.z-4.7)<.1,'cart away from belt');
+   for(const key of cases){
+    assert.equal(fleet.get(key).count,1);
+    assert(Math.abs(pos(key).x-belt.x)<.01);
+    if(!busy)assert(pos(key).z<belt.z-2.6,'bag appeared mid-belt')
+   }
+   gestures.add(part('arm').elements[5].toFixed(2));
+   if(!busy)loads++
+  }
+  busy=cases.length>0;previous=cart
+ }
+ assert.equal(loads,2);assert(gestures.size>3);assert(!busy);
+ serviceRecords.splice(0,1,...stands);SIMT=start;camera.position.copy(eye);p0.dwell=wait;recGate.started=start-35;serviceFrame();
  exploreAirport();assert(!isCinematic());
  sel=p0;setCam('follow');advance(2);assert.equal(camMode,'follow');
  setCam('cockpit');advance(2);assert.equal(camMode,'cockpit');
@@ -227,10 +260,31 @@ if(['sim','replay','file','live','outage'].includes(scenario)){
   speed=12;
   for(let i=0;i<145&&tracked.li===0;i++)advance(1,100);
   assert.equal(tracked.alt,0);assert.equal(follow,tracked);
+  assert(deck.readings(tracked).gear&&!deck.readings(tracked).gearMoving);
   assert.equal(deck.readings(tracked).vs,0);assert(tracked.legs[tracked.li].roll);
   speed=1;deck.back();assert.equal(camMode,'follow');
-  const outbound=planes.find(p=>p.kind==='dep'&&planeObj.has(p));
-  if(outbound){sel=outbound;setCam('cockpit');advance(3);assert.equal(follow,outbound);deck.back()}
+  {
+   // Fly the reported CRJ9 on an actual takeoff leg. Sample both the deck and the exterior.
+   const route=planes.find(p=>p.kind==='dep'&&p.legs.some(l=>l.takeoff));
+   const outbound={...route,id:nextId++,type:'CRJ9',num:'AA 5410',gate:null,li:route.legs.findIndex(l=>l.takeoff),
+    s:900,spd:68,alt:0,vs:0,begun:true,pause:0,waiting:null};
+   planes.push(outbound);advance(1);sel=outbound;setCam('cockpit');speed=6;
+   const sampleAt=height=>{
+    for(let i=0;i<100&&outbound.alt<height;i++)advance(1,100);
+    assert(outbound.alt>=height);assert.equal(follow,outbound);
+    const d=deck.readings(outbound),u=planeObj.get(outbound).userData;
+    assert.equal(d.gear,u.gear.visible);assert.equal(d.flaps,u.bFlaps.morphTargetInfluences[0]);
+    assert.equal(d.gearMoving,u.gear.visible&&u.gear.scale.y<1);
+    return d
+   };
+   advance(1,100);
+   const roll=sampleAt(0),lift=sampleAt(25),climb=sampleAt(100),clean=sampleAt(360),high=sampleAt(600);
+   assert(roll.gear&&!roll.gearMoving&&roll.flaps===.46&&roll.fan>93);
+   assert(lift.gearMoving&&!climb.gear&&!clean.gear);
+   assert(climb.flaps>0&&climb.flaps<roll.flaps&&clean.flaps===0);
+   assert(roll.fan>climb.fan&&climb.fan>clean.fan&&clean.fan>high.fan);
+   speed=1;deck.back()
+  }
   const gate=planes.find(p=>p.kind==='gate');
   const shot=shotCockpit(gate);shot.start();advance(2);assert(shot.cam());
   camTV();assert(!document.body.classList.contains('ckmode'));setCam('overview')

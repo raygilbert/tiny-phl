@@ -3516,7 +3516,7 @@ function frame(now){
   const tb=air?clamp(-(sdt>0?dh/sdt:0)*Math.max(p.spd,40)/9.8,-.45,.45):0;
   ud.pitch=lerp(ud.pitch,tp,Math.min(1,dt*2));ud.bank=lerp(ud.bank,tb,Math.min(1,dt*1.5));
   o.rotation.set(ud.bank,p.h+(rev?0:0),ud.pitch);ud.prevAlt=p.alt;ud.prevH=p.h;
-  ud.gear.visible=p.alt<350||!!ud.g.gearFixed;if(ud.rotor)ud.rotor.rotation.y+=sdt*(p.alt>1||p.spd>2?28:6);
+  updateGear(p,ud);if(ud.rotor)ud.rotor.rotation.y+=sdt*(p.alt>1||p.spd>2?28:6);
  }
  for(let i=ghosts.length-1;i>=0;i--){const g=ghosts[i];g.life-=g.real?dt:dt*speed;if(g.climb)g.spd=Math.min(g.spd+1.5*dt*speed,135);const o=g.o;o.position.x+=Math.cos(g.h)*g.spd*dt*speed;o.position.z-=Math.sin(g.h)*g.spd*dt*speed;o.position.y=Math.max(0,o.position.y+g.vs*dt*speed);if(g.climb)o.userData.gear.visible=false;objFade(o,clamp(g.real?g.life/2.5:g.life/(2.5*speed),0,1));if(g.life<=0){objDrop(o);ghosts.splice(i,1);if(follow&&follow.__ghost===o)setCam('overview')}}
  if(follow&&follow.phan&&follow!==PHAN)eggGone(follow);

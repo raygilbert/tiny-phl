@@ -151,7 +151,7 @@ function chart(w,h,d,large){
  box(0,h-footer,w,footer,'#050b12');
  const label=d.label;
  text(label,pad,h-footer*.5,f,cyan,'left');
- if(L.small&&!large)text(d.gear?'GEAR DN':'GEAR UP',w*.53,f*.94,f*.84,lime);
+ if(L.small&&!large)text(d.gearMoving?'GEAR ...':d.gear?'GEAR DN':'GEAR UP',w*.53,f*.94,f*.84,d.gearMoving?amber:lime);
  text(d.range,w-pad,h-footer*.5,f*1.1,chalk,'right',600,true)
 }
 function systems(w,h,d){
@@ -172,13 +172,14 @@ function systems(w,h,d){
   box(x-r*.75,cy-2,r*1.5,f*1.44,ink,1,'#4d6873');
   text(n.toFixed(1),x,cy+f*.61-2,Math.min(f*1.14,r*.67),lime,'center',600,true)
  }
- const status=(n,label,value)=>{
-  const y=h*n;text(label,w*.066,y,f,cyan,'left');text(value,w*.928,y,f,lime,'right')
+ const status=(n,label,value,color=lime)=>{
+  const y=h*n;text(label,w*.066,y,f,cyan,'left');text(value,w*.928,y,f,color,'right')
  };
- status(.574,'GEAR',d.fixed?'FIXED':d.gear?'DOWN':'UP');
- for(let i=-1;i<=1;i++)box(w*.5-f*.38+i*f*1.16,h*.574-f*.35,f*.76,f*.7,d.gear?lime:ink,1,lime);
+ const gearColor=d.gearMoving?amber:lime;
+ status(.574,'GEAR',d.fixed?'FIXED':d.gearMoving?'TRANSIT':d.gear?'DOWN':'UP',gearColor);
+ for(let i=-1;i<=1;i++)box(w*.5-f*.38+i*f*1.16,h*.574-f*.35,f*.76,f*.7,d.gear?gearColor:ink,1,gearColor);
  status(.744,'FLAPS',d.flaps==null?'--':d.flaps>.98?'FULL':Math.round(d.flaps*100)+'%');
- for(let i=0;i<5;i++)box(w*.414+i*w*.036,h*.744-f*.29,w*.024,f*.58,d.flaps*5>i?lime:'#516979',1);
+ for(let i=0;i<5;i++)box(w*.414+i*w*.036,h*.744-f*.29,w*.024,f*.58,Math.round(d.flaps*100)>20*i?lime:'#516979',1);
  line([w*.06,h*.83,w*.94,h*.83],'#4c616e');
  status(.917,d.type,String(d.flight).slice(0,10))
 }

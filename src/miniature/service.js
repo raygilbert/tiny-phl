@@ -63,13 +63,12 @@ function emitPart(rec,key,x,y,s,yaw=0,roll=0,sx=1,sy=1,sz=1){
  servicePose.updateMatrix();serviceMatrix.multiplyMatrices(rec.basis,servicePose.matrix);
  m.setMatrixAt(m.count++,serviceMatrix)
 }
-function walkCrew(rec,t,s,heading,stride,wave){
- const phase=Math.sin((SIMT+rec.i)*6.8)*stride;
- emitPart(rec,'vest',t,.035*Math.abs(phase),s,heading);
+function groundCrew(rec,t,s,heading,reach,wave){
+ emitPart(rec,'vest',t,0,s,heading);
  for(const sd of [-1,1]){
   const side=(y,offset,k,rot)=>emitPart(rec,k,t+Math.sin(heading)*sd*offset,y,s-Math.cos(heading)*sd*offset,heading,rot);
-  side(.93,.12,'leg',phase*sd*.52);
-  side(1.46,.29,'arm',wave&&sd>0?2.3+Math.sin(5*SIMT)*.44:-phase*sd*.51+.21)
+  side(.93,.12,'leg',0);
+  side(1.46,.29,'arm',wave&&sd>0?2.3+Math.sin(5*SIMT)*.44:.21+reach*1.12)
  }
 }
 function serviceFrame(){
@@ -96,27 +95,34 @@ function serviceFrame(){
    if(L>.5&&L<15)emitPart(rec,'sleeve',u,4.46,s,Math.atan2(dz,dx),0,L*dock)
   }
   if(remaining<4)continue;
-  const lane=clamp(g.maxSpan*.36,8.6,15),cargo=g.cargo;
-  const cycle=(SIMT+i*11.24)%54;
-  const travel=THREE.MathUtils.smoothstep(Math.abs(cycle-27),11,26);
-  const approach=1-THREE.MathUtils.smoothstep(Math.min(age,remaining),4,17);
-  const tractor=nose+Math.min(13,len*.33)+Math.max(approach,travel)*Math.min(11,Math.max(3,g.reach-26));
+  // The first wagon stops at the low end of the belt, with the tractor one drawbar ahead.
+  const hold=nose+Math.min(8.6,len*.26),belt=radius+3.56,lane=belt+4.7;
+  const cycle=Math.max(0,age-17)%54;
+  const travel=Math.max(THREE.MathUtils.smoothstep(Math.abs(cycle-27),11,26),
+   1-THREE.MathUtils.smoothstep(remaining,17,24));
+  const tractor=hold-4+travel*Math.min(16,Math.max(10,g.reach-20));
   emitPart(rec,'tractor',tractor,0,lane);
   for(let j=1;j<=3;j++)emitPart(rec,'cart',tractor+j*4,0,lane);
   if(distance>profiles[qualityLevel].service)continue;
-  const hold=nose+Math.min(8.6,len*.26),loader=radius+3.56+approach*2;
+  const loader=belt+2*(1-THREE.MathUtils.smoothstep(Math.min(age,remaining),4,17));
   const lift=clamp((radius+shape.gh-.7)/2.42,.79,1.54);
   emitPart(rec,'loader',hold,0,loader,Math.PI/2,0,1,lift,1);
-  if(rec.phase==='load'&&approach<.1&&travel<.25){
-   for(let j=0;j<3;j++){
-    const t=((SIMT*.185+j/3+i*.24)%1-.5)*6.1;
-    emitPart(rec,'case'+j,hold,(1.82+t*.21)*lift,loader-t,Math.PI/2,.21)
+  // Each handoff starts at the bottom. Leave enough stopped time to empty the belt before moving.
+  let reach=0;
+  if(rec.phase==='load'&&travel===0){
+   const interval=1.75,duration=3*interval;
+   for(let j=0;j<9;j++){
+    const elapsed=cycle-(18+j*interval);
+    if(remaining+elapsed<24+duration)continue;
+    if(Math.abs(elapsed)<.85)reach=1-THREE.MathUtils.smoothstep(Math.abs(elapsed),0,.85);
+    if(elapsed<0||elapsed>=duration)continue;
+    const t=(elapsed/duration-.5)*6.1;
+    emitPart(rec,'case'+(j%3),hold,(1.82+t*.21)*lift,loader-t,Math.PI/2,-.21)
    }
   }
-  const phase=(SIMT*.56+i)%6.28,walk=3.1*Math.sin(phase);
-  walkCrew(rec,hold+4.8+walk,loader+3.25,Math.cos(phase)>0?0:Math.PI,Math.abs(Math.cos(phase)),false);
-  walkCrew(rec,nose+2.45,Math.min(lane-1,5.4),0,0,cycle<7||remaining<24);
-  if(!cargo&&remaining<=24)emitPart(rec,'tractor',nose-2,0,Math.max(0,remaining-10)*.36)
+  groundCrew(rec,hold+1.08,belt+3.35,Math.PI-.48*reach,reach,false);
+  groundCrew(rec,nose+2.45,Math.min(lane-1,5.4),0,0,cycle<7||remaining<24);
+  if(!g.cargo&&remaining<=24)emitPart(rec,'tractor',nose-2,0,Math.max(0,remaining-10)*.36)
  }
  for(const m of fleet.values()){
   m.visible=m.count>0;

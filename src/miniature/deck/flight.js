@@ -30,7 +30,9 @@ function readings(p){
   vertical=p.alt===0?0:lerp(vertical,clamp(raw,-6000,6000),1-Math.exp(-dt*6))
  }
  lastSample={alt:p.alt,t:SIMT};
- const target=p.kind==='gate'?0:air?(p.kind==='dep'||p.vs>1?88:leg?.glide||p.vs< -1?48:62):
+ // Ease simulated takeoff thrust back to climb power as the aircraft gains height.
+ const climb=94-6*THREE.MathUtils.smoothstep(p.alt,5,140)-5*THREE.MathUtils.smoothstep(p.alt,140,800);
+ const target=p.kind==='gate'?0:air?(p.kind==='dep'?climb:p.vs>1?88:leg?.glide||p.vs< -1?48:62):
   p.spd>35?(leg?.takeoff?94:68):p.spd>.5?27:21;
  fan=fan==null?target:lerp(fan,target,1-Math.exp(-dt*1.6));
  const type=p.live&&p.tknown===false?'----':p.type;
@@ -40,7 +42,8 @@ function readings(p){
  else if(!air&&p.gate?.ref){label='STAND';range=p.gate.ref}
  const ports=u.g.ports?.length||1;
  return {p,phase,gs,alt,hdg,vs:Math.round(vertical/10)*10,pitch:ckSt.pitch,roll:ckSt.roll,
-  name,label,range,gear:u.gear.visible,fixed:u.g.gearFixed,flaps:u.bFlaps?.morphTargetInfluences[0],
+  name,label,range,gear:u.gear.visible,gearMoving:u.gear.visible&&u.gear.scale.y<1,
+  fixed:u.g.gearFixed,flaps:u.bFlaps?.morphTargetInfluences[0],
   fan,engines:clamp(ports,1,4),jet:u.g.o.k==='jet',type,flight:p.num||p.reg||'PHL'}
 }
 function map(on){

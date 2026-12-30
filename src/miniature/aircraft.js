@@ -127,6 +127,13 @@ function labPlane(group,inner,gear,g,p){
   const fan=new THREE.Mesh(kit.blade,bMetal);fan.position.set(...pos);fan.scale.setScalar(pos[3]);node.add(fan)
  }
 }
+// Use one retraction schedule for the model and the flight deck. Heights are metres above the field.
+function updateGear(p,{gear,g,bDetail}){
+ const travel=g.gearFixed?0:p.kind==='dep'?THREE.MathUtils.smoothstep(p.alt,5,65):
+  THREE.MathUtils.smoothstep(p.alt,235,350);
+ gear.visible=travel<1;
+ if(bDetail&&g.o.k!=='pist')gear.scale.y=1-.98*travel
+}
 function labAirFrame(){
  for(const [p,m] of planeObj){
   const {bShade,bDetail,bWheel}=m.userData;if(!bShade)continue;
@@ -134,13 +141,13 @@ function labAirFrame(){
   bShade.visible=p.alt<.22&&Math.abs(m.rotation.z)<.008&&d<650;
   if(m.userData.bTips)m.userData.bTips.visible=d<250;
   if(!bDetail)continue;
-  const {gear,g}=m.userData;
-  if(!g.gearFixed&&g.o.k!=='pist')gear.scale.y=1-.98*THREE.MathUtils.smoothstep(p.alt,235,350);
+  const {g}=m.userData;
   bWheel.visible=bDetail.visible=d<Math.max(172,g.S*5*(qualityLevel===0?.74:1));
   const flap=m.userData.bFlaps;
   if(flap){
-   const approach=p.kind==='arr'?1:p.kind==='dep'?.46:0;
-   const fraction=approach*(1-THREE.MathUtils.smoothstep(p.alt,155,670))*THREE.MathUtils.smoothstep(p.spd||0,10,30);
+   const extension=p.kind==='dep'?.46*(1-THREE.MathUtils.smoothstep(p.alt,40,320)):
+    p.kind==='arr'?1-THREE.MathUtils.smoothstep(p.alt,155,670):0;
+   const fraction=extension*THREE.MathUtils.smoothstep(p.spd||0,10,30);
    flap.morphTargetInfluences[0]=fraction;flap.visible=fraction>.01
   }
   if(bDetail.visible)for(let i=m.userData.bFans;i<bDetail.children.length;i++)bDetail.children[i].rotation.x=SIMT*(p.kind==='gate'?(g.o.pd?0:.28):13)
